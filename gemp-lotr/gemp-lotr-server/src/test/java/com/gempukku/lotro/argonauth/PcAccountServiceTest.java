@@ -47,6 +47,8 @@ public class PcAccountServiceTest {
     private final Map<Integer, Player> _players = new TreeMap<>();
     private final Map<Integer, String[]> _copy = new TreeMap<>();
     private final Set<String> _busy = new HashSet<>();
+    private final List<String> _leftTheHall = new ArrayList<>();
+    private boolean _hallFails;
     private final List<String> _lastIps = new ArrayList<>();
     private final List<String> _failedAttempts = new ArrayList<>();
     private final Set<String> _blockedNames = new HashSet<>();
@@ -112,7 +114,12 @@ public class PcAccountServiceTest {
     private PcAccountService service(ArgonauthConfig config) throws Exception {
         ArgonauthClient client = config.enabled()
                 ? new ArgonauthClient(config, _argonauth.now::get, Duration.ofSeconds(5)) : null;
-        return new PcAccountService(config, client, players(), _linkDao, _sessions, _busy::contains, _attempts, _argonauth.now::get);
+        return new PcAccountService(config, client, players(), _linkDao, _sessions, _busy::contains,
+                player -> {
+                    if (_hallFails)
+                        throw new IllegalStateException("the hall is having a moment");
+                    _leftTheHall.add(player.getName());
+                }, _attempts, _argonauth.now::get);
     }
 
     /** The player table, as far as this service touches it. Passwords are kept as typed. */
@@ -1159,6 +1166,42 @@ public class PcAccountServiceTest {
             assertNull(_sessions.getSession(browser.getId()));
         }
         assertEquals("/gemp-lotr/ng/login", _service.logOut(null, "all"));
+    }
+
+    @Test
+    public void loggingOutTakesThePlayerOutOfTheHall() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        _service.enter(frodo, 101, IP);
+
+        // to the list: the alias leaves, the PC account stays
+        _service.logOut(frodo, "alias");
+        assertEquals(List.of("Frodo"), _leftTheHall);
+
+        // from the list, where nobody is being played: there is nobody to take out
+        _service.logOut(frodo, "all");
+        assertEquals(List.of("Frodo"), _leftTheHall);
+
+        // everything at once, while playing
+        Session again = signedIn(FRODO);
+        _service.enter(again, 101, IP);
+        _service.logOut(again, "all");
+        assertEquals(List.of("Frodo", "Frodo"), _leftTheHall);
+
+        // a password login
+        player(7, "OldHand", "pass", "u", null);
+        _service.logOut(loggedIn("OldHand"), "alias");
+        assertEquals(List.of("Frodo", "Frodo", "OldHand"), _leftTheHall);
+    }
+
+    @Test
+    public void theHallFailingDoesNotKeepAnyoneLoggedIn() throws Exception {
+        player(7, "OldHand", "pass", "u", null);
+        Session browser = loggedIn("OldHand");
+        _hallFails = true;
+
+        assertEquals("/gemp-lotr/ng/login", _service.logOut(browser, "alias"));
+        assertNull(_sessions.getSession(browser.getId()));
     }
 
     @Test

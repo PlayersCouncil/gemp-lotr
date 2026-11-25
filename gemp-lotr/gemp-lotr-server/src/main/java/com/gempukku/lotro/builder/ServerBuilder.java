@@ -290,6 +290,7 @@ public class ServerBuilder {
                         extract(objectMap, PlayerArgonauthDAO.class),
                         extract(objectMap, LoggedUserHolder.class),
                         extract(objectMap, HallServer.class)::isPlayerBusy,
+                        extract(objectMap, HallServer.class)::playerLoggedOut,
                         // a Gemp password guessed while linking counts with the ones guessed at the login form
                         new PcAccountService.Attempts() {
                             @Override

@@ -122,23 +122,26 @@ public class PcAccountService {
     private final PlayerArgonauthDAO _linkDao;
     private final LoggedUserHolder _sessions;
     private final Predicate<String> _busy;
+    private final Leaving _leaving;
     private final Attempts _attempts;
     private final LongSupplier _clock;
     private final Map<String, Deque<Long>> _created = new ConcurrentHashMap<>();
 
     /**
      * @param client null in test mode, where nothing here reaches for it
-     * @param busy   whether the player of this name is at a table, in a queue, in a running tournament or in a game
+     * @param busy    whether the player of this name is at a table, in a queue, in a running tournament or in a game
+     * @param leaving what the hall does about a player who logs out
      */
     public PcAccountService(ArgonauthConfig config, ArgonauthClient client, PlayerDAO playerDao,
                             PlayerArgonauthDAO linkDao, LoggedUserHolder sessions, Predicate<String> busy,
-                            Attempts attempts, LongSupplier clock) {
+                            Leaving leaving, Attempts attempts, LongSupplier clock) {
         _config = config;
         _client = client;
         _playerDao = playerDao;
         _linkDao = linkDao;
         _sessions = sessions;
         _busy = busy;
+        _leaving = leaving;
         _attempts = attempts;
         _clock = clock;
     }
@@ -668,6 +671,7 @@ public class PcAccountService {
     /**
      * Ends the alias ("alias": a PC account stays signed in, and its list is where the browser goes) or everything
      * ("all": Argonauth's session too, by way of its sign-out page). A password login has only the one thing to end.
+     * Either way the player being played leaves the hall: its tables, its queues and its games (HallServer.playerLoggedOut).
      *
      * @return where to send the browser
      */
@@ -675,12 +679,15 @@ public class PcAccountService {
         String loginPage = APP + "/login";
         if (session == null)
             return loginPage;
+        String playing = session.getPlayer();
         PcAccount pcAccount = _config.enabled() ? session.getPcAccount() : null;
         if (pcAccount != null && !"all".equals(scope)) {
             session.setPlayer(null);
+            leaveTheHall(playing);
             return loginPage;
         }
         _sessions.end(session.getId());
+        leaveTheHall(playing);
         if (pcAccount == null)
             return loginPage;
         try {
@@ -690,5 +697,23 @@ public class PcAccountService {
             _log.warn("Argonauth's sign-out address could not be had (" + exp.getReason() + "): " + exp.getMessage());
             return loginPage;
         }
+    }
+
+    /** Logging out is never stopped by what the hall makes of it. */
+    private void leaveTheHall(String playing) {
+        if (playing == null)
+            return;
+        try {
+            Player player = _playerDao.getPlayer(playing);
+            if (player != null)
+                _leaving.loggedOut(player);
+        } catch (Exception exp) {
+            _log.error("Player " + playing + " logged out, and could not be taken off the hall's tables", exp);
+        }
+    }
+
+    /** What the hall does about a player who logs out. */
+    public interface Leaving {
+        void loggedOut(Player player) throws Exception;
     }
 }

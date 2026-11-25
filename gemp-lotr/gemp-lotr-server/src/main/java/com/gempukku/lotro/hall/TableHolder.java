@@ -177,6 +177,17 @@ public class TableHolder {
         return false;
     }
 
+    /** The games at the hall's tables that this player is playing in and that are not over. */
+    public List<LotroGameMediator> gamesPlayedBy(String playerName) {
+        List<LotroGameMediator> games = new ArrayList<>();
+        for (GameTable runningTable : runningTables.values()) {
+            LotroGameMediator game = runningTable.getLotroGameMediator();
+            if (game != null && !game.isFinished() && game.getPlayersPlaying().contains(playerName))
+                games.add(game);
+        }
+        return games;
+    }
+
     private void verifyNotPlayingLeagueGame(Player player, League league) throws HallException {
         for (GameTable awaitingTable : awaitingTables.values()) {
             if (league.equals(awaitingTable.getGameSettings().league())

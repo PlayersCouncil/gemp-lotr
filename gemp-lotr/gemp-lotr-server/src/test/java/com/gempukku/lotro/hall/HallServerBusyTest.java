@@ -29,7 +29,8 @@ import static org.junit.Assert.*;
 
 /**
  * {@link HallServer#isPlayerBusy}: what counts as being in the middle of something, which is what keeps a PC
- * account's other aliases from being entered (PC-ACCOUNT.md, "Switching is gated").
+ * account's other aliases from being entered (PC-ACCOUNT.md, "Switching is gated"). And
+ * {@link HallServer#playerLoggedOut}, which ends all of it but a tournament.
  */
 public class HallServerBusyTest {
     private LotroServer _lotroServer;
@@ -124,6 +125,57 @@ public class HallServerBusyTest {
         Mockito.when(_tournamentService.getLiveTournaments()).thenReturn(List.of(Mockito.mock(Tournament.class), tournament));
         assertTrue(_hall.isPlayerBusy("alice"));
         assertFalse(_hall.isPlayerBusy("bob"));
+    }
+
+    @Test
+    public void loggingOutLeavesAWaitingTable() throws Exception {
+        _hall.createNewTable("test", _alice, "Mine", "default", "", false, false, false);
+
+        _hall.playerLoggedOut(_alice);
+
+        assertTrue("the table went with its only player", waitingTables().isEmpty());
+        assertFalse(_hall.isPlayerBusy("alice"));
+    }
+
+    @Test
+    public void loggingOutConcedesTheGameBeingPlayed() throws Exception {
+        _hall.createNewTable("test", _alice, "Mine", "default", "", false, false, false);
+        assertTrue(_hall.joinTableAsPlayer(waitingTables().keySet().iterator().next(), _bob, "Mine"));
+
+        _hall.playerLoggedOut(player(3, "carol"));
+        Mockito.verify(_game, Mockito.never()).concede(Mockito.any());
+
+        _hall.playerLoggedOut(_alice);
+        Mockito.verify(_game).concede(_alice);
+        Mockito.verify(_game, Mockito.never()).concede(_bob);
+    }
+
+    @Test
+    public void aGameThatIsOverIsNotConceded() throws Exception {
+        _hall.createNewTable("test", _alice, "Mine", "default", "", false, false, false);
+        assertTrue(_hall.joinTableAsPlayer(waitingTables().keySet().iterator().next(), _bob, "Mine"));
+        Mockito.when(_game.isFinished()).thenReturn(true);
+
+        _hall.playerLoggedOut(_alice);
+
+        Mockito.verify(_game, Mockito.never()).concede(Mockito.any());
+    }
+
+    @Test
+    public void loggingOutLeavesEveryQueueAndStaysInARunningTournament() throws Exception {
+        TournamentQueue signedUp = Mockito.mock(TournamentQueue.class);
+        Mockito.when(signedUp.isPlayerSignedUp("alice")).thenReturn(true);
+        TournamentQueue other = Mockito.mock(TournamentQueue.class);
+        Mockito.when(_tournamentService.getAllTournamentQueues()).thenReturn(List.of(other, signedUp));
+        Tournament tournament = Mockito.mock(Tournament.class);
+        Mockito.when(tournament.isPlayerInCompetition("alice")).thenReturn(true);
+        Mockito.when(_tournamentService.getLiveTournaments()).thenReturn(List.of(tournament));
+
+        _hall.playerLoggedOut(_alice);
+
+        Mockito.verify(signedUp).leavePlayer(_alice);
+        Mockito.verify(other, Mockito.never()).leavePlayer(Mockito.any());
+        Mockito.verify(tournament, Mockito.never()).dropPlayer(Mockito.any());
     }
 
     @SuppressWarnings("unchecked")

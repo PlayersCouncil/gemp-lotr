@@ -652,6 +652,30 @@ public class HallServer extends AbstractServer {
         }
     }
 
+    /**
+     * The player has logged out, which is leaving on purpose: off every table still waiting for players, out of
+     * every queue, and every game being played at a table is conceded, so that nobody is left sitting across from
+     * an empty seat. A running tournament keeps the player: the game in hand is lost, and the rounds to come are
+     * there to log back in for. Games played alone (a scenario, a puzzle, the sandbox, a draft being written) are
+     * not at the hall's tables and are left as they are.
+     */
+    public void playerLoggedOut(Player player) throws SQLException, IOException {
+        List<LotroGameMediator> playing;
+        _hallDataAccessLock.writeLock().lock();
+        try {
+            boolean left = tableHolder.leaveAwaitingTablesForPlayer(player);
+            left |= leaveQueuesForLeavingPlayer(player);
+            playing = tableHolder.gamesPlayedBy(player.getName());
+            if (left)
+                hallChanged();
+        } finally {
+            _hallDataAccessLock.writeLock().unlock();
+        }
+        // Outside the hall's lock: a game that ends reports to the hall and to its tournament from inside its own.
+        for (LotroGameMediator game : playing)
+            game.concede(player);
+    }
+
     private boolean leaveQueuesForLeavingPlayer(Player player) throws SQLException, IOException {
         _hallDataAccessLock.writeLock().lock();
         try {
