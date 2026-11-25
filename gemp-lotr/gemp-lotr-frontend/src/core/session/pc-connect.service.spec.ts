@@ -31,7 +31,7 @@ describe('PcConnect', () => {
   afterEach(() => backend.verify());
 
   const expectConnect = (): TestRequest =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth/connect' && r.method === 'POST');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/connect' && r.method === 'POST');
 
   it('opens, takes the password, and cancels to an empty closed form', () => {
     expect(connect.open()).toBe(false);
@@ -51,7 +51,7 @@ describe('PcConnect', () => {
     expectConnect().flush('{"error":"slow-down"}', { status: 429, statusText: 'Too Many' });
     await settle();
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/session')
       .flush(readServerResponse('argonauth-session-password.json'));
     await refused;
     expect([connect.error(), connect.password(), connect.busy()]).toEqual([SLOW_DOWN, '', false]);

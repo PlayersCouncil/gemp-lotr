@@ -102,17 +102,13 @@ describe('isAliasName', () => {
 
 describe('pcSignInAddress', () => {
   it("is the server's sign-in, with what it is for and where to come back to", () => {
-    expect(pcSignInAddress()).toBe('/gemp-lotr-server/argonauth/login');
-    expect(pcSignInAddress('link')).toBe('/gemp-lotr-server/argonauth/login?then=link');
-    expect(pcSignInAddress(null, '/events/leagues')).toBe(
-      '/gemp-lotr-server/argonauth/login?return=%2Fevents%2Fleagues',
-    );
-    expect(pcSignInAddress(null, '', true)).toBe('/gemp-lotr-server/argonauth/login?register=1');
-    expect(pcSignInAddress(null, '/events', true)).toBe(
-      '/gemp-lotr-server/argonauth/login?register=1&return=%2Fevents',
-    );
+    expect(pcSignInAddress()).toBe('/gemp-lotr-server/sso/login');
+    expect(pcSignInAddress('link')).toBe('/gemp-lotr-server/sso/login?then=link');
+    expect(pcSignInAddress(null, '/events/leagues')).toBe('/gemp-lotr-server/sso/login?return=%2Fevents%2Fleagues');
+    expect(pcSignInAddress(null, '', true)).toBe('/gemp-lotr-server/sso/login?register=1');
+    expect(pcSignInAddress(null, '/events', true)).toBe('/gemp-lotr-server/sso/login?register=1&return=%2Fevents');
     expect(pcSignInAddress('create', '/deckbuilder')).toBe(
-      '/gemp-lotr-server/argonauth/login?then=create&return=%2Fdeckbuilder',
+      '/gemp-lotr-server/sso/login?then=create&return=%2Fdeckbuilder',
     );
   });
 });

@@ -14,10 +14,10 @@ It checks the Angular app as built in the server's web root (or `CHECK_NG_BUILD`
 `report-account/results.json` lists each scenario's problems (for `check:all --failed`); the command exits with 1 when
 one fails.
 
-| File        | What it is                                                                                                                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run.mjs`   | The scenarios and their checks                                                                                                                                                                            |
-| `stubs.mjs` | `FakePcServer`: the server's `/argonauth` addresses as the document gives them, starting from a saved session of `src/testing/server-responses`, and every POST it was sent; the rest is `hall/stubs.mjs` |
+| File        | What it is                                                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run.mjs`   | The scenarios and their checks                                                                                                                                                                      |
+| `stubs.mjs` | `FakePcServer`: the server's `/sso` addresses as the document gives them, starting from a saved session of `src/testing/server-responses`, and every POST it was sent; the rest is `hall/stubs.mjs` |
 
 The pages the browser is sent to (a PC sign-in, the account service's sign-out) are not followed: a scenario checks
 that the browser got there, and opens where the server would send it back to (`?open=create`) itself.

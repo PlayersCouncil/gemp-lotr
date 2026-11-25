@@ -19,7 +19,7 @@ export interface Refusal {
 
 /**
  * The PC account's state, shared by the login page, My Account and the hall (app-wide, like PlayerInfo): the session
- * (GET /argonauth/session, asked once per page and again after anything that changes it) and what its actions do.
+ * (GET /sso/session, asked once per page and again after anything that changes it) and what its actions do.
  *
  * - Entering an alias, or creating one (which enters it), tells the other tabs (SessionChannel) and leaves for the
  *   page's `?return=` place, else the hall.

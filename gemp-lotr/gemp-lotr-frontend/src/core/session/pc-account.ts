@@ -3,7 +3,7 @@ import { SERVER_URL } from '../platform/app-paths';
 
 /**
  * The PC account in Gemp (gemp-lotr/PC-ACCOUNT.md, "The Server's Addresses"): who this browser is, as GET
- * /argonauth/session tells it, and the addresses the browser is sent to. Players see "PC Account", never the service's
+ * /sso/session tells it, and the addresses the browser is sent to. Players see "PC Account", never the service's
  * name; in code, settings and addresses `argonauth` is fine.
  */
 
@@ -28,7 +28,7 @@ export interface Alias {
   readonly busy: boolean;
 }
 
-/** GET /argonauth/session, and what the actions answer on success. */
+/** GET /sso/session, and what the actions answer on success. */
 export interface PcSession {
   readonly mode: PcMode;
   /** The alias this session plays as, or null. */
@@ -100,7 +100,7 @@ export function parsePcSession(json: unknown): PcSession {
 
 /**
  * What a Log Out would end in the hall for the player being played: tables still waiting for players, queues, and
- * games in play. POST /argonauth/logout answers 409 with it, and ends nothing, until it is told the player is sure.
+ * games in play. POST /sso/logout answers 409 with it, and ends nothing, until it is told the player is sure.
  */
 export interface LogOutEnds {
   readonly tables: number;
@@ -139,16 +139,16 @@ export function isAliasName(name: string): boolean {
 }
 
 /** Where the PC Account's pages are on the Gemp server. */
-export const ARGONAUTH_URL = `${SERVER_URL}/argonauth`;
+export const SSO_URL = `${SERVER_URL}/sso`;
 
 /**
  * What a PC sign-in is for, besides signing in: open the link or create form. (Connecting a password login is POST
- * /argonauth/connect, with the account's password.)
+ * /sso/connect, with the account's password.)
  */
 export type PcSignInPurpose = 'link' | 'create';
 
 /**
- * GET /argonauth/login: starts a PC sign-in, for `then`, coming back (after entering) to `returnTo` if given. With
+ * GET /sso/login: starts a PC sign-in, for `then`, coming back (after entering) to `returnTo` if given. With
  * `register` (Register PC Account) the server sends the browser to the account service's sign-up page where it can;
  * the person comes back signed in either way.
  */
@@ -158,7 +158,7 @@ export function pcSignInAddress(then: PcSignInPurpose | null = null, returnTo = 
   if (register) params.set('register', '1');
   if (returnTo !== '') params.set('return', returnTo);
   const query = params.toString();
-  return `${ARGONAUTH_URL}/login${query === '' ? '' : `?${query}`}`;
+  return `${SSO_URL}/login${query === '' ? '' : `?${query}`}`;
 }
 
 /** The form a page opens on load: `?open=link` or `?open=create` (the sign-in for them came back). */

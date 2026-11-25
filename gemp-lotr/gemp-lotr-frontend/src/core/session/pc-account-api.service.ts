@@ -12,7 +12,7 @@ export type LogoutScope = 'alias' | 'all';
 export type LogoutAnswer = { readonly next: string } | { readonly ends: LogOutEnds };
 
 /**
- * The PC account's data calls (PC-ACCOUNT.md, "Data"), all under /gemp-lotr-server/argonauth, form-encoded. The
+ * The PC account's data calls (PC-ACCOUNT.md, "Data"), all under /gemp-lotr-server/sso, form-encoded. The
  * player comes from the session cookie and nothing else. A refusal is an ApiError whose
  * `said` is the server's code (`{"error": "..."}`).
  */
@@ -20,41 +20,41 @@ export type LogoutAnswer = { readonly next: string } | { readonly ends: LogOutEn
 export class PcAccountApi {
   private readonly http = inject(GempHttp);
 
-  /** GET /argonauth/session: who this browser is; always 200, in every mode. */
+  /** GET /sso/session: who this browser is; always 200, in every mode. */
   session(): Observable<PcSession> {
-    return this.http.getJson<unknown>('/argonauth/session').pipe(map(parsePcSession));
+    return this.http.getJson<unknown>('/sso/session').pipe(map(parsePcSession));
   }
 
-  /** POST /argonauth/enter: plays as the alias. */
+  /** POST /sso/enter: plays as the alias. */
   enter(playerId: number): Observable<PcSession> {
-    return this.post('/argonauth/enter', { playerId: String(playerId) });
+    return this.post('/sso/enter', { playerId: String(playerId) });
   }
 
-  /** POST /argonauth/create: a new alias, entered. */
+  /** POST /sso/create: a new alias, entered. */
   create(name: string): Observable<PcSession> {
-    return this.post('/argonauth/create', { name });
+    return this.post('/sso/create', { name });
   }
 
-  /** POST /argonauth/link: adds an old account by its username and password; it is not entered. */
+  /** POST /sso/link: adds an old account by its username and password; it is not entered. */
   link(login: string, password: string): Observable<PcSession> {
-    return this.post('/argonauth/link', { login, password });
+    return this.post('/sso/link', { login, password });
   }
 
   /**
-   * POST /argonauth/connect: connects the account this browser is logged in to, by its password. The answer is where
+   * POST /sso/connect: connects the account this browser is logged in to, by its password. The answer is where
    * to send the browser: the PC sign-in that links it.
    */
   connect(password: string): Observable<string> {
-    return this.next('/argonauth/connect', { password });
+    return this.next('/sso/connect', { password });
   }
 
   /**
-   * POST /argonauth/logout. Logging out takes the player off waiting tables and out of queues and concedes games in
+   * POST /sso/logout. Logging out takes the player off waiting tables and out of queues and concedes games in
    * play, so unless `sure` the server first answers what it would end (409 `leaving`) and ends nothing; with nothing
    * to end, or `sure`, it logs out and answers where to send the browser next.
    */
   logout(scope: LogoutScope, sure = false): Observable<LogoutAnswer> {
-    return this.next('/argonauth/logout', sure ? { scope, sure: '1' } : { scope }).pipe(
+    return this.next('/sso/logout', sure ? { scope, sure: '1' } : { scope }).pipe(
       map((next): LogoutAnswer => ({ next })),
       catchError((error: unknown) => {
         const failure = ApiError.from(error);

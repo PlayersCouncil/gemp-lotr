@@ -45,7 +45,7 @@ describe('LoginPageComponent', () => {
   const bodyOf = (request: TestRequest) => (request.request.body as HttpParams).toString();
 
   const sessionRequest = () =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session' && r.method === 'GET');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/session' && r.method === 'GET');
 
   /** The page, its status line answered (or failed, with `status`), and its session (`test` mode unless given). */
   async function render(status?: number, session = 'argonauth-session-test.json') {
@@ -346,7 +346,7 @@ describe('LoginPageComponent and the PC account', () => {
     const fixture = TestBed.createComponent(LoginPageComponent);
     const status = backend.match((r) => r.url === '/gemp-lotr-server/status');
     status.forEach((request) => request.flush(readServerResponse('server-status.json')));
-    const sessions = backend.match((r) => r.url === '/gemp-lotr-server/argonauth/session');
+    const sessions = backend.match((r) => r.url === '/gemp-lotr-server/sso/session');
     expect(sessions.length).toBe(1);
     if (typeof session === 'string') sessions[0].flush(readServerResponse(session));
     else if (typeof session === 'number') sessions[0].flush('', { status: session, statusText: 'Error' });
@@ -403,8 +403,8 @@ describe('LoginPageComponent and the PC account', () => {
     // PC SSO: two links, stacked
     const links = Array.from(sso.querySelectorAll<HTMLAnchorElement>('.gd-login__sso > a.gd-button'));
     expect(links.map((link) => [link.dataset['action'], link.textContent!.trim(), link.getAttribute('href')])).toEqual([
-      ['pc-login', 'Sign in with PC Account', '/gemp-lotr-server/argonauth/login'],
-      ['pc-register', 'Register PC Account', '/gemp-lotr-server/argonauth/login?register=1'],
+      ['pc-login', 'Sign in with PC Account', '/gemp-lotr-server/sso/login'],
+      ['pc-register', 'Register PC Account', '/gemp-lotr-server/sso/login?register=1'],
     ]);
   });
 
@@ -412,10 +412,10 @@ describe('LoginPageComponent and the PC account', () => {
     setUp('?return=%2Fevents%2Fleagues');
     const { query } = await render('argonauth-session-nobody.json');
     expect(query('[data-action="pc-login"]')!.getAttribute('href')).toBe(
-      '/gemp-lotr-server/argonauth/login?return=%2Fevents%2Fleagues',
+      '/gemp-lotr-server/sso/login?return=%2Fevents%2Fleagues',
     );
     expect(query('[data-action="pc-register"]')!.getAttribute('href')).toBe(
-      '/gemp-lotr-server/argonauth/login?register=1&return=%2Fevents%2Fleagues',
+      '/gemp-lotr-server/sso/login?register=1&return=%2Fevents%2Fleagues',
     );
   });
 
@@ -464,7 +464,7 @@ describe('LoginPageComponent and the PC account', () => {
     setUp();
     const { el, query } = await render('argonauth-session-aliases.json');
     // The list shares the page's session: asked once
-    expect(backend.match((r) => r.url === '/gemp-lotr-server/argonauth/session')).toEqual([]);
+    expect(backend.match((r) => r.url === '/gemp-lotr-server/sso/session')).toEqual([]);
     expect(el.dataset['pc']).toBe('pc');
     expect(query('.gd-login__form')).toBeNull();
     const list = query('gd-alias-list')!;
@@ -509,11 +509,11 @@ describe('LoginPageComponent and the PC account', () => {
     (query('gd-pc-form form') as HTMLFormElement).requestSubmit();
     await stable();
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/create')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/create')
       .flush('{"error":"no-pc-account"}', { status: 401, statusText: 'Unauthorized' });
     await stable();
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/session')
       .flush(readServerResponse('argonauth-session-nobody.json'));
     await stable();
     expect(query('gd-alias-list *')).toBeNull();

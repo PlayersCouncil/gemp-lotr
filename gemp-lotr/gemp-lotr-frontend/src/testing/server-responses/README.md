@@ -75,14 +75,14 @@ serverTimeMs>` with `add` queue, tournament and table rows and a `<newGame>`; at
   revision with its earlier version and one without, and a hall format without errata; with the old `all` and
   `recent` maps the page doesn't read.
 - Written by hand from `gemp-lotr/PC-ACCOUNT.md` ("The Server's Addresses"), the contract the client is built
-  against, before the server had them (values made up), for the PC account: GET /argonauth/session as
+  against, before the server had them (values made up), for the PC account: GET /sso/session as
   `argonauth-session.json` (the document's own example: a PC account playing an alias that is busy, so `blockedBy` names it),
   `argonauth-session-test.json` (`test` mode, a password login), `argonauth-session-nobody.json` (`optional`,
   nobody), `argonauth-session-password.json` and `argonauth-session-password-linked.json` (a password login, its
   account not linked and linked), `argonauth-session-aliases.json` (a PC account with three aliases and none played),
   `argonauth-session-no-aliases.json` (a PC account with none) and `argonauth-session-stale.json` (`fresh` false);
-  what POST /argonauth/enter, /create and /link answer on success is a session as these. POST /argonauth/logout as
-  `argonauth-logout-alias.json` and `argonauth-logout-all.json` (`next`). POST /argonauth/connect as `argonauth-connect.json`
+  what POST /sso/enter, /create and /link answer on success is a session as these. POST /sso/logout as
+  `argonauth-logout-alias.json` and `argonauth-logout-all.json` (`next`). POST /sso/connect as `argonauth-connect.json`
   (`next`: the PC sign-in that links the account). `argonauth-errors.json` lists every refusal
   of the document's table, by action, as `[status, code]`: each is answered with the body `{"error": "<code>"}`.
   `login-refusals.json` lists what POST /login refuses with, by status (each with an empty body), 423 (an

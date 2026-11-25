@@ -28,12 +28,12 @@ describe('PcAccountApi', () => {
   afterEach(() => backend.verify());
 
   const expectPost = (path: string) =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth' + path && r.method === 'POST');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso' + path && r.method === 'POST');
   const body = (request: { request: { body: unknown } }) => (request.request.body as HttpParams).toString();
 
   it('asks for the session, not cached and without a participant', async () => {
     const result = firstValueFrom(api.session());
-    const request = backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session' && r.method === 'GET');
+    const request = backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/session' && r.method === 'GET');
     expect(request.request.params.has('participantId')).toBe(false);
     expect(request.request.params.has('_')).toBe(true);
     request.flush(readServerResponse('argonauth-session.json'));

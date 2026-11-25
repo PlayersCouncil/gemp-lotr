@@ -349,7 +349,7 @@ describe('HallShellComponent', () => {
   });
 
   describe('Log Out', () => {
-    const SESSION = at('/argonauth/session');
+    const SESSION = at('/sso/session');
 
     async function answerSession(fixture: string) {
       backend.match(SESSION).forEach((r) => r.flush(readServerResponse(fixture)));
@@ -369,7 +369,7 @@ describe('HallShellComponent', () => {
       logout.click();
       await update();
       expect(logout.disabled).toBe(true);
-      const request = backend.expectOne((r) => at('/argonauth/logout')(r) && r.method === 'POST');
+      const request = backend.expectOne((r) => at('/sso/logout')(r) && r.method === 'POST');
       expect(sentForm(request.request).toString()).toBe('scope=alias');
       request.flush(readServerResponse('argonauth-logout-alias.json'));
       await update();
@@ -384,7 +384,7 @@ describe('HallShellComponent', () => {
       await answerPlayer();
       await answerSession('argonauth-session.json');
       const logout = el().querySelector<HTMLButtonElement>('button.gd-hall__logout')!;
-      const asked = () => backend.expectOne((r) => at('/argonauth/logout')(r) && r.method === 'POST');
+      const asked = () => backend.expectOne((r) => at('/sso/logout')(r) && r.method === 'POST');
       const leaving = '{"error":"leaving","tables":0,"queues":0,"games":1}';
 
       notifier.answers.push(false);

@@ -41,9 +41,9 @@ describe('AliasListComponent', () => {
   afterEach(() => backend.verify());
 
   const expectSession = (): TestRequest =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session' && r.method === 'GET');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/session' && r.method === 'GET');
   const expectPost = (path: string): TestRequest =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth' + path && r.method === 'POST');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso' + path && r.method === 'POST');
   const bodyOf = (request: TestRequest) => (request.request.body as HttpParams).toString();
   const refuse = (request: TestRequest, status: number, code: string) =>
     request.flush(JSON.stringify({ error: code }), { status, statusText: 'Refused' });
@@ -225,7 +225,7 @@ describe('AliasListComponent', () => {
     await submit();
     refuse(expectPost('/create'), 401, 'reauth');
     await stable();
-    expect(navigation.visited).toEqual(['/gemp-lotr-server/argonauth/login?then=create&return=%2Fdeckbuilder']);
+    expect(navigation.visited).toEqual(['/gemp-lotr-server/sso/login?then=create&return=%2Fdeckbuilder']);
   });
 
   it('goes to a PC sign-in before showing a form when the last one has lapsed', async () => {
@@ -236,8 +236,8 @@ describe('AliasListComponent', () => {
     await stable();
     expect(query('form')).toBeNull();
     expect(navigation.visited).toEqual([
-      '/gemp-lotr-server/argonauth/login?then=link',
-      '/gemp-lotr-server/argonauth/login?then=create',
+      '/gemp-lotr-server/sso/login?then=link',
+      '/gemp-lotr-server/sso/login?then=create',
     ]);
   });
 

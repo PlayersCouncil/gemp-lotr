@@ -52,9 +52,9 @@ describe('PcSessionService', () => {
   afterEach(() => backend.verify());
 
   const expectSession = (): TestRequest =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session' && r.method === 'GET');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/session' && r.method === 'GET');
   const expectPost = (path: string): TestRequest =>
-    backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth' + path && r.method === 'POST');
+    backend.expectOne((r) => r.url === '/gemp-lotr-server/sso' + path && r.method === 'POST');
   const refuse = (request: TestRequest, status: number, code: string) =>
     request.flush(JSON.stringify({ error: code }), { status, statusText: 'Refused' });
 
@@ -166,8 +166,8 @@ describe('PcSessionService', () => {
     refuse(expectPost('/link'), 401, 'reauth');
     expect(await link).toBeNull();
     expect(navigation.visited).toEqual([
-      '/gemp-lotr-server/argonauth/login?then=create&return=%2Fdeckbuilder',
-      '/gemp-lotr-server/argonauth/login?then=link&return=%2Fdeckbuilder',
+      '/gemp-lotr-server/sso/login?then=create&return=%2Fdeckbuilder',
+      '/gemp-lotr-server/sso/login?then=link&return=%2Fdeckbuilder',
     ]);
   });
 

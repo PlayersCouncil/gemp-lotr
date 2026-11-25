@@ -51,7 +51,7 @@ export class FakePcServer {
     const hall = hallAnswers(hallStubs);
     return (url, request) => {
       const p = url.pathname.replace('/gemp-lotr-server', '');
-      if (p.startsWith('/argonauth/')) return this.answer(p.slice('/argonauth'.length), url, request);
+      if (p.startsWith('/sso/')) return this.answer(p.slice('/sso'.length), url, request);
       // The password login, when a scenario says how it is refused (`loginStatus`, e.g. 423 for a claimed account)
       if (p === '/login' && this.loginStatus) {
         this.posts.push({ path: p, body: Object.fromEntries(new URLSearchParams(request.postData() ?? '')) });

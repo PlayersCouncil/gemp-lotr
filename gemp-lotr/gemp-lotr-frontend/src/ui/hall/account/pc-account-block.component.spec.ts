@@ -23,7 +23,7 @@ describe('PcAccountBlockComponent', () => {
     backend = TestBed.inject(HttpTestingController);
     const component = TestBed.createComponent(PcAccountBlockComponent);
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session' && r.method === 'GET')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/session' && r.method === 'GET')
       .flush(readServerResponse(fixture));
     await settle();
     await component.whenStable();
@@ -99,12 +99,12 @@ describe('PcAccountBlockComponent', () => {
     };
 
     await type('wrong');
-    const refused = backend.expectOne((r) => r.url === '/gemp-lotr-server/argonauth/connect' && r.method === 'POST');
+    const refused = backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/connect' && r.method === 'POST');
     expect(sentForm(refused.request).toString()).toBe('password=wrong');
     refused.flush('{"error":"bad-credentials"}', { status: 401, statusText: 'Unauthorized' });
     await stable();
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/session')
       .flush(readServerResponse('argonauth-session-password.json'));
     await stable();
     expect(query('.gd-pc-form__error')!.textContent).toBe('Wrong password.');
@@ -112,7 +112,7 @@ describe('PcAccountBlockComponent', () => {
 
     await type('right');
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/connect')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/connect')
       .flush(readServerResponse('argonauth-connect.json'));
     await stable();
     expect(visited).toEqual([(JSON.parse(readServerResponse('argonauth-connect.json')) as { next: string }).next]);
@@ -155,11 +155,11 @@ describe('PcAccountBlockComponent', () => {
     (query('gd-pc-form form') as HTMLFormElement).requestSubmit();
     await stable();
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/connect')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/connect')
       .flush('{"error":"not-allowed"}', { status: 403, statusText: 'Forbidden' });
     await stable();
     backend
-      .expectOne((r) => r.url === '/gemp-lotr-server/argonauth/session')
+      .expectOne((r) => r.url === '/gemp-lotr-server/sso/session')
       .flush(readServerResponse('argonauth-session-aliases.json'));
     await stable();
     expect(query('gd-pc-form')).toBeNull();

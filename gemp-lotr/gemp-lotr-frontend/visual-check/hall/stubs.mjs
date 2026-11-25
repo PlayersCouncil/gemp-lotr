@@ -49,7 +49,7 @@ export function hallAnswers({ visitor = false, hall = 'hall.xml', history = 'gam
     if (p === '/') return { text: read('server-status.txt'), type: 'text/html' };
     if (p === '/status') return json('server-status.json');
     // The PC account's session: test mode (account/ checks the other modes); a visitor plays no alias
-    if (p === '/argonauth/session') {
+    if (p === '/sso/session') {
       return visitor
         ? { json: { ...JSON.parse(read('argonauth-session-test.json')), player: null } }
         : json('argonauth-session-test.json');

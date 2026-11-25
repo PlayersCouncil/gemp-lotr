@@ -149,9 +149,9 @@ public class RootUriRequestHandler implements UriRequestHandler {
             } else if (uri.startsWith(_serverContextPath + "scenarios")) {
                 // tutorials, puzzles and sandboxes: what there is to play, and starting one
                 _scenarioRequestHandler.handleRequest(uri.substring(_serverContextPath.length() + 9), request, context, responseWriter, remoteIp);
-            } else if (uri.startsWith(_serverContextPath + "argonauth/")) {
+            } else if (uri.startsWith(_serverContextPath + "sso/")) {
                 // the PC account: signing in through Argonauth, the alias list, logging out (PC-ACCOUNT.md)
-                _argonauthRequestHandler.handleRequest(uri.substring(_serverContextPath.length() + 9), request, context, responseWriter, remoteIp);
+                _argonauthRequestHandler.handleRequest(uri.substring(_serverContextPath.length() + 3), request, context, responseWriter, remoteIp);
             } else if (uri.startsWith(_serverContextPath + "patchnotes")) {
                 // public, read-only: Server Info > Patch Notes
                 _patchNotesRequestHandler.handleRequest(uri.substring(_serverContextPath.length() + 10), request, context, responseWriter, remoteIp);

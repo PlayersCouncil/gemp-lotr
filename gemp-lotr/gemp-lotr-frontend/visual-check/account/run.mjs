@@ -24,7 +24,7 @@ const { values: options } = parseArgs({
 const NG = '/gemp-lotr/ng/';
 /** The hall: the app's root, which opens its Game Hall tab. */
 const HALL = [NG, `${NG}hall`];
-const SIGN_IN = '/gemp-lotr-server/argonauth/login';
+const SIGN_IN = '/gemp-lotr-server/sso/login';
 const WAIT = 5000;
 
 class Failed extends Error {}
@@ -212,7 +212,7 @@ const SCENARIOS = [
       await t.absent('.gd-login__input[name="password-repeated"]');
       await t.visible('.gd-login__input[name="password"]');
       await t.click('[data-action="pc-login"]');
-      await t.arrives('/gemp-lotr-server/argonauth/login', '?return=%2Fevents%2Fleagues');
+      await t.arrives('/gemp-lotr-server/sso/login', '?return=%2Fevents%2Fleagues');
     },
   },
   {
@@ -575,7 +575,7 @@ const SCENARIOS = [
     run: async (t) => {
       await t.open(`${NG}login`);
       await create(t, 'Merry');
-      await t.arrives('/gemp-lotr-server/argonauth/login', '?then=create');
+      await t.arrives('/gemp-lotr-server/sso/login', '?then=create');
       // The callback's landing
       await t.open(`${NG}login?open=create`);
       await t.attribute(FORM, 'data-form', 'create');
@@ -588,7 +588,7 @@ const SCENARIOS = [
     run: async (t) => {
       await t.open(`${NG}login`);
       await t.click(ACTION('create'));
-      await t.arrives('/gemp-lotr-server/argonauth/login', '?then=create');
+      await t.arrives('/gemp-lotr-server/sso/login', '?then=create');
       t.sent([]);
     },
   },

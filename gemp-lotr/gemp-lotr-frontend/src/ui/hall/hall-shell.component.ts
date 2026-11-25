@@ -211,7 +211,7 @@ export class HallShellComponent {
   protected readonly logoutLabel = LOG_OUT;
 
   private readonly pc = inject(PcSessionService);
-  /** Log Out: while an alias is played (POST /argonauth/logout answers in every mode). */
+  /** Log Out: while an alias is played (POST /sso/logout answers in every mode). */
   protected readonly logoutShown = computed(() => (this.pc.session()?.player ?? null) !== null);
   protected readonly loggingOut = signal(false);
 
