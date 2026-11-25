@@ -603,7 +603,7 @@ public class ArgonauthClientTest {
         assertEquals(Assertion.LINKED, _client.assertLink(frodo.accessToken(), 4711, "Underhill", "created"));
         assertEquals(new FakeArgonauth.LinkRow(FRODO.sub(), "Underhill", "created"), _argonauth.linkOf(4711));
         assertEquals(Assertion.LINKED, _client.assertLink(frodo.accessToken(), 4711, "Underhill", "created"));
-        assertEquals(new ArgonauthClient.Owner(FRODO.sub(), "created"), _client.ownerOf(4711));
+        assertEquals(new ArgonauthClient.Owner(FRODO.sub(), "created", true), _client.ownerOf(4711));
     }
 
     @Test
@@ -612,7 +612,7 @@ public class ArgonauthClientTest {
         SignIn frodo = signIn(FRODO);
 
         assertEquals(Assertion.LINKED_ELSEWHERE, _client.assertLink(frodo.accessToken(), 900003, "SamGamgee", "password"));
-        assertEquals(new ArgonauthClient.Owner(SAM.sub(), "session"), _client.ownerOf(900003));
+        assertEquals(new ArgonauthClient.Owner(SAM.sub(), "session", true), _client.ownerOf(900003));
     }
 
     @Test
@@ -658,6 +658,19 @@ public class ArgonauthClientTest {
         assertLinkFails(frodo.accessToken(), "created", Reason.REJECTED, "not the one asserted");
         _argonauth.bodyFor.put("/api/v1/links", "not json");
         assertLinkFails(frodo.accessToken(), "created", Reason.REJECTED, "not JSON");
+    }
+
+    @Test
+    public void aLookupSaysWhenThePcAccountIsOff() throws Exception {
+        _argonauth.link(FRODO, 900001, "Frodo", "password");
+        assertTrue(_client.ownerOf(900001).active());
+
+        _argonauth.switchedOff.add(FRODO.sub());
+        assertEquals(new ArgonauthClient.Owner(FRODO.sub(), "password", false), _client.ownerOf(900001));
+
+        // an Argonauth that does not say is one where every account is on
+        _argonauth.saysActive = false;
+        assertTrue(_client.ownerOf(900001).active());
     }
 
     @Test

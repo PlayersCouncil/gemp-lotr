@@ -303,6 +303,11 @@ public class ServerBuilder {
                             public void loggedOut(Player player) throws Exception {
                                 _hall.playerLoggedOut(player);
                             }
+
+                            @Override
+                            public void shutOut(Player player) throws Exception {
+                                _hall.playerShutOut(player);
+                            }
                         },
                         // a Gemp password guessed while linking counts with the ones guessed at the login form
                         new PcAccountService.Attempts() {

@@ -52,7 +52,9 @@ public class PcAccountServiceTest {
     private final Map<Integer, String[]> _copy = new ConcurrentSkipListMap<>();
     private final Set<String> _busy = new HashSet<>();
     private final List<String> _leftTheHall = new ArrayList<>();
+    private final List<String> _shutOut = new ArrayList<>();
     private boolean _hallFails;
+    private final Set<String> _hallFailsFor = new HashSet<>();
     private final List<String> _lastIps = Collections.synchronizedList(new ArrayList<>());
     private final List<String> _failedAttempts = new ArrayList<>();
     private final Set<String> _blockedNames = new HashSet<>();
@@ -130,6 +132,13 @@ public class PcAccountServiceTest {
                         if (_hallFails)
                             throw new IllegalStateException("the hall is having a moment");
                         _leftTheHall.add(player.getName());
+                    }
+
+                    @Override
+                    public void shutOut(Player player) {
+                        if (_hallFails || _hallFailsFor.contains(player.getName()))
+                            throw new IllegalStateException("the hall is having a moment");
+                        _shutOut.add(player.getName());
                     }
                 }, _attempts, _argonauth.now::get);
     }
@@ -843,6 +852,204 @@ public class PcAccountServiceTest {
         _argonauth.duringLookup = () -> player(102, "Underhill", "pass", "", null);
         assertRefused(403, "banned", () -> _service.enter(frodo, 102, IP));
         assertNull(frodo.getPlayer());
+    }
+
+    // ---- what Argonauth tells this Gemp
+
+    @Test
+    public void theSecretArgonauthCallsWithIsTheOnlyOneTaken() {
+        assertTrue(_service.takesNotices());
+        assertTrue(_service.isNotifySecret(FakeArgonauth.NOTIFY_SECRET));
+        assertFalse(_service.isNotifySecret(FakeArgonauth.NOTIFY_SECRET + "x"));
+        assertFalse(_service.isNotifySecret(FakeArgonauth.CLIENT_SECRET));
+        assertFalse(_service.isNotifySecret(""));
+        assertFalse(_service.isNotifySecret(null));
+    }
+
+    @Test
+    public void aChangedPasswordOrAnAdminsSignOutEndsEverySessionOfThePcAccountAndNothingElse() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(SAM, 301, "SamGamgee");
+        for (PcAccountService.Notice notice : List.of(PcAccountService.Notice.PASSWORD, PcAccountService.Notice.SIGNED_OUT)) {
+            Session desk = signedIn(FRODO);
+            Session phone = signedIn(FRODO);
+            _service.logOut(phone, "alias");
+            _leftTheHall.clear();
+            Session sam = signedIn(SAM);
+
+            _service.told(FRODO.sub(), notice, null).run();
+
+            assertNull("the browser playing", _sessions.getSession(desk.getId()));
+            assertNull("the browser at its list", _sessions.getSession(phone.getId()));
+            assertEquals("someone else's", "SamGamgee", _sessions.getSession(sam.getId()).getPlayer());
+            // they sign in again and carry on: nothing is left or conceded for them
+            assertEquals(List.of(), _leftTheHall);
+            assertEquals(List.of(), _shutOut);
+            // and the account is theirs as before
+            assertEquals(FRODO.sub(), _linkDao.getSub(101));
+        }
+    }
+
+    @Test
+    public void aSwitchedOffOrErasedPcAccountIsSignedOutAndItsPlayersLeaveTheHallForGood() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(FRODO, 102, "Underhill");
+        alias(SAM, 301, "SamGamgee");
+        for (PcAccountService.Notice notice : List.of(PcAccountService.Notice.DISABLED, PcAccountService.Notice.ERASED)) {
+            _shutOut.clear();
+            Session frodo = signedIn(FRODO);
+            _service.enter(frodo, 101, IP);
+            Session leftOver = loggedIn("Underhill");
+            Session sam = signedIn(SAM);
+
+            Runnable more = _service.told(FRODO.sub(), notice, null);
+            assertNull("ended before Argonauth has its answer", _sessions.getSession(frodo.getId()));
+            assertNull("a password login from before the account was claimed", _sessions.getSession(leftOver.getId()));
+            assertEquals("the hall waits until after", List.of(), _shutOut);
+
+            more.run();
+            assertEquals("the one being played, and the one that was not", List.of("Frodo", "Underhill"), _shutOut);
+            assertEquals("SamGamgee", _sessions.getSession(sam.getId()).getPlayer());
+            // still claimed, so still not to be had by its password: with the PC account off, not at all
+            assertEquals(FRODO.sub(), _service.claimedBy("Frodo"));
+
+            // said again, it is the same again
+            _service.told(FRODO.sub(), notice, null).run();
+            assertEquals(List.of("Frodo", "Underhill", "Frodo", "Underhill"), _shutOut);
+        }
+    }
+
+    @Test
+    public void aCallAboutAnAccountNobodyHasUsedHereDoesNothing() throws Exception {
+        alias(SAM, 301, "SamGamgee");
+        Session sam = signedIn(SAM);
+        _argonauth.requests.clear();
+        for (PcAccountService.Notice notice : PcAccountService.Notice.values())
+            _service.told("11111111-2222-3333-4444-555555555555", notice, "A Stranger").run();
+
+        assertEquals("SamGamgee", _sessions.getSession(sam.getId()).getPlayer());
+        assertEquals("Samwise", sam.getPcAccount().name());
+        assertEquals(List.of(), _shutOut);
+        assertEquals("nothing was asked of Argonauth about them", List.of(), _argonauth.requests);
+    }
+
+    @Test
+    public void theHallFailingForASwitchedOffAccountIsNoFailureOfTheCall() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        _hallFails = true;
+
+        _service.told(FRODO.sub(), PcAccountService.Notice.DISABLED, null).run();
+
+        assertNull(_sessions.getSession(frodo.getId()));
+    }
+
+    @Test
+    public void onePlayerTheHallCannotTakeOutDoesNotKeepTheOthersIn() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(FRODO, 102, "Underhill");
+        alias(FRODO, 103, "Zzz-NinthWalker");
+        signedIn(FRODO);
+        _hallFailsFor.add("Underhill");
+
+        _service.told(FRODO.sub(), PcAccountService.Notice.ERASED, null).run();
+
+        assertEquals(List.of("Frodo", "Zzz-NinthWalker"), _shutOut);
+    }
+
+    @Test
+    public void aNewNameShowsInTheBrowsersAlreadySignedIn() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        Session sam = signedIn(SAM);
+        String token = frodo.getPcAccount().accessToken();
+
+        _service.told(FRODO.sub(), PcAccountService.Notice.ACCOUNT, "Mr Underhill").run();
+
+        assertEquals("Mr Underhill", frodo.getPcAccount().name());
+        assertEquals("the sign-in itself is untouched", token, frodo.getPcAccount().accessToken());
+        assertEquals("Frodo", frodo.getPlayer());
+        assertEquals("Samwise", sam.getPcAccount().name());
+
+        // a call that says no name changes none
+        _service.told(FRODO.sub(), PcAccountService.Notice.ACCOUNT, null).run();
+        _service.told(FRODO.sub(), PcAccountService.Notice.ACCOUNT, " ").run();
+        assertEquals("Mr Underhill", frodo.getPcAccount().name());
+    }
+
+    @Test
+    public void changedLinksAreLookedAtAgainAtOnce() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(FRODO, 102, "Underhill");
+        alias(FRODO, 103, "Ninefingers");
+        Session frodo = signedIn(FRODO);
+        _service.enter(frodo, 101, IP);
+        Session other = signedIn(FRODO);
+        _service.enter(other, 103, IP);
+
+        // an admin unlinks the one being played, and gives another to Sam
+        _argonauth.unlink(101);
+        _argonauth.link(SAM, 102, "Underhill", "admin");
+        Runnable more = _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null);
+        assertEquals("asking Argonauth waits until it has its answer", "Frodo", frodo.getPlayer());
+        more.run();
+
+        assertNull("back at the list", frodo.getPlayer());
+        assertEquals("still signed in", FRODO.sub(), frodo.getPcAccount().sub());
+        assertEquals("the one still theirs is played on", "Ninefingers", other.getPlayer());
+        assertNull(_linkDao.getSub(101));
+        assertFalse("and takes its password again", _service.isClaimedByCopy("Frodo"));
+        assertEquals(SAM.sub(), _linkDao.getSub(102));
+        assertEquals(FRODO.sub(), _linkDao.getSub(103));
+    }
+
+    @Test
+    public void changedLinksWithArgonauthAwayChangeNothing() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        _argonauth.unlink(101);
+        _argonauth.statusFor.put("/api/v1/links", 503);
+
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
+
+        assertEquals("Frodo", frodo.getPlayer());
+        assertEquals(FRODO.sub(), _linkDao.getSub(101));
+    }
+
+    @Test
+    public void anAccountFoundSwitchedOffByAskingIsTreatedAsIfArgonauthHadCalled() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(FRODO, 102, "Underhill");
+        alias(SAM, 301, "SamGamgee");
+        Session sam = signedIn(SAM);
+
+        // at the next look
+        Session frodo = signedIn(FRODO);
+        _service.enter(frodo, 101, IP);
+        _argonauth.switchedOff.add(FRODO.sub());
+        _sessions.getSession(frodo.getId());
+        _sessions.getSession(sam.getId());
+        _service.recheckAliases();
+        assertNull(_sessions.getSession(frodo.getId()));
+        assertEquals(List.of("Frodo", "Underhill"), _shutOut);
+        assertEquals("SamGamgee", _sessions.getSession(sam.getId()).getPlayer());
+
+        // on entering (a session at its list is not looked at)
+        _argonauth.switchedOff.clear();
+        Session again = signedIn(FRODO);
+        _service.logOut(again, "alias");
+        _argonauth.switchedOff.add(FRODO.sub());
+        _shutOut.clear();
+        assertRefused(401, "no-pc-account", () -> _service.enter(again, 101, IP));
+        assertNull(_sessions.getSession(again.getId()));
+        assertEquals(List.of("Frodo", "Underhill"), _shutOut);
+
+        // when its links are said to have changed
+        _argonauth.switchedOff.clear();
+        Session third = signedIn(FRODO);
+        _argonauth.switchedOff.add(FRODO.sub());
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
+        assertNull(_sessions.getSession(third.getId()));
     }
 
     // ---- an alias being played, looked at again

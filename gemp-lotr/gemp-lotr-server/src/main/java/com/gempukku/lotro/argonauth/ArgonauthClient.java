@@ -229,8 +229,7 @@ public class ArgonauthClient {
         if (!sub.equals(who.getString("sub")))
             throw new ArgonauthException(REJECTED, "userinfo is about someone other than the ID token");
 
-        String displayName = firstText(who.getString("display_name"), who.getString("name"),
-                who.getString("preferred_username"), "PC Account");
+        String displayName = firstText(displayNameIn(who), "PC Account");
         return new SignIn(sub, displayName, accessToken, now + lifetimeSeconds * 1000, idToken, links(who.get("links")));
     }
 
@@ -272,7 +271,17 @@ public class ArgonauthClient {
     }
 
     /** Who owns one of this Gemp's accounts, and by what proof, as Argonauth has it now. */
-    public record Owner(String sub, String proof) {
+    /**
+     * @param active false once the PC account has been switched off or erased: nobody can sign in to it, and a
+     *               session still held for it is to be ended
+     */
+    public record Owner(String sub, String proof, boolean active) {
+    }
+
+    /** What a person is called, from the claims Argonauth gives of them (userinfo, and its call about a change); null if none. */
+    public static String displayNameIn(JSONObject claims) {
+        String name = firstText(claims.getString("display_name"), claims.getString("name"), claims.getString("preferred_username"), "");
+        return name.isEmpty() ? null : name;
     }
 
     /** The PC account that owns the Gemp account `playerId` now, or null when nobody does. */
@@ -291,7 +300,8 @@ public class ArgonauthClient {
         String sub = link.getString("sub");
         if (isBlank(sub))
             throw new ArgonauthException(REJECTED, "a link with nobody on it");
-        return new Owner(sub, firstText(link.getString("proof"), "unknown"));
+        // An Argonauth from before it said so has every account active
+        return new Owner(sub, firstText(link.getString("proof"), "unknown"), !Boolean.FALSE.equals(link.getBoolean("active")));
     }
 
     // ---- the ID token

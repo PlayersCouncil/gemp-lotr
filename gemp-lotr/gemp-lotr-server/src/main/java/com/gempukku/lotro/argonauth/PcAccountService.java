@@ -17,15 +17,20 @@ import com.gempukku.lotro.service.LoggedUserHolder.Session;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
@@ -380,6 +385,11 @@ public class PcAccountService {
         }
         if (!owner.sub().equals(pcAccount.sub()))
             throw new Refusal(403, "not-linked");
+        if (!owner.active()) {
+            // switched off or erased at Argonauth, and its call about that has not come (yet): as if it had
+            switchedOff(pcAccount.sub());
+            throw new Refusal(401, "no-pc-account");
+        }
 
         leavingIsAllowed(session, player.getName());
         play(session, player, remoteIp);
@@ -624,11 +634,11 @@ public class PcAccountService {
     }
 
     /**
-     * Entering is checked with Argonauth, but a session lasts a month, and an unlink at Argonauth (an admin
-     * undoing a wrong link) is not sent here. So each alias a PC account's browser is playing, in a session used
-     * since the last look, is asked about again: one that is no longer theirs is put down, and the browser is
-     * back at the alias list at its next request. An Argonauth that cannot be asked ends the look, and changes
-     * nothing.
+     * Entering is checked with Argonauth, and Argonauth calls when an account or its links change ({@link #told}),
+     * but a session lasts for months and a call can be lost. So each alias a PC account's browser is playing, in a
+     * session used since the last look, is asked about again: one that is no longer theirs is put down, and the
+     * browser is back at the alias list at its next request; one whose PC account has been switched off has its
+     * sessions ended. An Argonauth that cannot be asked ends the look, and changes nothing.
      */
     void recheckAliases() throws SQLException {
         // by the wall clock, as the sessions' own record of their use is
@@ -652,8 +662,13 @@ public class PcAccountService {
                 }
             }
             ArgonauthClient.Owner owner = asked.get(player.getId());
-            if (owner != null && owner.sub().equals(pcAccount.sub()))
+            if (owner != null && owner.sub().equals(pcAccount.sub())) {
+                // Argonauth's call about a switched-off account is the usual way to learn of it; this is the net
+                // under a call that never got through
+                if (!owner.active())
+                    switchedOff(owner.sub());
                 continue;
+            }
             _log.info(playing + " no longer belongs to the PC account playing it, by Argonauth: put down");
             if (owner == null) {
                 _linkDao.removeLink(player.getId());
@@ -664,6 +679,192 @@ public class PcAccountService {
             // only if it is still what the session plays: it may have switched while Argonauth was asked
             if (playing.equals(session.getPlayer()))
                 session.setPlayer(null);
+        }
+    }
+
+    // ---- what Argonauth tells this Gemp (PC-ACCOUNT.md, "What Argonauth Tells Gemp")
+
+    /** What Argonauth calls to say has happened to a PC account. */
+    public enum Notice {
+        ACCOUNT(""), DISABLED("disabled"), ERASED("erased"), SIGNED_OUT("signed-out"), PASSWORD("password"), LINKS("links");
+
+        private final String _path;
+
+        Notice(String path) {
+            _path = path;
+        }
+
+        /** The notice an address ends in after the account ("" for the account itself); null when it is none of them. */
+        public static Notice named(String path) {
+            for (Notice notice : values()) {
+                if (notice._path.equals(path))
+                    return notice;
+            }
+            return null;
+        }
+    }
+
+    private static final Runnable NOTHING_MORE = () -> {
+    };
+
+    /** Whether Argonauth's calls are taken at all: only with PC accounts on and a secret set for it to call with. */
+    public boolean takesNotices() {
+        return _config.takesNotices();
+    }
+
+    /** Whether this is the secret Argonauth calls with. A wrong one takes as long to refuse as the right one to accept. */
+    public boolean isNotifySecret(String presented) {
+        return takesNotices() && presented != null && MessageDigest.isEqual(
+                presented.getBytes(StandardCharsets.UTF_8), _config.notifySecret().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Argonauth says this has happened to this PC account. A call says what is true now, may come more than once,
+     * and may be about an account nobody has ever used here: each is acted on the same way however often it comes,
+     * and for an account unknown here that is nothing.
+     *
+     * What must not wait is done before this returns: the account's sessions are ended (switched off, erased,
+     * signed out of everything, or its password changed, which ends every session since Gemp cannot tell which
+     * browser changed it). What may take a while is returned, to be run once Argonauth has its answer, which it
+     * waits only seconds for: taking a switched-off account's players out of the hall, and asking about links.
+     *
+     * @param name for ACCOUNT, what the person is called now (null when the call did not say); otherwise unused
+     */
+    public Runnable told(String sub, Notice notice, String name) throws SQLException {
+        switch (notice) {
+            case ACCOUNT -> {
+                rename(sub, name);
+                return NOTHING_MORE;
+            }
+            case SIGNED_OUT, PASSWORD -> {
+                endSessionsOf(sub, notice);
+                return NOTHING_MORE;
+            }
+            case DISABLED, ERASED -> {
+                Set<String> played = endSessionsOf(sub, notice);
+                return () -> shutOut(sub, played);
+            }
+            default -> {
+                return () -> lookAgainAtLinksOf(sub);
+            }
+        }
+    }
+
+    /** The name a PC account's browsers show for it ("Signed in as"), changed at Argonauth. Nothing else of it is kept. */
+    private void rename(String sub, String name) {
+        if (name == null || name.isBlank())
+            return;
+        for (Session session : _sessions.sessions()) {
+            PcAccount pcAccount = session.getPcAccount();
+            if (pcAccount != null && sub.equals(pcAccount.sub()) && !name.equals(pcAccount.name()))
+                session.setPcAccount(new PcAccount(sub, name, pcAccount.accessToken(), pcAccount.tokenExpiresAt(), pcAccount.idToken()));
+        }
+    }
+
+    /** The names of the accounts Gemp's copy has as this PC account's. */
+    private Set<String> accountsOf(String sub) throws SQLException {
+        Set<String> names = new LinkedHashSet<>();
+        for (int playerId : _linkDao.getPlayerIds(sub)) {
+            Player player = _playerDao.getPlayer(playerId);
+            if (player != null)
+                names.add(player.getName());
+        }
+        return names;
+    }
+
+    /**
+     * Ends every session of this PC account: its own, and any password login to one of its accounts left from
+     * before the account was claimed.
+     *
+     * @return the players those sessions were playing
+     */
+    private Set<String> endSessionsOf(String sub, Object why) throws SQLException {
+        Set<String> theirs = accountsOf(sub);
+        Set<String> played = new LinkedHashSet<>();
+        int ended = 0;
+        for (Session session : _sessions.sessions()) {
+            PcAccount pcAccount = session.getPcAccount();
+            String playing = session.getPlayer();
+            boolean its = pcAccount != null ? sub.equals(pcAccount.sub()) : playing != null && theirs.contains(playing);
+            if (!its)
+                continue;
+            if (playing != null)
+                played.add(playing);
+            _sessions.end(session.getId());
+            ended++;
+        }
+        if (ended > 0)
+            _log.info("PC account " + sub + " (" + why + "): " + ended + " session(s) ended" + (played.isEmpty() ? "" : ", playing " + played));
+        return played;
+    }
+
+    /**
+     * A PC account switched off or erased: its players leave the hall for good, those its sessions were playing
+     * and every other account of its, which may be sitting at a table from a browser long closed.
+     */
+    private void shutOut(String sub, Set<String> played) {
+        // In the order of their names, so that the log reads the same each time
+        Set<String> names = new TreeSet<>(played);
+        try {
+            names.addAll(accountsOf(sub));
+        } catch (Exception exp) {
+            _log.error("The accounts of PC account " + sub + ", switched off, could not be read: only those it was playing leave the hall", exp);
+        }
+        for (String name : names) {
+            // One that cannot be taken out does not keep the others in
+            try {
+                Player player = _playerDao.getPlayer(name);
+                if (player != null)
+                    _leaving.shutOut(player);
+            } catch (Exception exp) {
+                _log.error(name + ", of PC account " + sub + " (switched off), could not be taken out of the hall", exp);
+            }
+        }
+    }
+
+    /** A PC account found switched off by asking, where Argonauth's call about it has not been taken: as if it had. */
+    private void switchedOff(String sub) throws SQLException {
+        shutOut(sub, endSessionsOf(sub, "found switched off"));
+    }
+
+    /**
+     * The links of a PC account have changed at Argonauth, which does not say how. Each account the copy has as its
+     * is asked about again: one that is nobody's now is let go (and takes its password again), one that is someone
+     * else's goes to them, and a browser of this PC account playing either is back at its list. An account newly
+     * made this PC account's is not found this way (Argonauth can only be asked about an account by its id): that
+     * one arrives at the PC account's next sign-in. An Argonauth that cannot be asked ends the look.
+     */
+    private void lookAgainAtLinksOf(String sub) {
+        try {
+            for (int playerId : _linkDao.getPlayerIds(sub)) {
+                Player player = _playerDao.getPlayer(playerId);
+                if (player == null)
+                    continue;
+                ArgonauthClient.Owner owner = _client.ownerOf(playerId);
+                if (owner != null && owner.sub().equals(sub)) {
+                    if (!owner.active()) {
+                        switchedOff(sub);
+                        return;
+                    }
+                    continue;
+                }
+                _log.info(player.getName() + " no longer belongs to PC account " + sub + ", by Argonauth");
+                if (owner == null) {
+                    _linkDao.removeLink(playerId);
+                } else {
+                    _linkDao.setLink(playerId, owner.sub(), owner.proof());
+                    putDownElsewhere(player.getName(), owner.sub(), null);
+                }
+                for (Session session : _sessions.sessions()) {
+                    PcAccount pcAccount = session.getPcAccount();
+                    if (pcAccount != null && sub.equals(pcAccount.sub()) && player.getName().equals(session.getPlayer()))
+                        session.setPlayer(null);
+                }
+            }
+        } catch (ArgonauthException exp) {
+            _log.warn("Argonauth could not be asked about the links of " + sub + " (" + exp.getReason() + "): " + exp.getMessage());
+        } catch (Exception exp) {
+            _log.error("Looking again at the links of PC account " + sub + " failed", exp);
         }
     }
 
@@ -722,11 +923,14 @@ public class PcAccountService {
         }
     }
 
-    /** What the hall does about a player who logs out. */
+    /** What the hall does about a player who logs out, or whose PC account is switched off. */
     public interface Leaving {
         /** What logging out would end for the player of this name right now. */
         HallServer.LogOutEnds wouldEnd(String playerName);
 
         void loggedOut(Player player) throws Exception;
+
+        /** As logged out, and out of every running tournament too: the player is not coming back. */
+        void shutOut(Player player) throws Exception;
     }
 }

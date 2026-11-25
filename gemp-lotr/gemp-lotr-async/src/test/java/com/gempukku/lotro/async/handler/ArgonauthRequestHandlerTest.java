@@ -35,7 +35,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * `/gemp-lotr-server/argonauth/...` as HTTP: which address reaches which of {@link PcAccountService}'s calls, with
+ * `/gemp-lotr-server/sso/...` as HTTP: which address reaches which of {@link PcAccountService}'s calls, with
  * what, and how each answer is written. What the calls do is PcAccountServiceTest's.
  */
 public class ArgonauthRequestHandlerTest {
@@ -62,11 +62,11 @@ public class ArgonauthRequestHandlerTest {
 
     private void mode(ArgonauthMode mode) {
         when(_service.getConfig()).thenReturn(mode == ArgonauthMode.TEST ? ArgonauthConfig.TEST
-                : new ArgonauthConfig(mode, "https://auth.example", "gemp", "secret", "https://play.example/cb", "https://play.example/out", "https://auth.example"));
+                : new ArgonauthConfig(mode, "https://auth.example", "gemp", "secret", "https://play.example/cb", "https://play.example/out", "https://auth.example", ""));
     }
 
     private static HttpRequest request(HttpMethod method, String uri, String body, Session session) {
-        var request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, "/gemp-lotr-server/argonauth" + uri,
+        var request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, "/gemp-lotr-server/sso" + uri,
                 Unpooled.copiedBuffer(body == null ? "" : body, StandardCharsets.UTF_8));
         if (method == HttpMethod.POST) {
             request.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/x-www-form-urlencoded");
@@ -88,6 +88,128 @@ public class ArgonauthRequestHandlerTest {
     private void defer(HttpMethod method, String uri, String body, Session session) throws Exception {
         String path = uri.contains("?") ? uri.substring(0, uri.indexOf('?')) : uri;
         new ArgonauthRequestHandler(_context, _deferred::add).handleRequest(path, request(method, uri, body, session), _context, _writer, IP);
+    }
+
+    /** A call as Argonauth makes them: a POST with the secret it shares with this Gemp, and a JSON body or none. */
+    private int told(String uri, String secret, String body) throws Exception {
+        var request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, "/gemp-lotr-server/sso" + uri,
+                Unpooled.copiedBuffer(body == null ? "" : body, StandardCharsets.UTF_8));
+        if (body != null)
+            request.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json");
+        if (secret != null)
+            request.headers().set(HttpHeaderNames.AUTHORIZATION, "Bearer " + secret);
+        try {
+            new ArgonauthRequestHandler(_context, _deferred::add).handleRequest(uri, request, _context, _writer, IP);
+            new ArrayList<>(_deferred).forEach(Runnable::run);
+            _deferred.clear();
+            return 200;
+        } catch (HttpProcessingException exp) {
+            return exp.getStatus();
+        }
+    }
+
+    private static final String SUB = "760f5b53-1a93-4a03-91a7-d812c8f0fc23";
+
+    private void takingNotices() {
+        when(_service.takesNotices()).thenReturn(true);
+        when(_service.isNotifySecret("the secret")).thenReturn(true);
+    }
+
+    @Test
+    public void argonauthsCallsAreNotTakenWithoutASecretSetForThem() throws Exception {
+        // to Argonauth a 404 is a call this site has not built: it stops sending
+        assertEquals(404, told("/notices/accounts/" + SUB + "/disabled", "anything", null));
+        assertEquals(404, told("/notices/accounts/" + SUB, "anything", "{}"));
+        verify(_service, never()).told(any(), any(), any());
+    }
+
+    @Test
+    public void aCallWithoutTheSecretIsRefused() throws Exception {
+        takingNotices();
+        assertEquals(401, told("/notices/accounts/" + SUB + "/disabled", "another secret", null));
+        assertEquals(401, told("/notices/accounts/" + SUB + "/disabled", null, null));
+        assertEquals(401, told("/notices/accounts/" + SUB, "", "{}"));
+        // a session's cookie is nothing here
+        Session session = _sessions.newSession();
+        var request = request(HttpMethod.POST, "/notices/accounts/" + SUB + "/disabled", "", session);
+        try {
+            new ArgonauthRequestHandler(_context, _deferred::add).handleRequest("/notices/accounts/" + SUB + "/disabled", request, _context, _writer, IP);
+            fail("a cookie was taken for the secret");
+        } catch (HttpProcessingException exp) {
+            assertEquals(401, exp.getStatus());
+        }
+        verify(_service, never()).told(any(), any(), any());
+    }
+
+    @Test
+    public void eachCallReachesTheServiceAndIsAnsweredBeforeTheSlowPart() throws Exception {
+        takingNotices();
+        Map<String, PcAccountService.Notice> calls = new java.util.LinkedHashMap<>();
+        calls.put("/disabled", PcAccountService.Notice.DISABLED);
+        calls.put("/erased", PcAccountService.Notice.ERASED);
+        calls.put("/signed-out", PcAccountService.Notice.SIGNED_OUT);
+        calls.put("/password", PcAccountService.Notice.PASSWORD);
+        calls.put("/links", PcAccountService.Notice.LINKS);
+        for (Map.Entry<String, PcAccountService.Notice> call : calls.entrySet()) {
+            Runnable more = mock(Runnable.class);
+            when(_service.told(SUB, call.getValue(), null)).thenReturn(more);
+            ResponseWriter writer = _writer = mock(ResponseWriter.class);
+
+            assertEquals(200, told("/notices/accounts/" + SUB + call.getKey(), "the secret", null));
+
+            var order = inOrder(_service, writer, more);
+            order.verify(_service).told(SUB, call.getValue(), null);
+            order.verify(writer).writeJsonResponse("{}");
+            order.verify(more).run();
+        }
+    }
+
+    @Test
+    public void theAccountItselfComesWithItsClaimsAndTheNameIsTakenFromThem() throws Exception {
+        takingNotices();
+        when(_service.told(any(), any(), any())).thenReturn(() -> {
+        });
+        String claims = "{\"sub\":\"" + SUB + "\",\"preferred_username\":\"Underhill\",\"display_name\":\"Mr Underhill\","
+                + "\"name\":\"Mr Underhill\",\"locale\":\"en\",\"email\":\"frodo@example.com\",\"email_verified\":true}";
+
+        assertEquals(200, told("/notices/accounts/" + SUB, "the secret", claims));
+        verify(_service).told(SUB, PcAccountService.Notice.ACCOUNT, "Mr Underhill");
+
+        // no display name: the username
+        assertEquals(200, told("/notices/accounts/" + SUB, "the secret", "{\"preferred_username\":\"Underhill\"}"));
+        verify(_service).told(SUB, PcAccountService.Notice.ACCOUNT, "Underhill");
+
+        // claims with no name in them say nothing about the name
+        assertEquals(200, told("/notices/accounts/" + SUB, "the secret", "{\"locale\":\"en\"}"));
+        verify(_service).told(SUB, PcAccountService.Notice.ACCOUNT, null);
+
+        // not claims at all: refused for good, since sent again it would be the same
+        _writer = mock(ResponseWriter.class);
+        assertEquals(200, told("/notices/accounts/" + SUB, "the secret", "<html>"));
+        verify(_writer).writeError(400);
+        verify(_writer, never()).writeJsonResponse(any());
+    }
+
+    @Test
+    public void anythingElseUnderNoticesIsNotBuilt() throws Exception {
+        takingNotices();
+        assertEquals(404, told("/notices/accounts/" + SUB + "/renamed", "the secret", null));
+        assertEquals(404, told("/notices/accounts/" + SUB + "/", "the secret", null));
+        assertEquals(404, told("/notices/accounts/" + SUB + "/disabled/again", "the secret", null));
+        assertEquals(404, told("/notices/accounts/", "the secret", null));
+        assertEquals(404, told("/notices/accounts//disabled", "the secret", null));
+        assertEquals(404, told("/notices/people/" + SUB, "the secret", null));
+        assertEquals(404, told("/notices/accounts/" + "x".repeat(65) + "/disabled", "the secret", null));
+        // and only by POST
+        var get = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/gemp-lotr-server/sso/notices/accounts/" + SUB + "/disabled");
+        get.headers().set(HttpHeaderNames.AUTHORIZATION, "Bearer the secret");
+        try {
+            new ArgonauthRequestHandler(_context, _deferred::add).handleRequest("/notices/accounts/" + SUB + "/disabled", get, _context, _writer, IP);
+            fail("a GET was taken");
+        } catch (HttpProcessingException exp) {
+            assertEquals(404, exp.getStatus());
+        }
+        verify(_service, never()).told(any(), any(), any());
     }
 
     private int statusOf(HttpMethod method, String uri, String body) throws Exception {

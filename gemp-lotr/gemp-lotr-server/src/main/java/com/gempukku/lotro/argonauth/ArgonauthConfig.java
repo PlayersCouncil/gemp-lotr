@@ -18,9 +18,12 @@ import java.util.function.Function;
  * @param backchannelUrl where this server reaches Argonauth; the issuer unless set otherwise
  */
 public record ArgonauthConfig(ArgonauthMode mode, String issuer, String clientId, String clientSecret,
-                              String redirectUri, String postLogoutUri, String backchannelUrl) {
+                              String redirectUri, String postLogoutUri, String backchannelUrl, String notifySecret) {
 
-    public static final ArgonauthConfig TEST = new ArgonauthConfig(ArgonauthMode.TEST, "", "", "", "", "", "");
+    public static final ArgonauthConfig TEST = new ArgonauthConfig(ArgonauthMode.TEST, "", "", "", "", "", "", "");
+
+    /** The fewest characters the secret Argonauth calls with may have, anywhere but on a development machine. */
+    static final int NOTIFY_SECRET_LENGTH = 32;
 
     /** Whether PC accounts exist for this Gemp at all. */
     public boolean enabled() {
@@ -35,6 +38,14 @@ public record ArgonauthConfig(ArgonauthMode mode, String issuer, String clientId
         return address.startsWith(issuer) ? backchannelUrl + address.substring(issuer.length()) : address;
     }
 
+    /**
+     * Whether Argonauth's calls about accounts are taken (PC-ACCOUNT.md, "What Argonauth Tells Gemp"): only with a
+     * secret for it to call with.
+     */
+    public boolean takesNotices() {
+        return enabled() && !notifySecret.isEmpty();
+    }
+
     public static ArgonauthConfig read(Function<String, String> properties) {
         Function<String, String> setting = key -> {
             String value = properties.apply(key);
@@ -47,10 +58,18 @@ public record ArgonauthConfig(ArgonauthMode mode, String issuer, String clientId
         String issuer = address(setting, "sso.issuer");
         String backchannel = setting.apply("sso.backchannel.url").isEmpty()
                 ? issuer : address(setting, "sso.backchannel.url");
+        // The secret is all that says a call about an account is Argonauth's. A short one will do only where
+        // Argonauth itself is on this machine.
+        String notifySecret = setting.apply("sso.notify.secret");
+        String issuerHost = URI.create(issuer).getHost().toLowerCase(Locale.ROOT);
+        boolean issuerOnThisMachine = issuerHost.equals("localhost") || issuerHost.equals("127.0.0.1");
+        if (!notifySecret.isEmpty() && notifySecret.length() < NOTIFY_SECRET_LENGTH && !issuerOnThisMachine)
+            throw new IllegalStateException(named("sso.notify.secret") + " must be at least " + NOTIFY_SECRET_LENGTH
+                    + " characters (openssl rand -hex 32), and the same as Argonauth's ARGONAUTH_NOTIFY_SECRET_GEMP");
         return new ArgonauthConfig(mode, issuer,
                 required(setting, "sso.client.id"), required(setting, "sso.client.secret"),
                 address(setting, "sso.redirect.uri"), address(setting, "sso.postlogout.uri"),
-                backchannel);
+                backchannel, notifySecret);
     }
 
     /** A setting as the person who has to fix it knows it: sso.client.id is SSO_CLIENT_ID in docker/.env. */

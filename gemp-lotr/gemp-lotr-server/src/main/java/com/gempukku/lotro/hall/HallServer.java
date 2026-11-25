@@ -698,6 +698,29 @@ public class HallServer extends AbstractServer {
             game.concede(player);
     }
 
+    /**
+     * The player is not coming back (the PC account it belongs to has been switched off or erased): as
+     * {@link #playerLoggedOut}, and dropped from every running tournament as well, so that no later round is
+     * paired against an empty seat.
+     */
+    public void playerShutOut(Player player) throws SQLException, IOException {
+        playerLoggedOut(player);
+        _hallDataAccessLock.writeLock().lock();
+        try {
+            boolean dropped = false;
+            for (Tournament tournament : _tournamentService.getLiveTournaments()) {
+                if (tournament.isPlayerInCompetition(player.getName())) {
+                    tournament.dropPlayer(player.getName());
+                    dropped = true;
+                }
+            }
+            if (dropped)
+                hallChanged();
+        } finally {
+            _hallDataAccessLock.writeLock().unlock();
+        }
+    }
+
     private boolean leaveQueuesForLeavingPlayer(Player player) throws SQLException, IOException {
         _hallDataAccessLock.writeLock().lock();
         try {

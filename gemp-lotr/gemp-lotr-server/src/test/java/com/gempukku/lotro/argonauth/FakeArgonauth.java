@@ -38,7 +38,9 @@ import java.util.function.UnaryOperator;
 public class FakeArgonauth implements AutoCloseable {
     public static final String CLIENT_ID = "gemp-dev";
     public static final String CLIENT_SECRET = "gemp-dev-secret";
-    public static final String REDIRECT_URI = "http://localhost:17001/gemp-lotr-server/argonauth/callback";
+    /** The secret this Argonauth calls Gemp with when an account changes. */
+    public static final String NOTIFY_SECRET = "the-secret-argonauth-calls-gemp-with";
+    public static final String REDIRECT_URI = "http://localhost:17001/gemp-lotr-server/sso/callback";
     public static final String POST_LOGOUT_URI = "http://localhost:17001/gemp-lotr/ng/login";
 
     /** Made once: each takes a noticeable part of a second. */
@@ -99,6 +101,11 @@ public class FakeArgonauth implements AutoCloseable {
     public volatile String lastPrompt;
     /** How long every answer is held back. */
     public volatile long delayMillis;
+    /** The PC accounts (by `sub`) switched off or erased: a lookup of one of their links says so. */
+    public final java.util.Set<String> switchedOff = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** False for an Argonauth from before lookups said whether the account is active. */
+    public volatile boolean saysActive = true;
+
     /** Run while a lookup is being answered: something that happens in Gemp meanwhile. */
     public volatile Runnable duringLookup;
     /** The next assertion is recorded, and then answered 504: the answer lost on its way back. */
@@ -128,7 +135,7 @@ public class FakeArgonauth implements AutoCloseable {
 
     public ArgonauthConfig config() {
         return new ArgonauthConfig(ArgonauthMode.OPTIONAL, issuer, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI,
-                POST_LOGOUT_URI, address());
+                POST_LOGOUT_URI, address(), NOTIFY_SECRET);
     }
 
     @Override
@@ -366,7 +373,7 @@ public class FakeArgonauth implements AutoCloseable {
         send(exchange, 200, userinfoAnswer.apply(answer).toJSONString());
     }
 
-    private static JSONObject linkJson(int playerId, LinkRow link) {
+    private JSONObject linkJson(int playerId, LinkRow link) {
         JSONObject row = new JSONObject();
         row.put("linked", true);
         row.put("system", "gemp");
@@ -374,6 +381,8 @@ public class FakeArgonauth implements AutoCloseable {
         row.put("name", link.name());
         row.put("proof", link.proof());
         row.put("sub", link.sub());
+        if (saysActive)
+            row.put("active", !switchedOff.contains(link.sub()));
         return row;
     }
 

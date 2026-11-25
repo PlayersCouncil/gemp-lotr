@@ -19,7 +19,7 @@ public class ArgonauthConfigTest {
         _properties.put("sso.issuer", "https://auth.lotrtcgpc.net/");
         _properties.put("sso.client.id", "gemp");
         _properties.put("sso.client.secret", "s3cret");
-        _properties.put("sso.redirect.uri", "https://play.lotrtcgpc.net/gemp-lotr-server/argonauth/callback");
+        _properties.put("sso.redirect.uri", "https://play.lotrtcgpc.net/gemp-lotr-server/sso/callback");
         _properties.put("sso.postlogout.uri", "https://play.lotrtcgpc.net/gemp-lotr/ng/login");
     }
 
@@ -52,7 +52,7 @@ public class ArgonauthConfigTest {
         assertEquals("https://auth.lotrtcgpc.net", config.issuer());
         assertEquals("gemp", config.clientId());
         assertEquals("s3cret", config.clientSecret());
-        assertEquals("https://play.lotrtcgpc.net/gemp-lotr-server/argonauth/callback", config.redirectUri());
+        assertEquals("https://play.lotrtcgpc.net/gemp-lotr-server/sso/callback", config.redirectUri());
         assertEquals("https://play.lotrtcgpc.net/gemp-lotr/ng/login", config.postLogoutUri());
         assertEquals("https://auth.lotrtcgpc.net", config.backchannelUrl());
     }
@@ -107,13 +107,36 @@ public class ArgonauthConfigTest {
     }
 
     @Test
+    public void theSecretArgonauthCallsWithIsOptionalAndLongUnlessArgonauthIsOnThisMachine() {
+        optional();
+        assertFalse("none set: its calls are not taken", read().takesNotices());
+        assertFalse(ArgonauthConfig.TEST.takesNotices());
+
+        String long32 = "0123456789abcdef0123456789abcdef";
+        _properties.put("sso.notify.secret", long32);
+        assertEquals(long32, read().notifySecret());
+        assertTrue(read().takesNotices());
+
+        _properties.put("sso.notify.secret", "short");
+        assertRefused("sso.notify.secret (SSO_NOTIFY_SECRET in docker/.env) must be at least 32 characters");
+
+        // a development machine, where Argonauth's own example secret is a short one
+        _properties.put("sso.issuer", "http://localhost:1630");
+        assertEquals("short", read().notifySecret());
+
+        // in test mode nothing of it is read
+        _properties.put("sso.mode", "test");
+        assertSame(ArgonauthConfig.TEST, read());
+    }
+
+    @Test
     public void plainHttpIsForThisMachineOnly() {
         optional();
         _properties.put("sso.issuer", "http://auth.lotrtcgpc.net");
         assertRefused("sso.issuer");
 
         _properties.put("sso.issuer", "http://localhost:1630");
-        _properties.put("sso.redirect.uri", "http://localhost:17001/gemp-lotr-server/argonauth/callback");
+        _properties.put("sso.redirect.uri", "http://localhost:17001/gemp-lotr-server/sso/callback");
         _properties.put("sso.postlogout.uri", "http://localhost:17001/gemp-lotr/ng/login");
         assertEquals("http://localhost:1630", read().issuer());
 
@@ -131,7 +154,7 @@ public class ArgonauthConfigTest {
     public void theServerCanReachArgonauthAtAnotherAddress() {
         optional();
         _properties.put("sso.issuer", "http://localhost:1630");
-        _properties.put("sso.redirect.uri", "http://localhost:17001/gemp-lotr-server/argonauth/callback");
+        _properties.put("sso.redirect.uri", "http://localhost:17001/gemp-lotr-server/sso/callback");
         _properties.put("sso.postlogout.uri", "http://localhost:17001/gemp-lotr/ng/login");
         // from inside Gemp's container, Argonauth's container: plain http between them is expected
         _properties.put("sso.backchannel.url", "http://argonauth:8000");

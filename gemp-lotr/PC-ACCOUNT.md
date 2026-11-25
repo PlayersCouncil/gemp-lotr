@@ -33,9 +33,10 @@ this replaces where they differ. What Gemp asks of Argonauth is in
 | `SSO_MODE` | Above |
 | `SSO_ISSUER` | The address in tokens and the one browsers are sent to. `https` unless the host is `localhost` |
 | `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET` | This Gemp's registration at that Argonauth |
-| `SSO_REDIRECT_URI` | This Gemp's public callback address, exactly as registered: `<site>/gemp-lotr-server/argonauth/callback` |
+| `SSO_REDIRECT_URI` | This Gemp's public callback address, exactly as registered: `<site>/gemp-lotr-server/sso/callback` |
 | `SSO_POSTLOGOUT_URI` | Where Argonauth sends the browser after a sign-out: `<site>/gemp-lotr/ng/login`, as registered |
 | `SSO_BACKCHANNEL_URL` | Optional. Where Gemp's server reaches Argonauth, when that differs from the issuer (both in containers on one machine). Defaults to the issuer |
+| `SSO_NOTIFY_SECRET` | Optional. The secret Argonauth calls this server with when an account changes ("What Argonauth Tells Gemp", below); the same value as Argonauth's `ARGONAUTH_NOTIFY_SECRET_GEMP`. At least 32 characters unless Argonauth is on this machine. Blank: its calls are not taken |
 
 These are environment variables. Gemp itself reads properties, `sso.mode` and the rest, and
 `gemp-lotr.properties` takes each from its variable (`sso.mode=${SSO_MODE:-test}`), as it does the
@@ -62,9 +63,15 @@ integration use the dev Argonauth, which has its own database.
        SSO_ISSUER=http://localhost:1630
        SSO_CLIENT_ID=gemp-dev
        SSO_CLIENT_SECRET=gemp-dev-secret
-       SSO_REDIRECT_URI=http://localhost:17001/gemp-lotr-server/argonauth/callback
+       SSO_REDIRECT_URI=http://localhost:17001/gemp-lotr-server/sso/callback
        SSO_POSTLOGOUT_URI=http://localhost:17001/gemp-lotr/ng/login
        SSO_BACKCHANNEL_URL=http://host.docker.internal:1630
+       SSO_NOTIFY_SECRET=gemp-dev-notify-secret
+
+   and, in that Argonauth's own `docker/.env`, so that it calls this Gemp when an account changes:
+
+       ARGONAUTH_NOTIFY_URL_GEMP=http://host.docker.internal:17001/gemp-lotr-server/sso/notices
+       ARGONAUTH_NOTIFY_SECRET_GEMP=gemp-dev-notify-secret
 
    On Linux Docker the app's service also needs `extra_hosts: ["host.docker.internal:host-gateway"]`. On the
    droplets there is no back channel: leave it unset and the server uses the public https address.
@@ -146,6 +153,22 @@ account the player names, in Argonauth's admin. The player signs in with the PC 
 finds the alias in their list. The Gemp admin page shows the player's id for this. That link is
 also what makes a password that has got about worthless: Gemp hears of an admin's link when its
 owner next signs in, and from then the password logs nobody in and whoever was in by it is out.
+(Argonauth calls when links change, but cannot yet be asked which accounts a PC account has: "Later".)
+
+**What Argonauth tells Gemp** (Ketura, 2026-11-25). Argonauth calls this server when something happens to a PC
+account, so that it takes effect here at once and not at the person's next sign-in:
+
+| Argonauth says | Gemp |
+|---|---|
+| The account was switched off (a ban), or erased | Ends every session of that PC account, and takes every Gemp account of its out of the hall for good: off waiting tables, out of queues, games conceded, dropped from running tournaments. Its accounts stay claimed, so with no PC account to sign in with and no password login they cannot be entered at all |
+| Its password was changed or reset | Ends every session of that PC account, the one that changed it included, since Gemp cannot tell which that is. Tables and games are left as they are: the person signs in again and carries on |
+| An admin signed it out of everything | The same |
+| Its links changed | Asks about each account its copy has as that PC account's: one unlinked takes its password again, one moved goes to its new owner, and a browser playing either is back at its list |
+| Its name changed | The browsers signed in show the new name. Nothing else of what is sent (the address, the language) is kept |
+
+A session ended this way finds out at its next request: the hall's poll is answered 401 and the browser goes to
+the login page. An account switched on again is not announced, and needs nothing: its owner signs in.
+The look every five minutes (below) stays, as the net under a call that is lost.
 
 ## Rules The Code Keeps
 
@@ -153,16 +176,21 @@ owner next signs in, and from then the password logs nobody in and whoever was i
   says that alias is linked to the `sub` that just signed in.
 - **Only a PC-account session can switch.** A password login for one alias opens that alias
   and nothing else, whatever it is linked beside.
-- **Every enter is checked with Argonauth** (`GET /api/v1/links/{id}`), because an admin
-  unlink there is not pushed here. Gemp's own copy decides only what the list shows. (The one
-  alias of a sign-in is entered on that sign-in's own userinfo, seconds old.)
+- **Every enter is checked with Argonauth** (`GET /api/v1/links/{id}`): its call about a change
+  can be lost, and Gemp's own copy decides only what the list shows. (The one alias of a sign-in
+  is entered on that sign-in's own userinfo, seconds old.) A PC account the answer says is no
+  longer active is signed out as if Argonauth had called to say it was switched off.
 - **An alias being played is looked at again every five minutes** in every PC-account session
   used since the last look: one Argonauth no longer says is theirs is put down, and the browser
-  is back at its list. An Argonauth that cannot be asked puts nobody down.
+  is back at its list; one whose PC account is no longer active has its sessions ended. An
+  Argonauth that cannot be asked changes nothing.
+- **Argonauth's calls carry a secret and nothing else is taken for one.** It is compared in
+  constant time; a session's cookie means nothing there; with no secret set the addresses
+  answer 404, which Argonauth reads as a site that does not take the call.
 - **A claimed account's password is never looked at**: not at the login form (423), not to link
   it (`linked-elsewhere`). Gemp's copy answers "not claimed" at once; a "claimed" from the copy
-  is put to Argonauth first, since an unlink there is not sent here, and the copy stands when
-  Argonauth cannot be asked.
+  is put to Argonauth first, since the call about an unlink there can be lost, and the copy
+  stands when Argonauth cannot be asked.
 - **The player comes from the session cookie and nothing else.** The `participantId`
   parameter no longer names the acting player for anyone.
 - **Linking and connecting need the account's password**, typed then, with guesses counted as
@@ -182,7 +210,7 @@ owner next signs in, and from then the password logs nobody in and whoever was i
 
 ## The Server's Addresses
 
-All under `/gemp-lotr-server/argonauth`. In `test` mode all but `session` and `logout` answer 404: logging out
+All under `/gemp-lotr-server/sso`. In `test` mode all but `session` and `logout` answer 404: logging out
 is for every mode.
 
 ### Pages (the browser is sent to these)
@@ -246,6 +274,26 @@ The actions answer 200 with the session as above, or an error as `{"error": "...
 hour (Argonauth takes 20 links an hour from one person, creating and linking together); an alias that could not
 be recorded at Argonauth is taken back, and its name with it.
 
+### Argonauth's calls
+
+Under `/gemp-lotr-server/sso/notices`, which is what Argonauth is given as `ARGONAUTH_NOTIFY_URL_GEMP`. Each is
+a `POST` with `Authorization: Bearer <SSO_NOTIFY_SECRET>`; `{sub}` is the PC account's permanent id. The contract
+is Argonauth's (`docs/INTEGRATING.md` there, "What This Site Tells You").
+
+| Address | Body | Does |
+|---|---|---|
+| `/notices/accounts/{sub}` | The account's claims, as JSON | Its name in the browsers signed in |
+| `/notices/accounts/{sub}/disabled` | None | Sessions ended; its accounts out of the hall and its tournaments |
+| `/notices/accounts/{sub}/erased` | None | The same |
+| `/notices/accounts/{sub}/signed-out` | None | Sessions ended |
+| `/notices/accounts/{sub}/password` | None | Sessions ended |
+| `/notices/accounts/{sub}/links` | None | The accounts Gemp has as its are asked about again |
+
+`200 {}` once the sessions are ended; the hall's part and anything asked of Argonauth are done after the answer,
+which Argonauth waits five seconds for. `401` without the secret. `404` for anything else under `/notices`, and
+for all of it when `SSO_NOTIFY_SECRET` is blank or the mode is `test`. `400` for claims that are not JSON. A
+`sub` nobody has used here is a `200` and nothing done. Every call can be repeated.
+
 `POST /gemp-lotr-server/register` answers 403 in any mode but `test`.
 
 `POST /gemp-lotr-server/login` answers **423** for an account a PC account has claimed, in any mode but `test`,
@@ -296,8 +344,13 @@ why one address alone cannot reach it. A request's address is the one nginx saw:
 
 ## Later
 
-- **A PC account disabled at Argonauth** cannot sign in again, but a Gemp session it already has goes on for
-  its six months: the lookup still says its aliases are linked.
+- **A link an admin makes at Argonauth reaches Gemp at its owner's next sign-in.** Argonauth calls when a PC
+  account's links change, without saying how, and can only be asked about an account by its id: so an unlink or a
+  move is acted on at once, and a new link is not found. Until that sign-in the newly claimed account does not
+  show in its owner's list, and still takes its password. Asked of Argonauth: a look-up of a PC account's links
+  by its `sub` (`mellon-plan/12`).
+- **A session ended from Argonauth's side is not told why.** The browser lands on the login page as for any
+  session that has ended.
 - **The new SQL has no test in the repository.** The tests stand a map in for the tables. It was run once by
   hand (2026-11-23) against an embedded MariaDB 10.11 (production is 10.5), with the tables as
   `database_script.sql` makes them and the DAOs as they are: `player_argonauth` (the upsert keeping `linked_at`

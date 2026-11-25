@@ -1,12 +1,15 @@
 package com.gempukku.lotro.async.handler;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.gempukku.lotro.argonauth.ArgonauthClient;
 import com.gempukku.lotro.argonauth.ArgonauthException;
 import com.gempukku.lotro.argonauth.PcAccountService;
 import com.gempukku.lotro.async.HttpProcessingException;
 import com.gempukku.lotro.async.ResponseWriter;
 import com.gempukku.lotro.hall.HallServer;
 import com.gempukku.lotro.service.LoggedUserHolder;
+import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpRequest;
 import io.netty.handler.codec.http.QueryStringDecoder;
@@ -15,17 +18,19 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
+import static io.netty.handler.codec.http.HttpHeaderNames.AUTHORIZATION;
 import static io.netty.handler.codec.http.HttpHeaderNames.CACHE_CONTROL;
 import static io.netty.handler.codec.http.HttpHeaderNames.LOCATION;
 import static io.netty.handler.codec.http.HttpHeaderNames.SET_COOKIE;
 
 /**
- * `/gemp-lotr-server/argonauth/...`: the PC account's addresses, exactly as PC-ACCOUNT.md lists them. What each
+ * `/gemp-lotr-server/sso/...`: the PC account's addresses, exactly as PC-ACCOUNT.md lists them. What each
  * does is {@link PcAccountService}'s; this turns requests into its calls and its answers into HTTP.
  *
  * Everything is answered later, from a virtual thread, since nearly all of it may wait on Argonauth: the request's
@@ -70,6 +75,10 @@ public class ArgonauthRequestHandler extends LotroServerRequestHandler implement
     public void handleRequest(String uri, HttpRequest request, Map<Type, Object> context, ResponseWriter responseWriter, String remoteIp) throws Exception {
         boolean get = request.method() == HttpMethod.GET;
         boolean post = request.method() == HttpMethod.POST;
+        if (uri.startsWith("/notices/")) {
+            notice(uri.substring("/notices".length()), request, post, responseWriter);
+            return;
+        }
         LoggedUserHolder.Session session = getSession(request);
 
         if (uri.equals("/session") && get) {
@@ -171,6 +180,47 @@ public class ArgonauthRequestHandler extends LotroServerRequestHandler implement
     }
 
     /** These fields of the request's form; a field that was not sent is absent. */
+    /**
+     * Argonauth's calls about a PC account (PC-ACCOUNT.md, "What Argonauth Tells Gemp"): POST
+     * /notices/accounts/{sub}, with the account's claims as JSON, and /notices/accounts/{sub}/{what} with no body,
+     * each carrying the secret the two servers share. No session comes into it. Argonauth waits seconds for its
+     * answer, so it is answered once what cannot wait is done, and the rest is done after.
+     */
+    private void notice(String uri, HttpRequest request, boolean post, ResponseWriter responseWriter) throws Exception {
+        // With no secret set there is nothing here: to Argonauth that is a call not built, which it stops sending
+        if (!_service.takesNotices())
+            throw new HttpProcessingException(404);
+        String authorization = request.headers().get(AUTHORIZATION);
+        String secret = authorization != null && authorization.startsWith("Bearer ") ? authorization.substring(7).trim() : null;
+        if (!_service.isNotifySecret(secret))
+            throw new HttpProcessingException(401);
+
+        String[] parts = uri.split("/", -1);    // "", "accounts", the sub, and what happened unless it is the account itself
+        PcAccountService.Notice notice = parts.length == 3 ? PcAccountService.Notice.ACCOUNT
+                : parts.length == 4 && !parts[3].isEmpty() ? PcAccountService.Notice.named(parts[3]) : null;
+        if (!post || notice == null || !parts[1].equals("accounts") || parts[2].isEmpty() || parts[2].length() > 64)
+            throw new HttpProcessingException(404);
+        String sub = parts[2];
+        String body = notice == PcAccountService.Notice.ACCOUNT && request instanceof FullHttpRequest full
+                ? full.content().toString(StandardCharsets.UTF_8) : "";
+
+        later(responseWriter, () -> {
+            String name = null;
+            if (notice == PcAccountService.Notice.ACCOUNT) {
+                try {
+                    name = ArgonauthClient.displayNameIn(JSON.parseObject(body));
+                } catch (RuntimeException exp) {
+                    // not claims at all: sent again it would be the same, so Argonauth is told not to
+                    responseWriter.writeError(400);
+                    return;
+                }
+            }
+            Runnable more = _service.told(sub, notice, name);
+            responseWriter.writeJsonResponse("{}");
+            more.run();
+        });
+    }
+
     private Map<String, String> form(HttpRequest request, String... names) throws Exception {
         Map<String, String> values = new LinkedHashMap<>();
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);

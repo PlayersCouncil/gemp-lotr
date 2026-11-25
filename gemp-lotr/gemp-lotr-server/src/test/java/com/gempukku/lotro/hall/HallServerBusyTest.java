@@ -207,6 +207,26 @@ public class HallServerBusyTest {
         Mockito.verify(tournament, Mockito.never()).dropPlayer(Mockito.any());
     }
 
+    @Test
+    public void aPlayerShutOutLeavesEverythingAndEveryRunningTournamentToo() throws Exception {
+        _hall.createNewTable("test", _alice, "Mine", "default", "", false, false, false);
+        assertTrue(_hall.joinTableAsPlayer(waitingTables().keySet().iterator().next(), _bob, "Mine"));
+        TournamentQueue signedUp = Mockito.mock(TournamentQueue.class);
+        Mockito.when(signedUp.isPlayerSignedUp("alice")).thenReturn(true);
+        Mockito.when(_tournamentService.getAllTournamentQueues()).thenReturn(List.of(signedUp));
+        Tournament playing = Mockito.mock(Tournament.class);
+        Mockito.when(playing.isPlayerInCompetition("alice")).thenReturn(true);
+        Tournament other = Mockito.mock(Tournament.class);
+        Mockito.when(_tournamentService.getLiveTournaments()).thenReturn(List.of(other, playing));
+
+        _hall.playerShutOut(_alice);
+
+        Mockito.verify(_game).concede(_alice);
+        Mockito.verify(signedUp).leavePlayer(_alice);
+        Mockito.verify(playing).dropPlayer("alice");
+        Mockito.verify(other, Mockito.never()).dropPlayer(Mockito.any());
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, GameTable> waitingTables() throws Exception {
         java.lang.reflect.Field holderField = HallServer.class.getDeclaredField("tableHolder");
