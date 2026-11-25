@@ -128,6 +128,35 @@ public class HallServerBusyTest {
     }
 
     @Test
+    public void whatLoggingOutWouldEndIsCounted() throws Exception {
+        assertTrue(_hall.whatLoggingOutEnds("alice").nothing());
+
+        // a queue, and a tournament already running, which logging out leaves alone
+        TournamentQueue signedUp = Mockito.mock(TournamentQueue.class);
+        Mockito.when(signedUp.isPlayerSignedUp("alice")).thenReturn(true);
+        Mockito.when(_tournamentService.getAllTournamentQueues()).thenReturn(List.of(Mockito.mock(TournamentQueue.class), signedUp));
+        Tournament tournament = Mockito.mock(Tournament.class);
+        Mockito.when(tournament.isPlayerInCompetition("alice")).thenReturn(true);
+        Mockito.when(tournament.isPlayerInCompetition("bob")).thenReturn(true);
+        Mockito.when(_tournamentService.getLiveTournaments()).thenReturn(List.of(tournament));
+        assertEquals(new HallServer.LogOutEnds(0, 1, 0), _hall.whatLoggingOutEnds("alice"));
+        assertTrue("busy, with nothing that logging out would end", _hall.isPlayerBusy("bob"));
+        assertTrue(_hall.whatLoggingOutEnds("bob").nothing());
+
+        // a table waiting
+        _hall.createNewTable("test", _alice, "Mine", "default", "", false, false, false);
+        assertEquals(new HallServer.LogOutEnds(1, 1, 0), _hall.whatLoggingOutEnds("alice"));
+
+        // which becomes a game, for both
+        assertTrue(_hall.joinTableAsPlayer(waitingTables().keySet().iterator().next(), _bob, "Mine"));
+        assertEquals(new HallServer.LogOutEnds(0, 1, 1), _hall.whatLoggingOutEnds("alice"));
+        assertEquals(new HallServer.LogOutEnds(0, 0, 1), _hall.whatLoggingOutEnds("bob"));
+
+        Mockito.when(_game.isFinished()).thenReturn(true);
+        assertEquals(new HallServer.LogOutEnds(0, 1, 0), _hall.whatLoggingOutEnds("alice"));
+    }
+
+    @Test
     public void loggingOutLeavesAWaitingTable() throws Exception {
         _hall.createNewTable("test", _alice, "Mine", "default", "", false, false, false);
 

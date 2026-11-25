@@ -122,6 +122,12 @@ player: the game in hand is lost, and the rounds to come are there to log back i
 scenario, a puzzle, the sandbox, a draft being written) is left as it is. This goes by the player, not by the
 browser: the same player logged in somewhere else is off those tables as well.
 
+**And is asked about first** (Ketura, 2026-11-25). When logging out would end any of that, the browser asks:
+"Logging out will concede your game in progress and leave your waiting table. Log out?", naming only what applies.
+No leaves everything as it was. With nothing to end, nothing is asked. The server decides what there is to ask
+about, at the moment of the click: `POST /logout` answers 409 with what would end, and ends nothing, until it is
+sent again with `sure=1`.
+
 **Two log-outs.**
 
 | From | Ends | Lands on |
@@ -234,7 +240,7 @@ The actions answer 200 with the session as above, or an error as `{"error": "...
 | `POST /create` | `name` | `401 no-pc-account`; `401 reauth`; `400 invalid-name`; `409 name-taken`; `409 busy`; `429 slow-down`; `503 unavailable` |
 | `POST /link` | `login`, `password` | `401 no-pc-account`; `401 reauth`; `401 bad-credentials` (also for an account that cannot be linked with a password); `409 linked-elsewhere`; `429 slow-down`; `503 unavailable` |
 | `POST /connect` | `password` | For a password login: checks the password of the account this browser is logged in to, and answers `{"next": "<address>"}`, Argonauth's sign-in address, in place of the session. `403 not-allowed` (nobody is logged in, or a PC account is); `401 bad-credentials`; `429 slow-down`; `503 unavailable` |
-| `POST /logout` | `scope` = `alias` or `all` | None. Answers `{"next": "<address>"}`: where to send the browser, which for `all` with a PC account is Argonauth's own address. Sets no cookie: the session is ended here, and its cookie names nothing. The player being played leaves the hall's tables, queues and games (above, "Logging out is leaving") |
+| `POST /logout` | `scope` = `alias` or `all`; `sure` = `1` once the player has been asked | `409 leaving`, with `tables`, `queues` and `games` (how many of each logging out would end), when there is any and `sure` was not sent: nothing has ended. Otherwise none. Answers `{"next": "<address>"}`: where to send the browser, which for `all` with a PC account is Argonauth's own address. Sets no cookie: the session is ended here, and its cookie names nothing. The player being played leaves the hall's tables, queues and games (above, "Logging out is leaving") |
 
 `create` enters the new alias. `link` does not enter the linked one. A PC account creates at most 10 aliases an
 hour (Argonauth takes 20 links an hour from one person, creating and linking together); an alias that could not

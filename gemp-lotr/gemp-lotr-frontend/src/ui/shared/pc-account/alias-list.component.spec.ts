@@ -5,7 +5,7 @@ import { provideGempHttp } from '../../../core/api/gemp-interceptors';
 import { SessionChannel } from '../../../core/platform/hall-tab.service';
 import { PAGE_QUERY_STRING } from '../../../core/platform/page-location';
 import { PageNavigation } from '../../../core/platform/page-navigation';
-import { settle } from '../../../testing/fake-notifier';
+import { provideFakeNotifier, settle } from '../../../testing/fake-notifier';
 import { readServerResponse } from '../../../testing/files';
 import { sessionWithAliases } from '../../../testing/pc-sessions';
 import { AliasListComponent } from './alias-list.component';
@@ -31,6 +31,7 @@ describe('AliasListComponent', () => {
         { provide: PAGE_QUERY_STRING, useValue: queryString },
         { provide: PageNavigation, useClass: FakeNavigation },
         { provide: SessionChannel, useValue: { announce: () => announced++ } },
+        ...provideFakeNotifier(),
       ],
     });
     backend = TestBed.inject(HttpTestingController);

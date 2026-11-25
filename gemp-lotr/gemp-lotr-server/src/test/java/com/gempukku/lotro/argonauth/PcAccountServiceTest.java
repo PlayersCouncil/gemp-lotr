@@ -12,6 +12,7 @@ import com.gempukku.lotro.db.LoginInvalidException;
 import com.gempukku.lotro.db.PlayerArgonauthDAO;
 import com.gempukku.lotro.db.PlayerDAO;
 import com.gempukku.lotro.game.Player;
+import com.gempukku.lotro.hall.HallServer;
 import com.gempukku.lotro.service.LoggedUserHolder;
 import com.gempukku.lotro.service.LoggedUserHolder.Session;
 import org.junit.After;
@@ -21,12 +22,14 @@ import org.mockito.Mockito;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
 
@@ -44,15 +47,16 @@ public class PcAccountServiceTest {
     private PcAccountService _service;
 
     // ---- a Gemp of its own: players, the copy of the links, who is busy, password guesses
-    private final Map<Integer, Player> _players = new TreeMap<>();
-    private final Map<Integer, String[]> _copy = new TreeMap<>();
+    // The tables and the id counter are safe to use from many threads at once: one test creates aliases that way.
+    private final Map<Integer, Player> _players = new ConcurrentSkipListMap<>();
+    private final Map<Integer, String[]> _copy = new ConcurrentSkipListMap<>();
     private final Set<String> _busy = new HashSet<>();
     private final List<String> _leftTheHall = new ArrayList<>();
     private boolean _hallFails;
-    private final List<String> _lastIps = new ArrayList<>();
+    private final List<String> _lastIps = Collections.synchronizedList(new ArrayList<>());
     private final List<String> _failedAttempts = new ArrayList<>();
     private final Set<String> _blockedNames = new HashSet<>();
-    private int _nextPlayerId = 5000;
+    private final AtomicInteger _nextPlayerId = new AtomicInteger(5000);
 
     private final PlayerArgonauthDAO _linkDao = new PlayerArgonauthDAO() {
         @Override
@@ -115,10 +119,18 @@ public class PcAccountServiceTest {
         ArgonauthClient client = config.enabled()
                 ? new ArgonauthClient(config, _argonauth.now::get, Duration.ofSeconds(5)) : null;
         return new PcAccountService(config, client, players(), _linkDao, _sessions, _busy::contains,
-                player -> {
-                    if (_hallFails)
-                        throw new IllegalStateException("the hall is having a moment");
-                    _leftTheHall.add(player.getName());
+                new PcAccountService.Leaving() {
+                    @Override
+                    public HallServer.LogOutEnds wouldEnd(String playerName) {
+                        return new HallServer.LogOutEnds(_busy.contains(playerName) ? 1 : 0, 0, 0);
+                    }
+
+                    @Override
+                    public void loggedOut(Player player) {
+                        if (_hallFails)
+                            throw new IllegalStateException("the hall is having a moment");
+                        _leftTheHall.add(player.getName());
+                    }
                 }, _attempts, _argonauth.now::get);
     }
 
@@ -139,7 +151,7 @@ public class PcAccountServiceTest {
                 throw new LoginInvalidException();
             if (_players.values().stream().anyMatch(player -> player.getName().equalsIgnoreCase(name)))
                 return null;
-            return player(_nextPlayerId++, name, "", "u", null);
+            return player(_nextPlayerId.getAndIncrement(), name, "", "u", null);
         });
         Mockito.doAnswer(call -> _players.remove((int) call.getArgument(0))).when(dao).removeUnusedAlias(Mockito.anyInt());
         Mockito.doAnswer(call -> _lastIps.add(call.getArgument(0) + " from " + call.getArgument(1)))
@@ -989,6 +1001,7 @@ public class PcAccountServiceTest {
         _argonauth.delayMillis = 30;
         java.util.concurrent.atomic.AtomicInteger made = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicInteger slowedDown = new java.util.concurrent.atomic.AtomicInteger();
+        List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
         List<Thread> threads = new ArrayList<>();
         for (int number = 0; number < 25; number++) {
             String name = "Racer" + number;
@@ -999,13 +1012,16 @@ public class PcAccountServiceTest {
                 } catch (Refusal refusal) {
                     if (refusal.getMessage().equals("slow-down"))
                         slowedDown.incrementAndGet();
-                } catch (Exception exp) {
-                    throw new IllegalStateException(exp);
+                    else
+                        failures.add(refusal);
+                } catch (Throwable exp) {
+                    failures.add(exp);
                 }
             }));
         }
         for (Thread thread : threads)
             thread.join();
+        assertEquals("nothing but the limit turned anyone away", List.of(), failures);
         assertEquals(PcAccountService.CREATED_PER_HOUR, made.get());
         assertEquals(25 - PcAccountService.CREATED_PER_HOUR, slowedDown.get());
     }
@@ -1192,6 +1208,25 @@ public class PcAccountServiceTest {
         player(7, "OldHand", "pass", "u", null);
         _service.logOut(loggedIn("OldHand"), "alias");
         assertEquals(List.of("Frodo", "Frodo", "OldHand"), _leftTheHall);
+    }
+
+    @Test
+    public void whatLoggingOutWouldEndIsThatOfThePlayerBeingPlayed() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        _service.enter(frodo, 101, IP);
+        assertTrue(_service.logOutEnds(frodo).nothing());
+
+        _busy.add("Frodo");
+        assertEquals(new HallServer.LogOutEnds(1, 0, 0), _service.logOutEnds(frodo));
+        // asking ends nothing
+        assertEquals("Frodo", frodo.getPlayer());
+        assertTrue(_leftTheHall.isEmpty());
+
+        // at the list nobody is being played, whatever the aliases are doing
+        _service.logOut(frodo, "alias");
+        assertTrue(_service.logOutEnds(frodo).nothing());
+        assertTrue(_service.logOutEnds(null).nothing());
     }
 
     @Test

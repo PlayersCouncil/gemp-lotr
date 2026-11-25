@@ -1,10 +1,15 @@
 import { inject, Injectable } from '@angular/core';
-import { map, Observable } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { catchError, map, Observable, of, throwError } from 'rxjs';
+import { ApiError } from '../api/api-error';
 import { GempHttp } from '../api/gemp-http.service';
-import { parsePcSession, PcSession } from './pc-account';
+import { LogOutEnds, parseLogOutEnds, parsePcSession, PcSession } from './pc-account';
 
 /** Which log-out: `alias` ends the alias and keeps the PC account signed in; `all` ends everything. */
 export type LogoutScope = 'alias' | 'all';
+
+/** A log-out's answer: where to send the browser next, or (nothing ended) what it would end in the hall. */
+export type LogoutAnswer = { readonly next: string } | { readonly ends: LogOutEnds };
 
 /**
  * The PC account's data calls (PC-ACCOUNT.md, "Data"), all under /gemp-lotr-server/argonauth, form-encoded. The
@@ -43,9 +48,23 @@ export class PcAccountApi {
     return this.next('/argonauth/connect', { password });
   }
 
-  /** POST /argonauth/logout: where to send the browser next. */
-  logout(scope: LogoutScope): Observable<string> {
-    return this.next('/argonauth/logout', { scope });
+  /**
+   * POST /argonauth/logout. Logging out takes the player off waiting tables and out of queues and concedes games in
+   * play, so unless `sure` the server first answers what it would end (409 `leaving`) and ends nothing; with nothing
+   * to end, or `sure`, it logs out and answers where to send the browser next.
+   */
+  logout(scope: LogoutScope, sure = false): Observable<LogoutAnswer> {
+    return this.next('/argonauth/logout', sure ? { scope, sure: '1' } : { scope }).pipe(
+      map((next): LogoutAnswer => ({ next })),
+      catchError((error: unknown) => {
+        const failure = ApiError.from(error);
+        const ends =
+          failure.is(409) && failure.cause instanceof HttpErrorResponse
+            ? parseLogOutEnds(failure.cause.error as unknown)
+            : null;
+        return ends === null ? throwError(() => error) : of<LogoutAnswer>({ ends });
+      }),
+    );
   }
 
   /** A POST answered `{"next": "<address>"}`: the address, or '' without one. */

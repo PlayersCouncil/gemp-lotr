@@ -1,4 +1,4 @@
-import { listOf } from '../api/json';
+import { listOf, parseJson } from '../api/json';
 import { SERVER_URL } from '../platform/app-paths';
 
 /**
@@ -96,6 +96,33 @@ export function parsePcSession(json: unknown): PcSession {
       .filter((alias) => alias !== null),
     blockedBy: text(blockedBy),
   };
+}
+
+/**
+ * What a Log Out would end in the hall for the player being played: tables still waiting for players, queues, and
+ * games in play. POST /argonauth/logout answers 409 with it, and ends nothing, until it is told the player is sure.
+ */
+export interface LogOutEnds {
+  readonly tables: number;
+  readonly queues: number;
+  readonly games: number;
+}
+
+/** That 409's body, as text or already read; null for any other answer. */
+export function parseLogOutEnds(body: unknown): LogOutEnds | null {
+  let json = body;
+  if (typeof body === 'string') {
+    try {
+      json = parseJson(body);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof json !== 'object' || json === null) return null;
+  const { error, tables, queues, games } = json as Record<string, unknown>;
+  if (error !== 'leaving') return null;
+  const count = (value: unknown) => (typeof value === 'number' && value > 0 ? Math.floor(value) : 0);
+  return { tables: count(tables), queues: count(queues), games: count(games) };
 }
 
 /** Whether `alias` can be entered: always, unless this browser's alias is busy (`blockedBy`) and it is not that one. */

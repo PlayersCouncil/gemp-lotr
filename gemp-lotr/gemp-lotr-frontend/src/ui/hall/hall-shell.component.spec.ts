@@ -17,7 +17,8 @@ import { settle } from '../../testing/fake-notifier';
 import { readServerResponse } from '../../testing/files';
 import { APP_ROUTES } from '../app/app.routes';
 import { CHAT_HEIGHT_COOKIE, CHAT_RESIZE_STEP, HallShellComponent } from './hall-shell.component';
-import { provideFakeNotifier } from '../../testing/fake-notifier';
+import { Notifier } from '../../core/notifier/notifier';
+import { FakeNotifier, provideFakeNotifier } from '../../testing/fake-notifier';
 import { sentForm } from '../../testing/sent-form';
 import { textContaining } from '../../testing/matchers';
 
@@ -373,6 +374,38 @@ describe('HallShellComponent', () => {
       request.flush(readServerResponse('argonauth-logout-alias.json'));
       await update();
       expect(announce).toHaveBeenCalledTimes(1);
+      expect(go).toHaveBeenCalledWith('/gemp-lotr/ng/login');
+    });
+
+    it('asks first when logging out would end something, and a no leaves the hall as it was', async () => {
+      const go = vi.spyOn(TestBed.inject(PageNavigation), 'go').mockImplementation(() => undefined);
+      const notifier = TestBed.inject(Notifier) as FakeNotifier;
+      await open('/hall');
+      await answerPlayer();
+      await answerSession('argonauth-session.json');
+      const logout = el().querySelector<HTMLButtonElement>('button.gd-hall__logout')!;
+      const asked = () => backend.expectOne((r) => at('/argonauth/logout')(r) && r.method === 'POST');
+      const leaving = '{"error":"leaving","tables":0,"queues":0,"games":1}';
+
+      notifier.answers.push(false);
+      logout.click();
+      await update();
+      asked().flush(leaving, { status: 409, statusText: 'Conflict' });
+      await update();
+      expect(notifier.dialogs).toEqual(['confirm: Logging out will concede your game in progress. Log out?']);
+      expect(logout.disabled).toBe(false);
+      expect(go).not.toHaveBeenCalled();
+
+      notifier.answers.push(true);
+      logout.click();
+      await update();
+      asked().flush(leaving, { status: 409, statusText: 'Conflict' });
+      await update();
+      const sure = asked();
+      expect(sentForm(sure.request).toString()).toBe('scope=alias&sure=1');
+      sure.flush(readServerResponse('argonauth-logout-alias.json'));
+      await update();
+      expect(logout.disabled).toBe(true);
       expect(go).toHaveBeenCalledWith('/gemp-lotr/ng/login');
     });
 

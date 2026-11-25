@@ -652,6 +652,28 @@ public class HallServer extends AbstractServer {
         }
     }
 
+    /** What logging out would end for a player (see {@link #playerLoggedOut}): how many of each. */
+    public record LogOutEnds(int tables, int queues, int games) {
+        public boolean nothing() {
+            return tables == 0 && queues == 0 && games == 0;
+        }
+    }
+
+    /** What {@link #playerLoggedOut} would end for this player right now, for asking whether that is meant. */
+    public LogOutEnds whatLoggingOutEnds(String playerName) {
+        _hallDataAccessLock.readLock().lock();
+        try {
+            int queues = 0;
+            for (TournamentQueue tournamentQueue : _tournamentService.getAllTournamentQueues()) {
+                if (tournamentQueue.isPlayerSignedUp(playerName))
+                    queues++;
+            }
+            return new LogOutEnds(tableHolder.waitingTablesOf(playerName), queues, tableHolder.gamesPlayedBy(playerName).size());
+        } finally {
+            _hallDataAccessLock.readLock().unlock();
+        }
+    }
+
     /**
      * The player has logged out, which is leaving on purpose: off every table still waiting for players, out of
      * every queue, and every game being played at a table is conceded, so that nobody is left sitting across from

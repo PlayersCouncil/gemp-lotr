@@ -1,5 +1,6 @@
 package com.gempukku.lotro.async.handler;
 
+import com.gempukku.lotro.hall.HallServer;
 import com.gempukku.lotro.argonauth.ArgonauthConfig;
 import com.gempukku.lotro.argonauth.ArgonauthException;
 import com.gempukku.lotro.argonauth.ArgonauthMode;
@@ -55,6 +56,7 @@ public class ArgonauthRequestHandlerTest {
         _context.put(PcAccountService.class, _service);
         mode(ArgonauthMode.OPTIONAL);
         when(_service.view(any())).thenReturn(VIEW);
+        when(_service.logOutEnds(any())).thenReturn(new HallServer.LogOutEnds(0, 0, 0));
         _writer = mock(ResponseWriter.class);
     }
 
@@ -347,6 +349,24 @@ public class ArgonauthRequestHandlerTest {
 
         handle(HttpMethod.POST, "/logout", "", null);
         verify(_service).logOut(isNull(), isNull());
+    }
+
+    @Test
+    public void loggingOutOfSomethingIsAskedAboutFirst() throws Exception {
+        Session session = _sessions.newSession();
+        when(_service.logOutEnds(same(session))).thenReturn(new HallServer.LogOutEnds(1, 0, 2));
+        when(_service.logOut(any(), any())).thenReturn("/gemp-lotr/ng/login");
+
+        // not said to be meant: what would end, and nothing ends
+        handle(HttpMethod.POST, "/logout", "scope=alias", session);
+        verify(_writer).writeJsonResponse(409, "{\"error\":\"leaving\",\"tables\":1,\"queues\":0,\"games\":2}");
+        verify(_service, never()).logOut(any(), any());
+
+        // meant: done without asking again
+        handle(HttpMethod.POST, "/logout", "scope=alias&sure=1", session);
+        verify(_service).logOut(same(session), eq("alias"));
+        verify(_writer).writeJsonResponse("{\"next\":\"/gemp-lotr/ng/login\"}");
+        verify(_service, times(1)).logOutEnds(any());
     }
 
     // ---- nothing that waits on Argonauth runs on the IO thread

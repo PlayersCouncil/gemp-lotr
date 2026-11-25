@@ -4,6 +4,7 @@ import {
   isAliasName,
   NO_PC_SESSION,
   openedForm,
+  parseLogOutEnds,
   parsePcSession,
   pcSignInAddress,
   sessionKind,
@@ -122,5 +123,25 @@ describe('openedForm', () => {
     expect(openedForm('?pc=x&open=create')).toBe('create');
     expect(openedForm('?open=connect')).toBeNull();
     expect(openedForm('')).toBeNull();
+  });
+});
+
+describe('parseLogOutEnds', () => {
+  it("reads what a log-out would end from the server's 409, as text or already read", () => {
+    const body = '{"error":"leaving","tables":1,"queues":2,"games":3}';
+    expect(parseLogOutEnds(body)).toEqual({ tables: 1, queues: 2, games: 3 });
+    expect(parseLogOutEnds({ error: 'leaving', games: 1 })).toEqual({ tables: 0, queues: 0, games: 1 });
+    // a count that is no count is none
+    expect(parseLogOutEnds({ error: 'leaving', tables: '2', queues: -1, games: 1.7 })).toEqual({
+      tables: 0,
+      queues: 0,
+      games: 1,
+    });
+  });
+
+  it('is null for any other answer', () => {
+    for (const other of ['{"error":"busy"}', '{"next":"/x"}', '<html>', '', null, undefined, 7, { tables: 1 }]) {
+      expect(parseLogOutEnds(other)).toBeNull();
+    }
   });
 });

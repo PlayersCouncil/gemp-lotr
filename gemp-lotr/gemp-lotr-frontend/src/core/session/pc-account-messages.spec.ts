@@ -6,6 +6,7 @@ import {
   BAD_CREDENTIALS,
   blockedReason,
   INVALID_ALIAS_NAME,
+  logOutQuestion,
   LINKED_ELSEWHERE,
   NAME_TAKEN,
   NO_PC_ACCOUNT,
@@ -103,5 +104,25 @@ describe('the alias list wording', () => {
       'Underhill is in a game, queue, table or tournament: finish or leave it to switch.',
     );
     expect(pageLine(2, 3)).toBe('Page 2 of 3');
+  });
+});
+
+describe('logOutQuestion', () => {
+  it('says what logging out would end, and only that', () => {
+    expect(logOutQuestion({ tables: 0, queues: 0, games: 1 })).toBe(
+      'Logging out will concede your game in progress. Log out?',
+    );
+    expect(logOutQuestion({ tables: 1, queues: 0, games: 0 })).toBe(
+      'Logging out will leave your waiting table. Log out?',
+    );
+    expect(logOutQuestion({ tables: 0, queues: 1, games: 0 })).toBe(
+      'Logging out will leave the queue you joined. Log out?',
+    );
+    expect(logOutQuestion({ tables: 1, queues: 1, games: 0 })).toBe(
+      'Logging out will leave your waiting table and leave the queue you joined. Log out?',
+    );
+    expect(logOutQuestion({ tables: 2, queues: 3, games: 2 })).toBe(
+      'Logging out will concede your 2 games in progress, leave your 2 waiting tables and leave the 3 queues you joined. Log out?',
+    );
   });
 });

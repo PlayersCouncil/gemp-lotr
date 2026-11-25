@@ -177,6 +177,16 @@ public class TableHolder {
         return false;
     }
 
+    /** How many tables still waiting for players this player sits at. */
+    public int waitingTablesOf(String playerName) {
+        int tables = 0;
+        for (GameTable awaitingTable : awaitingTables.values()) {
+            if (awaitingTable.hasPlayer(playerName))
+                tables++;
+        }
+        return tables;
+    }
+
     /** The games at the hall's tables that this player is playing in and that are not over. */
     public List<LotroGameMediator> gamesPlayedBy(String playerName) {
         List<LotroGameMediator> games = new ArrayList<>();

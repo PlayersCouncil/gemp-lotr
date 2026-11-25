@@ -1,6 +1,7 @@
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { settle } from '../../testing/fake-notifier';
+import { FakeNotifier, provideFakeNotifier, settle } from '../../testing/fake-notifier';
+import { Notifier } from '../notifier/notifier';
 import { readServerResponse } from '../../testing/files';
 import { provideGempHttp } from '../api/gemp-interceptors';
 import { SessionChannel } from '../platform/hall-tab.service';
@@ -39,6 +40,7 @@ describe('PcSessionService', () => {
         { provide: PAGE_QUERY_STRING, useValue: queryString },
         { provide: PageNavigation, useClass: FakeNavigation },
         { provide: SessionChannel, useClass: FakeChannel },
+        ...provideFakeNotifier(),
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -221,15 +223,43 @@ describe('PcSessionService', () => {
     const request = expectPost('/logout');
     expect(sentForm(request.request).toString()).toBe('scope=all');
     request.flush(readServerResponse('argonauth-logout-all.json'));
-    await all;
+    await expect(all).resolves.toBe(true);
     const alias = pc.logout('alias');
     expectPost('/logout').flush('', { status: 500, statusText: 'Error' });
-    await alias;
+    await expect(alias).resolves.toBe(true);
     expect(channel.announced).toBe(2);
     expect(navigation.visited).toEqual([
       'https://auth.lotrtcgpc.net/logout?post_logout_redirect_uri=https%3A%2F%2Fplay.lotrtcgpc.net%2Fgemp-lotr%2Fng%2Flogin',
       '/gemp-lotr/ng/login',
     ]);
+  });
+
+  it('asks before a log-out that would end something in the hall, and a no leaves everything as it is', async () => {
+    setUp();
+    const notifier = TestBed.inject(Notifier) as FakeNotifier;
+    const leaving = '{"error":"leaving","tables":1,"queues":0,"games":1}';
+
+    notifier.answers.push(false);
+    const stayed = pc.logout('alias');
+    expectPost('/logout').flush(leaving, { status: 409, statusText: 'Conflict' });
+    await expect(stayed).resolves.toBe(false);
+    expect(notifier.dialogs).toEqual([
+      'confirm: Logging out will concede your game in progress and leave your waiting table. Log out?',
+    ]);
+    expect(notifier.words).toEqual([{ title: 'Log Out', ok: 'Log Out' }]);
+    expect(channel.announced).toBe(0);
+    expect(navigation.visited).toEqual([]);
+
+    notifier.answers.push(true);
+    const left = pc.logout('alias');
+    expectPost('/logout').flush(leaving, { status: 409, statusText: 'Conflict' });
+    await settle();
+    const sure = expectPost('/logout');
+    expect(sentForm(sure.request).toString()).toBe('scope=alias&sure=1');
+    sure.flush(readServerResponse('argonauth-logout-alias.json'));
+    await expect(left).resolves.toBe(true);
+    expect(channel.announced).toBe(1);
+    expect(navigation.visited).toEqual(['/gemp-lotr/ng/login']);
   });
 
   it("keeps a refusal as stray when the session asked for again is someone else's, until the next action", async () => {

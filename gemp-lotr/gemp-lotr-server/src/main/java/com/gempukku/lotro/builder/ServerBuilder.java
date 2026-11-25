@@ -16,6 +16,7 @@ import com.gempukku.lotro.draft2.SoloDraftDefinitions;
 import com.gempukku.lotro.draft3.TableDraftDefinitions;
 import com.gempukku.lotro.game.*;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
+import com.gempukku.lotro.game.Player;
 import com.gempukku.lotro.hall.HallServer;
 import com.gempukku.lotro.league.LeagueFactory;
 import com.gempukku.lotro.league.LeagueScheduleService;
@@ -290,7 +291,19 @@ public class ServerBuilder {
                         extract(objectMap, PlayerArgonauthDAO.class),
                         extract(objectMap, LoggedUserHolder.class),
                         extract(objectMap, HallServer.class)::isPlayerBusy,
-                        extract(objectMap, HallServer.class)::playerLoggedOut,
+                        new PcAccountService.Leaving() {
+                            private final HallServer _hall = extract(objectMap, HallServer.class);
+
+                            @Override
+                            public HallServer.LogOutEnds wouldEnd(String playerName) {
+                                return _hall.whatLoggingOutEnds(playerName);
+                            }
+
+                            @Override
+                            public void loggedOut(Player player) throws Exception {
+                                _hall.playerLoggedOut(player);
+                            }
+                        },
                         // a Gemp password guessed while linking counts with the ones guessed at the login form
                         new PcAccountService.Attempts() {
                             @Override

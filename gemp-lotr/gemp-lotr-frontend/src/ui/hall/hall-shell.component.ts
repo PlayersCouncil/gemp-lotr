@@ -281,7 +281,8 @@ export class HallShellComponent {
   /** Log Out: the alias only. */
   protected async logout(): Promise<void> {
     this.loggingOut.set(true);
-    await this.pc.logout('alias');
+    // Asked first when it would end a table, a queue or a game; a no leaves the button as it was
+    if (!(await this.pc.logout('alias'))) this.loggingOut.set(false);
   }
 
   /** Play: the Play dialog for a player; a visitor is asked to log in instead (hallUi.js #open-table-button). */

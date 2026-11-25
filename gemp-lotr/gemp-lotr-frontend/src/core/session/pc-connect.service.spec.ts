@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { settle } from '../../testing/fake-notifier';
+import { provideFakeNotifier, settle } from '../../testing/fake-notifier';
 import { readServerResponse } from '../../testing/files';
 import { provideGempHttp } from '../api/gemp-interceptors';
 import { PageNavigation } from '../platform/page-navigation';
@@ -20,6 +20,7 @@ describe('PcConnect', () => {
         provideGempHttp(),
         provideHttpClientTesting(),
         { provide: PageNavigation, useValue: { go: (url: string) => visited.push(url) } },
+        ...provideFakeNotifier(),
         PcConnect,
       ],
     });

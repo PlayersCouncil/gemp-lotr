@@ -2,13 +2,14 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { ApiError } from '../api/api-error';
 import { loginTarget, returnPath } from '../login/return-link';
+import { Notifier } from '../notifier/notifier';
 import { LOGIN_PAGE_URL } from '../platform/app-paths';
 import { SessionChannel } from '../platform/hall-tab.service';
 import { PAGE_QUERY_STRING } from '../platform/page-location';
 import { PageNavigation } from '../platform/page-navigation';
 import { Alias, NO_PC_SESSION, PcSession, PcSessionKind, pcSignInAddress, sessionKind } from './pc-account';
 import { LogoutScope, PcAccountApi } from './pc-account-api.service';
-import { PcAction, refusalCode, refusalMessage } from './pc-account-messages';
+import { LOG_OUT, logOutQuestion, PcAction, refusalCode, refusalMessage } from './pc-account-messages';
 
 /** Why an action was refused: the server's code (or the likeliest, see refusalCode) and its wording. */
 export interface Refusal {
@@ -26,7 +27,8 @@ export interface Refusal {
  * - A refusal is given back for the page to show beside what it concerns, and the session is asked for again (an alias
  *   may have been unlinked, or another become busy). `401 reauth` instead sends the browser through a fresh PC
  *   sign-in, which comes back with that form open (`?open=create` or `link`).
- * - Logging out tells the other tabs and goes where the server says (`next`), else the login page.
+ * - Logging out tells the other tabs and goes where the server says (`next`), else the login page; when it would
+ *   end something in the hall, only after the player has said so.
  * - A session the server can't give (an older server, a failure) is `test` mode with nobody: the pages then are as
  *   they always were.
  */
@@ -35,6 +37,7 @@ export class PcSessionService {
   private readonly api = inject(PcAccountApi);
   private readonly navigation = inject(PageNavigation);
   private readonly channel = inject(SessionChannel);
+  private readonly notifier = inject(Notifier);
   private readonly queryString = inject(PAGE_QUERY_STRING);
   private request: Promise<PcSession> | null = null;
   private readonly session_ = signal<PcSession | null>(null);
@@ -104,17 +107,29 @@ export class PcSessionService {
     this.navigation.go(loginTarget(this.queryString));
   }
 
-  /** Log Out: `alias` from the hall, `all` from the alias list (and for a password login). */
-  async logout(scope: LogoutScope): Promise<void> {
+  /**
+   * Log Out: `alias` from the hall, `all` from the alias list (and for a password login). When it would end
+   * something in the hall (a waiting table, a queue, a game in play) the player is asked first, and saying no
+   * leaves everything as it is: false then, true once on the way out.
+   */
+  async logout(scope: LogoutScope): Promise<boolean> {
     this.acting();
     let next = '';
     try {
-      next = await firstValueFrom(this.api.logout(scope));
+      let answer = await firstValueFrom(this.api.logout(scope));
+      if ('ends' in answer) {
+        if (!(await this.notifier.confirm(logOutQuestion(answer.ends), { title: LOG_OUT, ok: LOG_OUT }))) {
+          return false;
+        }
+        answer = await firstValueFrom(this.api.logout(scope, true));
+      }
+      if ('next' in answer) next = answer.next;
     } catch {
       // The server ends the session whatever happens to its answer; the login page asks again
     }
     this.channel.announce();
     this.navigation.go(next || LOGIN_PAGE_URL);
+    return true;
   }
 
   /** A fresh PC sign-in for `then` (create or link), coming back with that form open. */

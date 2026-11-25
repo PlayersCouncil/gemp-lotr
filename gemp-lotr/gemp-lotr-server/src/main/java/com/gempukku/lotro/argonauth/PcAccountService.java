@@ -9,6 +9,7 @@ import com.gempukku.lotro.db.LoginInvalidException;
 import com.gempukku.lotro.db.PlayerArgonauthDAO;
 import com.gempukku.lotro.db.PlayerDAO;
 import com.gempukku.lotro.game.Player;
+import com.gempukku.lotro.hall.HallServer;
 import com.gempukku.lotro.service.LoggedUserHolder;
 import com.gempukku.lotro.service.LoggedUserHolder.PcAccount;
 import com.gempukku.lotro.service.LoggedUserHolder.PendingSignIn;
@@ -669,6 +670,15 @@ public class PcAccountService {
     // ---- logging out
 
     /**
+     * What logging out of this session would end in the hall, for the browser to ask whether that is meant before
+     * it is done: nothing for a session nobody is being played in.
+     */
+    public HallServer.LogOutEnds logOutEnds(Session session) {
+        String playing = session == null ? null : session.getPlayer();
+        return playing == null ? new HallServer.LogOutEnds(0, 0, 0) : _leaving.wouldEnd(playing);
+    }
+
+    /**
      * Ends the alias ("alias": a PC account stays signed in, and its list is where the browser goes) or everything
      * ("all": Argonauth's session too, by way of its sign-out page). A password login has only the one thing to end.
      * Either way the player being played leaves the hall: its tables, its queues and its games (HallServer.playerLoggedOut).
@@ -714,6 +724,9 @@ public class PcAccountService {
 
     /** What the hall does about a player who logs out. */
     public interface Leaving {
+        /** What logging out would end for the player of this name right now. */
+        HallServer.LogOutEnds wouldEnd(String playerName);
+
         void loggedOut(Player player) throws Exception;
     }
 }

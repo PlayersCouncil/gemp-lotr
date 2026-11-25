@@ -67,11 +67,36 @@ describe('PcAccountApi', () => {
     const request = expectPost('/logout');
     expect(body(request)).toBe('scope=alias');
     request.flush(readServerResponse('argonauth-logout-alias.json'));
-    await expect(alias).resolves.toBe('/gemp-lotr/ng/login');
+    await expect(alias).resolves.toEqual({ next: '/gemp-lotr/ng/login' });
 
     const all = firstValueFrom(api.logout('all'));
     expectPost('/logout').flush('{}');
-    await expect(all).resolves.toBe('');
+    await expect(all).resolves.toEqual({ next: '' });
+  });
+
+  it('gives what a log-out would end when the server asks first, and says so when the player is sure', async () => {
+    const asked = firstValueFrom(api.logout('alias'));
+    expectPost('/logout').flush('{"error":"leaving","tables":1,"queues":0,"games":2}', {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await expect(asked).resolves.toEqual({ ends: { tables: 1, queues: 0, games: 2 } });
+
+    const sure = firstValueFrom(api.logout('alias', true));
+    const request = expectPost('/logout');
+    expect(body(request)).toBe('scope=alias&sure=1');
+    request.flush(readServerResponse('argonauth-logout-alias.json'));
+    await expect(sure).resolves.toEqual({ next: '/gemp-lotr/ng/login' });
+  });
+
+  it('leaves any other failure of a log-out a failure', async () => {
+    const conflict = firstValueFrom(api.logout('alias'));
+    expectPost('/logout').flush('{"error":"busy"}', { status: 409, statusText: 'Conflict' });
+    await expect(conflict).rejects.toMatchObject({ status: 409 });
+
+    const down = firstValueFrom(api.logout('all'));
+    expectPost('/logout').flush('', { status: 500, statusText: 'Error' });
+    await expect(down).rejects.toMatchObject({ status: 500 });
   });
 
   it('connects with the password and gives where to go next', async () => {

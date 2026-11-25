@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { settle } from '../../testing/fake-notifier';
+import { provideFakeNotifier, settle } from '../../testing/fake-notifier';
 import { readServerResponse } from '../../testing/files';
 import { sessionWithAliases } from '../../testing/pc-sessions';
 import { provideGempHttp } from '../api/gemp-interceptors';
@@ -31,6 +31,7 @@ describe('AliasList', () => {
         { provide: PAGE_QUERY_STRING, useValue: queryString },
         { provide: PageNavigation, useClass: FakeNavigation },
         { provide: SessionChannel, useValue: { announce: () => undefined } },
+        ...provideFakeNotifier(),
         AliasList,
       ],
     });

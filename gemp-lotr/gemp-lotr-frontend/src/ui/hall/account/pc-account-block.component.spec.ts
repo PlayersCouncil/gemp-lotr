@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideGempHttp } from '../../../core/api/gemp-interceptors';
 import { PAGE_QUERY_STRING } from '../../../core/platform/page-location';
 import { PageNavigation } from '../../../core/platform/page-navigation';
-import { settle } from '../../../testing/fake-notifier';
+import { provideFakeNotifier, settle } from '../../../testing/fake-notifier';
 import { readServerResponse } from '../../../testing/files';
 import { PcAccountBlockComponent } from './pc-account-block.component';
 import { sentForm } from '../../../testing/sent-form';
@@ -13,7 +13,12 @@ describe('PcAccountBlockComponent', () => {
 
   async function render(fixture: string, queryString = '') {
     TestBed.configureTestingModule({
-      providers: [provideGempHttp(), provideHttpClientTesting(), { provide: PAGE_QUERY_STRING, useValue: queryString }],
+      providers: [
+        provideGempHttp(),
+        provideHttpClientTesting(),
+        { provide: PAGE_QUERY_STRING, useValue: queryString },
+        ...provideFakeNotifier(),
+      ],
     });
     backend = TestBed.inject(HttpTestingController);
     const component = TestBed.createComponent(PcAccountBlockComponent);

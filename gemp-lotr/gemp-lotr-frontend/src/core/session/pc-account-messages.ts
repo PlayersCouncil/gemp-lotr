@@ -1,3 +1,5 @@
+import { LogOutEnds } from './pc-account';
+
 /**
  * The PC account's wording. Ketura's own labels (the buttons and links) are used exactly; the rest is short and new
  * (no legacy page had it). Players see "PC Account", never the service's name.
@@ -24,6 +26,23 @@ export const ALIASES_HEADING = 'Your Gemp profiles';
 export const NO_ALIASES = 'No Gemp profile yet: create one, or link an account you had.';
 export const ALIAS_CURRENT = 'current';
 export const ALIAS_PLAYING = 'playing';
+
+/** Asked before a Log Out that would end something in the hall: what it would end. */
+export function logOutQuestion(ends: LogOutEnds): string {
+  const parts: string[] = [];
+  if (ends.games > 0) {
+    parts.push(ends.games === 1 ? 'concede your game in progress' : `concede your ${ends.games} games in progress`);
+  }
+  if (ends.tables > 0) {
+    parts.push(ends.tables === 1 ? 'leave your waiting table' : `leave your ${ends.tables} waiting tables`);
+  }
+  if (ends.queues > 0) {
+    parts.push(ends.queues === 1 ? 'leave the queue you joined' : `leave the ${ends.queues} queues you joined`);
+  }
+  const last = parts.pop() ?? 'leave the hall';
+  const what = parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
+  return `Logging out will ${what}. Log out?`;
+}
 /** Why every Enter Gemp but the played alias's is disabled, and Create too (the alias is this browser's). */
 export function blockedReason(busyAlias: string): string {
   return `${busyAlias} is in a game, queue, table or tournament: finish or leave it to switch.`;

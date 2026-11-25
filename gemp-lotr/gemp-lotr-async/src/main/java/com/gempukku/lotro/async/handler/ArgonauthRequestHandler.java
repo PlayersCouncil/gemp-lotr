@@ -5,6 +5,7 @@ import com.gempukku.lotro.argonauth.ArgonauthException;
 import com.gempukku.lotro.argonauth.PcAccountService;
 import com.gempukku.lotro.async.HttpProcessingException;
 import com.gempukku.lotro.async.ResponseWriter;
+import com.gempukku.lotro.hall.HallServer;
 import com.gempukku.lotro.service.LoggedUserHolder;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpRequest;
@@ -74,9 +75,22 @@ public class ArgonauthRequestHandler extends LotroServerRequestHandler implement
         if (uri.equals("/session") && get) {
             later(responseWriter, () -> responseWriter.writeJsonResponse(_service.view(session).toJson()));
         } else if (uri.equals("/logout") && post) {
-            String scope = form(request, "scope").get("scope");
+            Map<String, String> form = form(request, "scope", "sure");
+            String scope = form.get("scope");
+            boolean sure = "1".equals(form.get("sure"));
             later(responseWriter, () -> {
                 JSONObject answer = new JSONObject();
+                // Logging out takes the player off tables and out of queues and concedes games: unless the browser
+                // says that is meant, it is told what would end, and nothing does.
+                HallServer.LogOutEnds ends = sure ? null : _service.logOutEnds(session);
+                if (ends != null && !ends.nothing()) {
+                    answer.put("error", "leaving");
+                    answer.put("tables", ends.tables());
+                    answer.put("queues", ends.queues());
+                    answer.put("games", ends.games());
+                    responseWriter.writeJsonResponse(409, answer.toJSONString());
+                    return;
+                }
                 answer.put("next", _service.logOut(session, scope));
                 responseWriter.writeJsonResponse(answer.toJSONString());
             });
