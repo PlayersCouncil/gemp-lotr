@@ -304,6 +304,31 @@ public class ArgonauthClient {
         return new Owner(sub, firstText(link.getString("proof"), "unknown"), !Boolean.FALSE.equals(link.getBoolean("active")));
     }
 
+    /** A PC account's Gemp accounts as Argonauth has them now, and whether anyone can still sign in to it. */
+    public record AccountLinks(boolean active, List<Link> links) {
+    }
+
+    /**
+     * Every Gemp account of the PC account `sub`, asked of Argonauth without its owner being there: what a sign-in
+     * of theirs would bring as their links at this moment. A `sub` Argonauth does not know has none and is not
+     * active. An answer that is not plainly about `sub`, or has no list in it, is refused and not read as "none":
+     * what comes back is written over this Gemp's copy.
+     */
+    public AccountLinks linksOf(String sub) throws ArgonauthException {
+        Answer answer = send(HttpRequest.newBuilder(backchannel(_config.issuer() + "/api/v1/links?sub=" + URLEncoder.encode(sub, StandardCharsets.UTF_8)))
+                .header("Authorization", basic()).GET());
+        if (answer.status() == 429)
+            throw new ArgonauthException(UNAVAILABLE, "Argonauth says slow down");
+        if (answer.status() != 200)
+            throw new ArgonauthException(REJECTED, "the look-up of an account's links was refused: " + answer.status() + " " + errorOf(answer));
+        JSONObject account = answer.json();
+        if (!sub.equalsIgnoreCase(account.getString("sub")))
+            throw new ArgonauthException(REJECTED, "the look-up of an account's links answered about another account");
+        if (!(account.get("links") instanceof JSONArray))
+            throw new ArgonauthException(REJECTED, "the look-up of an account's links has no list of them");
+        return new AccountLinks(!Boolean.FALSE.equals(account.getBoolean("active")), links(account.get("links")));
+    }
+
     // ---- the ID token
 
     /** The `sub` of an ID token that is Argonauth's, for this Gemp, in date, and the answer to `nonce`. */

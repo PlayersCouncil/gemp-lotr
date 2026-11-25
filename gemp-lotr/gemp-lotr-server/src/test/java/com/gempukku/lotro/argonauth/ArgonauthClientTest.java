@@ -673,6 +673,79 @@ public class ArgonauthClientTest {
         assertTrue(_client.ownerOf(900001).active());
     }
 
+    // ---- an account's links, asked by its sub
+
+    @Test
+    public void anAccountsLinksCanBeAskedForWithoutItsOwner() throws Exception {
+        _argonauth.link(FRODO, 900001, "Frodo", "password");
+        _argonauth.link(FRODO, 900002, "Underhill", "admin");
+        _argonauth.link(SAM, 900003, "SamGamgee", "created");
+        _argonauth.requests.clear();
+
+        ArgonauthClient.AccountLinks links = _client.linksOf(FRODO.sub());
+
+        assertTrue(links.active());
+        // the link in another system, which the answer has as userinfo does, is not one of Gemp's
+        assertEquals(List.of(new ArgonauthClient.Link(900001, "Frodo", "password", true),
+                new ArgonauthClient.Link(900002, "Underhill", "admin", false)), links.links());
+        assertEquals("one question, and nobody's token", List.of("GET /api/v1/links"), _argonauth.requests);
+    }
+
+    @Test
+    public void anAccountWithNoLinksOrThatNobodyCanSignInToSaysSo() throws Exception {
+        assertEquals(new ArgonauthClient.AccountLinks(true, List.of()), _client.linksOf(SAM.sub()));
+
+        _argonauth.link(FRODO, 900001, "Frodo", "password");
+        _argonauth.switchedOff.add(FRODO.sub());
+        ArgonauthClient.AccountLinks erased = _client.linksOf(FRODO.sub());
+        assertFalse(erased.active());
+        assertEquals("an erased account keeps its links", 1, erased.links().size());
+    }
+
+    private void assertLinksOfFails(Reason reason, String saying) {
+        try {
+            _client.linksOf(FRODO.sub());
+            fail("the look-up went through");
+        } catch (ArgonauthException exp) {
+            assertTrue(exp.getMessage(), exp.getMessage().contains(saying));
+            assertEquals(reason, exp.getReason());
+        }
+    }
+
+    @Test
+    public void anAnswerAboutLinksThatCannotBeTrustedIsAFailureAndNeverNoLinks() {
+        _argonauth.link(FRODO, 900001, "Frodo", "password");
+
+        _argonauth.statusFor.put("/api/v1/links", 429);
+        assertLinksOfFails(Reason.UNAVAILABLE, "slow down");
+        _argonauth.statusFor.put("/api/v1/links", 503);
+        assertLinksOfFails(Reason.UNAVAILABLE, "answered 503");
+        _argonauth.statusFor.put("/api/v1/links", 401);
+        assertLinksOfFails(Reason.REJECTED, "refused: 401");
+        _argonauth.statusFor.clear();
+
+        // an Argonauth from before it could be asked this
+        _argonauth.answersBySub = false;
+        assertLinksOfFails(Reason.REJECTED, "refused: 405");
+        _argonauth.answersBySub = true;
+
+        _argonauth.accountLinksAnswer = answer -> {
+            answer.put("sub", SAM.sub());
+            return answer;
+        };
+        assertLinksOfFails(Reason.REJECTED, "another account");
+        _argonauth.accountLinksAnswer = answer -> {
+            answer.remove("links");
+            return answer;
+        };
+        assertLinksOfFails(Reason.REJECTED, "no list");
+        _argonauth.accountLinksAnswer = answer -> {
+            answer.put("links", "none");
+            return answer;
+        };
+        assertLinksOfFails(Reason.REJECTED, "no list");
+    }
+
     @Test
     public void anAccountNobodyOwnsHasNoOwner() throws Exception {
         assertNull(_client.ownerOf(4711));

@@ -215,7 +215,16 @@ public class ArgonauthRequestHandler extends LotroServerRequestHandler implement
                     return;
                 }
             }
-            Runnable more = _service.told(sub, notice, name);
+            Runnable more;
+            try {
+                more = _service.told(sub, notice, name);
+            } catch (ArgonauthException exp) {
+                // Its links changed and Argonauth could not be asked what they are now: nothing was done, and
+                // this answer has it call again
+                _log.warn("Argonauth called about the links of " + sub + " and could not then be asked for them: " + exp.getMessage());
+                responseWriter.writeError(503);
+                return;
+            }
             responseWriter.writeJsonResponse("{}");
             more.run();
         });

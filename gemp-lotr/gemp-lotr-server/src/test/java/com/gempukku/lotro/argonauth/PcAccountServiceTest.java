@@ -930,7 +930,7 @@ public class PcAccountServiceTest {
         assertEquals("SamGamgee", _sessions.getSession(sam.getId()).getPlayer());
         assertEquals("Samwise", sam.getPcAccount().name());
         assertEquals(List.of(), _shutOut);
-        assertEquals("nothing was asked of Argonauth about them", List.of(), _argonauth.requests);
+        assertEquals("only its links are asked for, and there are none", List.of("GET /api/v1/links"), _argonauth.requests);
     }
 
     @Test
@@ -978,42 +978,166 @@ public class PcAccountServiceTest {
     }
 
     @Test
-    public void changedLinksAreLookedAtAgainAtOnce() throws Exception {
+    public void changedLinksAreAskedForAndWrittenOverTheCopyAtOnce() throws Exception {
         alias(FRODO, 101, "Frodo");
         alias(FRODO, 102, "Underhill");
         alias(FRODO, 103, "Ninefingers");
+        alias(SAM, 301, "SamGamgee");
         Session frodo = signedIn(FRODO);
         _service.enter(frodo, 101, IP);
         Session other = signedIn(FRODO);
         _service.enter(other, 103, IP);
+        Session sam = signedIn(SAM);
+        _service.enter(sam, 301, IP);
 
         // an admin unlinks the one being played, and gives another to Sam
         _argonauth.unlink(101);
         _argonauth.link(SAM, 102, "Underhill", "admin");
-        Runnable more = _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null);
-        assertEquals("asking Argonauth waits until it has its answer", "Frodo", frodo.getPlayer());
-        more.run();
+        _argonauth.requests.clear();
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
 
+        assertEquals("one question, however many accounts", List.of("GET /api/v1/links"), _argonauth.requests);
         assertNull("back at the list", frodo.getPlayer());
         assertEquals("still signed in", FRODO.sub(), frodo.getPcAccount().sub());
         assertEquals("the one still theirs is played on", "Ninefingers", other.getPlayer());
         assertNull(_linkDao.getSub(101));
         assertFalse("and takes its password again", _service.isClaimedByCopy("Frodo"));
-        assertEquals(SAM.sub(), _linkDao.getSub(102));
+        assertNull("no longer Frodo's, and Sam's once Argonauth calls about Sam", _linkDao.getSub(102));
         assertEquals(FRODO.sub(), _linkDao.getSub(103));
+
+        _service.told(SAM.sub(), PcAccountService.Notice.LINKS, null).run();
+        assertEquals(SAM.sub(), _linkDao.getSub(102));
+        assertEquals("admin", _copy.get(102)[1]);
+        assertEquals("what Sam was playing is untouched", "SamGamgee", sam.getPlayer());
+        assertEquals(List.of("SamGamgee", "Underhill"), _service.view(sam).aliases().stream().map(PcAccountService.Alias::name).sorted().toList());
+
+        // said again, nothing changes
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
+        _service.told(SAM.sub(), PcAccountService.Notice.LINKS, null).run();
+        assertEquals(SAM.sub(), _linkDao.getSub(102));
+        assertEquals("Ninefingers", other.getPlayer());
+        assertEquals("SamGamgee", sam.getPlayer());
     }
 
     @Test
-    public void changedLinksWithArgonauthAwayChangeNothing() throws Exception {
+    public void aLinkAnAdminMakesAtArgonauthTakesEffectWithoutASignIn() throws Exception {
         alias(FRODO, 101, "Frodo");
+        player(104, "OldHand", "got-about", "u", null);
+        player(105, "Forgotten", "lost", "u", null);
         Session frodo = signedIn(FRODO);
-        _argonauth.unlink(101);
-        _argonauth.statusFor.put("/api/v1/links", 503);
+        Session byPassword = loggedIn("OldHand");
+        Session playedElsewhere = signedIn(FRODO);
+        assertFalse(_service.isClaimedByCopy("OldHand"));
+
+        // one for someone signed in and looking at their list, one for someone who has never signed in here
+        _argonauth.link(FRODO, 104, "OldHand", "admin");
+        _argonauth.link(SAM, 105, "Forgotten", "admin");
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
+        _service.told(SAM.sub(), PcAccountService.Notice.LINKS, null).run();
+
+        assertEquals(FRODO.sub(), _linkDao.getSub(104));
+        assertEquals("admin", _copy.get(104)[1]);
+        assertTrue("its password logs nobody in from now", _service.isClaimedByCopy("OldHand"));
+        assertNull("and whoever was in by it is out", _sessions.getSession(byPassword.getId()));
+        assertEquals("it is in its owner's list", List.of("Frodo", "OldHand"),
+                _service.view(frodo).aliases().stream().map(PcAccountService.Alias::name).sorted().toList());
+        assertEquals("what its owner was playing goes on", "Frodo", frodo.getPlayer());
+        assertEquals("Frodo", playedElsewhere.getPlayer());
+        assertEquals(SAM.sub(), _linkDao.getSub(105));
+        assertTrue(_service.isClaimedByCopy("Forgotten"));
+    }
+
+    @Test
+    public void anAccountMovedIsTakenFromItsOldOwnerWhicheverCallComesFirst() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(FRODO, 102, "Underhill");
+        Session frodo = signedIn(FRODO);
+        _service.enter(frodo, 102, IP);
+
+        // A move is an unlink and a link, each with its call, and calls about two PC accounts come in either
+        // order: here the new owner's is first
+        _argonauth.link(SAM, 102, "Underhill", "admin");
+        _service.told(SAM.sub(), PcAccountService.Notice.LINKS, null).run();
+
+        assertEquals(SAM.sub(), _linkDao.getSub(102));
+        assertNull("its old owner's browser puts it down", frodo.getPlayer());
+        assertEquals(FRODO.sub(), frodo.getPcAccount().sub());
+        assertEquals(List.of("Frodo"), _service.view(frodo).aliases().stream().map(PcAccountService.Alias::name).toList());
+
+        // and the old owner's, after it, does not take it back
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
+        assertEquals(SAM.sub(), _linkDao.getSub(102));
+    }
+
+    @Test
+    public void aLinkToAnAccountThisGempDoesNotHaveIsLeftOut() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        _argonauth.link(FRODO, 999, "Elsewhere", "admin");
 
         _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
 
+        assertEquals(List.of(101), _linkDao.getPlayerIds(FRODO.sub()));
+    }
+
+    @Test
+    public void changedLinksWithArgonauthAwayAreToBeSentAgainAndChangeNothing() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        _argonauth.unlink(101);
+
+        for (int status : List.of(503, 429)) {
+            _argonauth.statusFor.put("/api/v1/links", status);
+            try {
+                _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null);
+                fail("the call was taken as done");
+            } catch (ArgonauthException exp) {
+                assertEquals(ArgonauthException.Reason.UNAVAILABLE, exp.getReason());
+            }
+            assertEquals("Frodo", frodo.getPlayer());
+            assertEquals(FRODO.sub(), _linkDao.getSub(101));
+        }
+    }
+
+    @Test
+    public void changedLinksArgonauthWillNotAnswerForAreDoneWithAndChangeNothing() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        Session frodo = signedIn(FRODO);
+        _argonauth.unlink(101);
+
+        // an Argonauth from before it could be asked: sent again, the same
+        _argonauth.answersBySub = false;
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
         assertEquals("Frodo", frodo.getPlayer());
         assertEquals(FRODO.sub(), _linkDao.getSub(101));
+
+        // and an answer with no list in it is not "no links"
+        _argonauth.answersBySub = true;
+        _argonauth.accountLinksAnswer = answer -> {
+            answer.remove("links");
+            return answer;
+        };
+        _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
+        assertEquals(FRODO.sub(), _linkDao.getSub(101));
+    }
+
+    @Test
+    public void changedLinksOfAnAccountArgonauthNoLongerHasShutItOutAndLetItsAccountsGo() throws Exception {
+        alias(FRODO, 101, "Frodo");
+        alias(FRODO, 102, "Underhill");
+        Session frodo = signedIn(FRODO);
+        _service.enter(frodo, 101, IP);
+
+        // deleted by an admin: nobody can sign in to it, and it has no links
+        _argonauth.unlink(101);
+        _argonauth.unlink(102);
+        _argonauth.switchedOff.add(FRODO.sub());
+        Runnable more = _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null);
+
+        assertNull(_sessions.getSession(frodo.getId()));
+        assertEquals("the hall waits until Argonauth has its answer", List.of(), _shutOut);
+        more.run();
+        assertEquals("those it had, though the copy no longer says so", List.of("Frodo", "Underhill"), _shutOut);
+        assertEquals(List.of(), _linkDao.getPlayerIds(FRODO.sub()));
     }
 
     @Test
@@ -1048,8 +1172,11 @@ public class PcAccountServiceTest {
         _argonauth.switchedOff.clear();
         Session third = signedIn(FRODO);
         _argonauth.switchedOff.add(FRODO.sub());
+        _shutOut.clear();
         _service.told(FRODO.sub(), PcAccountService.Notice.LINKS, null).run();
         assertNull(_sessions.getSession(third.getId()));
+        assertEquals(List.of("Frodo", "Underhill"), _shutOut);
+        assertEquals("an erased account keeps its links, here as there", FRODO.sub(), _linkDao.getSub(101));
     }
 
     // ---- an alias being played, looked at again

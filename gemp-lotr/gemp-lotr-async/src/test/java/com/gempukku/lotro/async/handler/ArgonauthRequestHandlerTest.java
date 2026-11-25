@@ -165,6 +165,18 @@ public class ArgonauthRequestHandlerTest {
     }
 
     @Test
+    public void changedLinksThatCouldNotBeAskedForAreToBeSentAgain() throws Exception {
+        takingNotices();
+        when(_service.told(SUB, PcAccountService.Notice.LINKS, null))
+                .thenThrow(new ArgonauthException(ArgonauthException.Reason.UNAVAILABLE, "Argonauth did not answer"));
+
+        assertEquals(200, told("/notices/accounts/" + SUB + "/links", "the secret", null));
+
+        verify(_writer).writeError(503);
+        verify(_writer, never()).writeJsonResponse(any());
+    }
+
+    @Test
     public void theAccountItselfComesWithItsClaimsAndTheNameIsTakenFromThem() throws Exception {
         takingNotices();
         when(_service.told(any(), any(), any())).thenReturn(() -> {

@@ -290,16 +290,7 @@ public class PcAccountService {
                     signIn.tokenExpiresAt(), signIn.idToken());
 
             // What Argonauth says this person owns replaces whatever Gemp thought.
-            Map<Integer, String> owned = new LinkedHashMap<>();
-            for (ArgonauthClient.Link link : signIn.links()) {
-                if (_playerDao.getPlayer(link.playerId()) != null)
-                    owned.put(link.playerId(), link.proof() == null ? "unknown" : link.proof());
-                else
-                    _log.warn("Argonauth links PC account " + signIn.sub() + " to player " + link.playerId() + ", which this Gemp does not have");
-            }
-            _linkDao.replaceLinks(signIn.sub(), owned);
-            for (int playerId : owned.keySet())
-                putDownElsewhere(_playerDao.getPlayer(playerId).getName(), signIn.sub(), session);
+            Map<Integer, String> owned = takeLinks(signIn.sub(), signIn.links(), session);
 
             Player playing = session.getPlayer() == null ? null : _playerDao.getPlayer(session.getPlayer());
             if (connecting) {
@@ -590,6 +581,29 @@ public class PcAccountService {
     }
 
     /**
+     * What Argonauth says a PC account owns, written over what Gemp thought: at its sign-in, and when Argonauth
+     * calls to say its links have changed. An account that is no longer its is let go, and takes its password
+     * again. One that is its stops taking a password: whoever is logged in to it by one is out, and another PC
+     * account playing it puts it down.
+     *
+     * @param except the session signing in, which its caller deals with; null when nobody is
+     * @return the accounts that are its now, each with how it was proved
+     */
+    private Map<Integer, String> takeLinks(String sub, List<ArgonauthClient.Link> links, Session except) throws SQLException {
+        Map<Integer, String> owned = new LinkedHashMap<>();
+        for (ArgonauthClient.Link link : links) {
+            if (_playerDao.getPlayer(link.playerId()) != null)
+                owned.put(link.playerId(), link.proof() == null ? "unknown" : link.proof());
+            else
+                _log.warn("Argonauth links PC account " + sub + " to player " + link.playerId() + ", which this Gemp does not have");
+        }
+        _linkDao.replaceLinks(sub, owned);
+        for (int playerId : owned.keySet())
+            putDownElsewhere(_playerDao.getPlayer(playerId).getName(), sub, except);
+        return owned;
+    }
+
+    /**
      * What becoming a PC account's ends for an account: a browser logged in to it by its password is logged out
      * (that login no longer exists), and another PC account playing it puts it down.
      *
@@ -725,12 +739,15 @@ public class PcAccountService {
      *
      * What must not wait is done before this returns: the account's sessions are ended (switched off, erased,
      * signed out of everything, or its password changed, which ends every session since Gemp cannot tell which
-     * browser changed it). What may take a while is returned, to be run once Argonauth has its answer, which it
-     * waits only seconds for: taking a switched-off account's players out of the hall, and asking about links.
+     * browser changed it), and changed links are asked for and written over the copy. What may take a while is
+     * returned, to be run once Argonauth has its answer, which it waits only seconds for: taking a switched-off
+     * account's players out of the hall.
      *
      * @param name for ACCOUNT, what the person is called now (null when the call did not say); otherwise unused
+     * @throws ArgonauthException for LINKS, when Argonauth could not be asked what they are now: nothing was
+     *                            done, and Argonauth is to be told so, so that it calls again
      */
-    public Runnable told(String sub, Notice notice, String name) throws SQLException {
+    public Runnable told(String sub, Notice notice, String name) throws SQLException, ArgonauthException {
         switch (notice) {
             case ACCOUNT -> {
                 rename(sub, name);
@@ -745,7 +762,7 @@ public class PcAccountService {
                 return () -> shutOut(sub, played);
             }
             default -> {
-                return () -> lookAgainAtLinksOf(sub);
+                return linksChanged(sub);
             }
         }
     }
@@ -828,44 +845,47 @@ public class PcAccountService {
     }
 
     /**
-     * The links of a PC account have changed at Argonauth, which does not say how. Each account the copy has as its
-     * is asked about again: one that is nobody's now is let go (and takes its password again), one that is someone
-     * else's goes to them, and a browser of this PC account playing either is back at its list. An account newly
-     * made this PC account's is not found this way (Argonauth can only be asked about an account by its id): that
-     * one arrives at the PC account's next sign-in. An Argonauth that cannot be asked ends the look.
+     * The links of a PC account have changed at Argonauth, which does not say how: Argonauth is asked what they are
+     * now, and its answer is written over the copy ({@link #takeLinks}), so that a link made there takes effect
+     * here as one made at a sign-in does. A browser of this PC account playing an account that is no longer its is
+     * back at its list. A PC account the answer says nobody can sign in to is treated as Argonauth's call to say
+     * so would be.
+     *
+     * Unlike the hall's part of the other calls this is done before Argonauth has its answer. If Argonauth cannot
+     * be asked, the call has not been acted on, and saying so has Argonauth send it again. What Argonauth refuses
+     * to answer it would refuse again: that is logged, the copy is left as it was, and the call is done with.
+     *
+     * @return what is left to do once Argonauth has its answer
      */
-    private void lookAgainAtLinksOf(String sub) {
+    private Runnable linksChanged(String sub) throws SQLException, ArgonauthException {
+        ArgonauthClient.AccountLinks now;
         try {
-            for (int playerId : _linkDao.getPlayerIds(sub)) {
-                Player player = _playerDao.getPlayer(playerId);
-                if (player == null)
-                    continue;
-                ArgonauthClient.Owner owner = _client.ownerOf(playerId);
-                if (owner != null && owner.sub().equals(sub)) {
-                    if (!owner.active()) {
-                        switchedOff(sub);
-                        return;
-                    }
-                    continue;
-                }
-                _log.info(player.getName() + " no longer belongs to PC account " + sub + ", by Argonauth");
-                if (owner == null) {
-                    _linkDao.removeLink(playerId);
-                } else {
-                    _linkDao.setLink(playerId, owner.sub(), owner.proof());
-                    putDownElsewhere(player.getName(), owner.sub(), null);
-                }
-                for (Session session : _sessions.sessions()) {
-                    PcAccount pcAccount = session.getPcAccount();
-                    if (pcAccount != null && sub.equals(pcAccount.sub()) && player.getName().equals(session.getPlayer()))
-                        session.setPlayer(null);
-                }
-            }
+            now = _client.linksOf(sub);
         } catch (ArgonauthException exp) {
-            _log.warn("Argonauth could not be asked about the links of " + sub + " (" + exp.getReason() + "): " + exp.getMessage());
-        } catch (Exception exp) {
-            _log.error("Looking again at the links of PC account " + sub + " failed", exp);
+            if (exp.getReason() == ArgonauthException.Reason.UNAVAILABLE)
+                throw exp;
+            _log.error("Argonauth would not say what the links of PC account " + sub + " are now (" + exp.getMessage() + "): the copy here is left as it was");
+            return NOTHING_MORE;
         }
+        Set<String> had = accountsOf(sub);
+        Runnable more = NOTHING_MORE;
+        if (!now.active()) {
+            // Read before the copy is written over: an account Argonauth no longer has at all comes back with no links
+            Set<String> leaving = new TreeSet<>(had);
+            leaving.addAll(endSessionsOf(sub, "found switched off"));
+            more = () -> shutOut(sub, leaving);
+        }
+        takeLinks(sub, now.links(), null);
+        Set<String> has = accountsOf(sub);
+        if (!has.equals(had))
+            _log.info("PC account " + sub + " has " + has + " now, by Argonauth (had " + had + ")");
+        for (Session session : _sessions.sessions()) {
+            PcAccount pcAccount = session.getPcAccount();
+            String playing = session.getPlayer();
+            if (pcAccount != null && sub.equals(pcAccount.sub()) && playing != null && !has.contains(playing))
+                session.setPlayer(null);
+        }
+        return more;
     }
 
     // ---- logging out

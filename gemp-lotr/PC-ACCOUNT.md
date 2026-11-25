@@ -151,9 +151,9 @@ old registration form is gone there. An alias made this way has no Gemp password
 who they say (the deck-name check, as before), then links the Gemp account to the PC
 account the player names, in Argonauth's admin. The player signs in with the PC account and
 finds the alias in their list. The Gemp admin page shows the player's id for this. That link is
-also what makes a password that has got about worthless: Gemp hears of an admin's link when its
-owner next signs in, and from then the password logs nobody in and whoever was in by it is out.
-(Argonauth calls when links change, but cannot yet be asked which accounts a PC account has: "Later".)
+also what makes a password that has got about worthless: Argonauth calls Gemp when the link is made
+(below), and from then the password logs nobody in and whoever was in by it is out. Where its calls
+are not taken (no `SSO_NOTIFY_SECRET`), that starts when the owner next signs in.
 
 **What Argonauth tells Gemp** (Ketura, 2026-11-25). Argonauth calls this server when something happens to a PC
 account, so that it takes effect here at once and not at the person's next sign-in:
@@ -163,7 +163,7 @@ account, so that it takes effect here at once and not at the person's next sign-
 | The account was switched off (a ban), or erased | Ends every session of that PC account, and takes every Gemp account of its out of the hall for good: off waiting tables, out of queues, games conceded, dropped from running tournaments. Its accounts stay claimed, so with no PC account to sign in with and no password login they cannot be entered at all |
 | Its password was changed or reset | Ends every session of that PC account, the one that changed it included, since Gemp cannot tell which that is. Tables and games are left as they are: the person signs in again and carries on |
 | An admin signed it out of everything | The same |
-| Its links changed | Asks about each account its copy has as that PC account's: one unlinked takes its password again, one moved goes to its new owner, and a browser playing either is back at its list |
+| Its links changed | Asks Argonauth which Gemp accounts that PC account has now (`GET /api/v1/links?sub=`) and writes the answer over its copy, as a sign-in does. One newly linked stops taking its password, whoever is in by it is out, and it shows in its owner's list; one unlinked or moved takes its password again or goes to its new owner (at Argonauth's call about that one), and a browser playing it is back at its list |
 | Its name changed | The browsers signed in show the new name. Nothing else of what is sent (the address, the language) is kept |
 
 A session ended this way finds out at its next request: the hall's poll is answered 401 and the browser goes to
@@ -287,10 +287,13 @@ is Argonauth's (`docs/INTEGRATING.md` there, "What This Site Tells You").
 | `/notices/accounts/{sub}/erased` | None | The same |
 | `/notices/accounts/{sub}/signed-out` | None | Sessions ended |
 | `/notices/accounts/{sub}/password` | None | Sessions ended |
-| `/notices/accounts/{sub}/links` | None | The accounts Gemp has as its are asked about again |
+| `/notices/accounts/{sub}/links` | None | Argonauth is asked for its links, which are written over Gemp's copy |
 
-`200 {}` once the sessions are ended; the hall's part and anything asked of Argonauth are done after the answer,
-which Argonauth waits five seconds for. `401` without the secret. `404` for anything else under `/notices`, and
+`200 {}` once the sessions are ended and, for `links`, the copy is written; the hall's part is done after the
+answer, which Argonauth waits five seconds for. `503` for `links` when Argonauth could not then be asked what
+they are (unreachable, a `5xx`, a `429`): nothing was done, and Argonauth sends the call again. A look-up
+Argonauth refuses outright is logged and answered `200`, since sent again it would be refused again; the copy
+is left as it was. `401` without the secret. `404` for anything else under `/notices`, and
 for all of it when `SSO_NOTIFY_SECRET` is blank or the mode is `test`. `400` for claims that are not JSON. A
 `sub` nobody has used here is a `200` and nothing done. Every call can be repeated.
 
@@ -344,11 +347,10 @@ why one address alone cannot reach it. A request's address is the one nginx saw:
 
 ## Later
 
-- **A link an admin makes at Argonauth reaches Gemp at its owner's next sign-in.** Argonauth calls when a PC
-  account's links change, without saying how, and can only be asked about an account by its id: so an unlink or a
-  move is acted on at once, and a new link is not found. Until that sign-in the newly claimed account does not
-  show in its owner's list, and still takes its password. Asked of Argonauth: a look-up of a PC account's links
-  by its `sub` (`mellon-plan/12`).
+- **The look every five minutes still asks about one account at a time**, and only about accounts being
+  played. A call about changed links that is lost for good (Argonauth gives up after a week) leaves a link made
+  there unknown here until its owner next signs in. The look could ask for each signed-in PC account's links by
+  `sub` instead.
 - **A session ended from Argonauth's side is not told why.** The browser lands on the login page as for any
   session that has ended.
 - **The new SQL has no test in the repository.** The tests stand a map in for the tables. It was run once by

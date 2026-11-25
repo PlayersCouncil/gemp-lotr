@@ -106,6 +106,11 @@ public class FakeArgonauth implements AutoCloseable {
     /** False for an Argonauth from before lookups said whether the account is active. */
     public volatile boolean saysActive = true;
 
+    /** False for an Argonauth from before an account's links could be asked for by its `sub`: that address is 405. */
+    public volatile boolean answersBySub = true;
+    /** Changes the answer about an account's links, asked by `sub`, before it is sent. */
+    public volatile UnaryOperator<JSONObject> accountLinksAnswer = answer -> answer;
+
     /** Run while a lookup is being answered: something that happens in Gemp meanwhile. */
     public volatile Runnable duringLookup;
     /** The next assertion is recorded, and then answered 504: the answer lost on its way back. */
@@ -224,6 +229,8 @@ public class FakeArgonauth implements AutoCloseable {
                 userinfo(exchange);
             else if (path.equals("/api/v1/links") && method.equals("POST"))
                 assertLink(exchange, body);
+            else if (path.equals("/api/v1/links") && method.equals("GET"))
+                accountLinks(exchange, form(exchange.getRequestURI().getRawQuery()).get("sub"));
             else if (path.startsWith("/api/v1/links/") && method.equals("GET"))
                 lookup(exchange, path.substring("/api/v1/links/".length()));
             else
@@ -420,6 +427,54 @@ public class FakeArgonauth implements AutoCloseable {
             return;
         }
         send(exchange, existing == null ? 201 : 200, linkJson(playerId, _links.get(playerId)).toJSONString());
+    }
+
+    /** An account's links by its `sub`, as the real one answers a client that sees every gemp link and one other system. */
+    private void accountLinks(HttpExchange exchange, String sub) throws IOException {
+        if (!clientIsRight(exchange)) {
+            send(exchange, 401, "{\"error\":\"invalid_client\"}");
+            return;
+        }
+        if (!answersBySub) {
+            send(exchange, 405, "");
+            return;
+        }
+        try {
+            sub = java.util.UUID.fromString(String.valueOf(sub)).toString();
+        } catch (IllegalArgumentException exp) {
+            send(exchange, 400, "{\"error\":\"bad_request\"}");
+            return;
+        }
+        JSONArray links = new JSONArray();
+        boolean first = true;
+        for (Map.Entry<Integer, LinkRow> link : new java.util.TreeMap<>(_links).entrySet()) {
+            if (!link.getValue().sub().equals(sub))
+                continue;
+            JSONObject row = new JSONObject();
+            row.put("system", "gemp");
+            row.put("id", String.valueOf(link.getKey()));
+            row.put("name", link.getValue().name());
+            row.put("proof", link.getValue().proof());
+            row.put("primary", first);
+            row.put("linked_at", "2026-11-25T20:10:04.123456+00:00");
+            first = false;
+            links.add(row);
+        }
+        if (!links.isEmpty()) {
+            // A link in another system, which this client must not mistake for one of its own.
+            JSONObject elsewhere = new JSONObject();
+            elsewhere.put("system", "tlhh");
+            elsewhere.put("id", "881");
+            elsewhere.put("name", "Someone");
+            elsewhere.put("proof", "email");
+            elsewhere.put("primary", true);
+            links.add(elsewhere);
+        }
+        JSONObject answer = new JSONObject();
+        answer.put("sub", sub);
+        answer.put("active", !switchedOff.contains(sub));
+        answer.put("links", links);
+        send(exchange, 200, accountLinksAnswer.apply(answer).toJSONString());
     }
 
     private void lookup(HttpExchange exchange, String id) throws IOException {
