@@ -8,6 +8,9 @@
 //   npm run check:game                         every scenario, the legacy page against itself (see README.md)
 //   npm run check:game -- --only start --sizes 1366x768
 //   npm run check:game -- --keep               leaves the server up, its login in .local-server/game/login.json
+//   node game/local.mjs --run undo.mjs         another check of this folder on the server, in place of run.mjs (the
+//                                              checks of taking a game back and of scripted games: check:game:undo,
+//                                              :tutorial, :author, :sandbox, :puzzle); its options follow
 //   npm run check:game:down                    stops a kept server
 //   npm run check:game:selftest                proves the check catches bugs: see game/injections.mjs
 //
@@ -23,11 +26,18 @@ import { playersSql, session, waitForLogin } from '../local-server/seed.mjs';
 import { DECKS, deckContents, GAME_PLAYERS } from './players.mjs';
 import { BUILT_JAR } from '../tools/build-server.mjs';
 import { GAME_INJECTIONS } from './injections.mjs';
+import { GAME_STATE_DIR, LOGIN_FILE } from './check-server.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
-const STATE_DIR = path.join(CHECK_DIR, '.local-server', 'game');
-const COMPOSE_FILE = path.join(CHECK_DIR, 'local-server', 'compose.yml');
+const STATE_DIR = GAME_STATE_DIR;
+// (the second file gives the server its scenarios folder on this machine: see it)
+const COMPOSE_FILES = ['compose.yml', 'game-scenarios.yml'].flatMap((file) => [
+  '-f',
+  path.join(CHECK_DIR, 'local-server', file),
+]);
+/** The server's scenarios folder (../local-server/game-scenarios.yml): the players' own, which the checks write too. */
+const SERVER_SCENARIOS = path.join(STATE_DIR, 'scenarios');
 const PORT = process.env.GEMP_GAME_CHECK_PORT ?? '17201';
 const SERVER = `http://127.0.0.1:${PORT}`;
 const ANGULAR_BUILD = path.join(CHECK_DIR, '.local-server', 'ng', 'browser');
@@ -38,11 +48,15 @@ const composeEnv = {
   ...(!process.env.CHECK_WEB_JAR && fs.existsSync(BUILT_JAR) ? { CHECK_WEB_JAR: BUILT_JAR } : {}),
   CHECK_PORT: PORT,
   CHECK_STATE_DIR: STATE_DIR,
+  // Who the server runs as, so that the scenarios folder is as much the check's as the server's (no such thing where
+  // there are no user ids: Docker's own file sharing sees to it there)
+  CHECK_UID: String(process.getuid?.() ?? 0),
+  CHECK_GID: String(process.getgid?.() ?? 0),
   COMPOSE_PROJECT_NAME: 'gemp-game-check',
 };
 
 function compose(...args) {
-  const result = spawnSync('docker', ['compose', '-f', COMPOSE_FILE, '-p', 'gemp-game-check', ...args], {
+  const result = spawnSync('docker', ['compose', ...COMPOSE_FILES, '-p', 'gemp-game-check', ...args], {
     env: composeEnv,
     stdio: ['ignore', 'ignore', 'inherit'],
   });
@@ -53,8 +67,11 @@ function compose(...args) {
 
 function stopServer() {
   fs.mkdirSync(path.join(STATE_DIR, 'ng', 'browser'), { recursive: true });
-  fs.rmSync(path.join(STATE_DIR, 'login.json'), { force: true });
+  fs.rmSync(LOGIN_FILE, { force: true });
   compose('down', '--volumes', '--remove-orphans');
+  // The players' own scenarios of the last server: the next one starts with none
+  fs.rmSync(SERVER_SCENARIOS, { recursive: true, force: true });
+  fs.mkdirSync(SERVER_SCENARIOS, { recursive: true });
 }
 
 /** The Angular build the deck builder's check made last, if any; the game check doesn't need one for the legacy page. */
@@ -150,8 +167,17 @@ async function main() {
   }
   const keep = args.includes('--keep');
   const selfTest = args.includes('--selftest');
-  const runArgs = args.filter((arg) => !['--keep', '--selftest'].includes(arg));
-  if (!selfTest && !runArgs.some((arg) => arg === '--out' || arg.startsWith('--out='))) {
+  // Another check of this folder in place of run.mjs (it names its own report folder)
+  const other = args.indexOf('--run');
+  const script = other < 0 ? 'run.mjs' : args[other + 1];
+  if (other >= 0 && (!script || !fs.existsSync(path.join(HERE, script)))) {
+    console.error(`--run takes a check of this folder (undo.mjs, tutorial.mjs, ...), not "${script ?? ''}"`);
+    return 2;
+  }
+  const runArgs = args.filter(
+    (arg, i) => !['--keep', '--selftest'].includes(arg) && (other < 0 || (i !== other && i !== other + 1)),
+  );
+  if (other < 0 && !selfTest && !runArgs.some((arg) => arg === '--out' || arg.startsWith('--out='))) {
     runArgs.push('--out', 'report-game');
   }
 
@@ -165,17 +191,16 @@ async function main() {
     await waitForLogin(SERVER, GAME_PLAYERS[0].name, password);
     console.log('Saving the test decks...');
     await seedDecks(password);
-    if (keep) {
-      // For trying things on the kept server by hand (the folder is not committed); removed when it stops
-      fs.writeFileSync(path.join(STATE_DIR, 'login.json'), JSON.stringify({ server: SERVER, password }));
-    }
+    // For the checks that play on this server (check-server.mjs), and for trying things on a kept one by hand (the
+    // folder is not committed); removed when the server stops
+    fs.writeFileSync(LOGIN_FILE, JSON.stringify({ server: SERVER, password }));
     if (selfTest) {
       return runSelfTest(password, runArgs) === 0 ? 0 : 1;
     }
-    return await runScript('run.mjs', runArgs, password);
+    return await runScript(script, runArgs, password);
   } catch (error) {
     console.error(error.message);
-    spawnSync('docker', ['compose', '-f', COMPOSE_FILE, '-p', 'gemp-game-check', 'logs', '--tail', '40', 'app'], {
+    spawnSync('docker', ['compose', ...COMPOSE_FILES, '-p', 'gemp-game-check', 'logs', '--tail', '40', 'app'], {
       env: composeEnv,
       stdio: 'inherit',
     });

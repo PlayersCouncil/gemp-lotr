@@ -1,0 +1,13 @@
+# Added to compose.yml for the game check's server (../game/local.mjs): the folder the server keeps players' own
+# scenarios in is one on this machine, so that the checks of scripted games can put files there and find the ones the
+# server saved (../game/check-server.mjs, SCENARIOS_DIR).
+#
+# The server runs as whoever runs the check (CHECK_UID, CHECK_GID), so that what either of them writes there is the
+# other's to read, change and delete. It then has no right to the image's own folders: its log files go to memory.
+services:
+  app:
+    user: '${CHECK_UID}:${CHECK_GID}'
+    tmpfs:
+      - /logs:mode=1777
+    volumes:
+      - ${CHECK_STATE_DIR}/scenarios:/etc/gemp-lotr/scenarios

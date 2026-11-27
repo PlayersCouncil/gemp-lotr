@@ -319,9 +319,16 @@ export const checks = {
     // (Check's `solutions` says null for a solution that solves it: the row says "solved"; the solution in play says
     // the game in hand's verdict, now that playing it reaches the judge: ef-notes.md 1)
     if (!/^(solved\b|won at endOf\(archery\))/.test(verdict)) problems.push(`the solution's verdict says "${verdict}"`);
-    if ((await page.locator(`${tab.solution('mine')}[data-solved="no"]`).count()) !== 1) {
-      problems.push('the solution with no answers is not said to fail');
-    }
+    // (the solution in play may have had its verdict before Check answered: the other's comes with Check's answer)
+    const failing = await until(
+      async () => (await page.locator(`${tab.solution('mine')}[data-solved="no"]`).count()) === 1,
+      'the solution with no answers said to fail',
+      20000,
+    ).then(
+      () => true,
+      () => false,
+    );
+    if (!failing) problems.push('the solution with no answers is not said to fail');
     await seat.shot('checked');
     state = await changed(
       seat,

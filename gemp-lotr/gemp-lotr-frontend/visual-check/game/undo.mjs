@@ -1,17 +1,18 @@
-// Taking a game back (undo): real games on a game check server kept up, each player on a page of their own in a real
-// browser. A player takes back a choice of their own at once (also the last card of a full starting fellowship, which
+// Taking a game back (undo): real games on a game check server of its own (local.mjs starts it and stops it
+// afterwards), each player on a page of their own in a real browser. A player takes back a choice of their own at once (also the last card of a full starting fellowship, which
 // waits for DONE); asks the opponent for anything more, who approves,
 // declines or declines everything; withdraws a request; and sees the opponent concede while a decision of their own
 // is still waiting. Each check plays its own game and says what it found; a screenshot of every step worth seeing is
 // saved in the report folder.
 //
-//   npm run check:game -- --only start --sizes 1366x768 --keep     a game check server, kept up
 //   npm run check:game:undo                                        every check, on the legacy page
 //   npm run check:game:undo -- --only own,approve --out report-undo
 //   npm run check:game:undo -- --page angular --theme modern       on the Angular game page (npm run build first)
 //   npm run check:game:undo -- --page legacy,angular               mixed: each seat on another kind of page, then the
 //                                                                  other way round (each check runs twice)
-//   npm run check:game:down
+//
+// To run it again and again on one server: `npm run check:game -- --only start --sizes 1366x768 --keep`, then
+// `node game/undo.mjs` with the same options, then `npm run check:game:down`.
 //
 // `UNDO` below is where each kind of page keeps what these checks use: game.html (`legacy`) by its own markup, the
 // Angular game page (`angular`) by its DOM contract (data-undo, data-dialog, data-decision-button, ...). `--theme`
@@ -20,13 +21,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
+import { gameCheckServer } from './check-server.mjs';
 import { ANGULAR_CONTRACT, LEGACY, readGameState } from './controls.mjs';
 import { pairOf } from './players.mjs';
 import { endGame, startGame } from './protocol.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
-const { server, password } = JSON.parse(fs.readFileSync(path.join(CHECK_DIR, '.local-server/game/login.json'), 'utf8'));
+const { server, password } = gameCheckServer();
 
 const argument = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);

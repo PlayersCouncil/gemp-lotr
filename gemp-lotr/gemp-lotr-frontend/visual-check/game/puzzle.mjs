@@ -9,17 +9,21 @@
 //   npm run check:game:puzzle                                     every check, in both themes
 //   npm run check:game:puzzle -- --only held,solve --theme modern --out report-puzzle
 //   GEMP_PUZZLE_PLAYER=GamePlayer2 npm run check:game:puzzle      as another player (default GamePlayer3)
+//
+// To run it again and again on one server: `npm run check:game -- --only start --sizes 1366x768 --keep`, then
+// `node game/puzzle.mjs` with the same options, then `npm run check:game:down`.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
+import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
-const { server, password } = JSON.parse(fs.readFileSync(path.join(CHECK_DIR, '.local-server/game/login.json'), 'utf8'));
+const { server, password } = gameCheckServer();
 
 const argument = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -32,7 +36,7 @@ const VERBOSE = process.argv.includes('--verbose');
 /** The player the checks play as (their own scenarios folder holds the puzzles' copies while a check runs). */
 const PLAYER = process.env.GEMP_PUZZLE_PLAYER ?? 'GamePlayer3';
 /** Where the server keeps its scenarios (this machine's), and the engine's puzzle fixtures. */
-const DATA = process.env.GEMP_SCENARIOS ?? '/etc/gemp-lotr/scenarios';
+const DATA = SCENARIOS_DIR;
 const FIXTURES = path.resolve(CHECK_DIR, '../../gemp-lotr-server/src/test/resources/scenarios/puzzles');
 
 const PUZZLES = {

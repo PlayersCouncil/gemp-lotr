@@ -1,25 +1,27 @@
 // The sandbox on the Angular game page: the table changed by hand (the edit bar, the open spots, the chooser, the
 // search window, the card menu), Start and Stop, taking back across edits, Reset and a sandbox's end. A real browser
-// plays the default sandbox (`sandbox`, which ships with the server) as GamePlayer0, against a game check server kept
-// up (as the tutorial check). Each check starts a game of its own; what it changes is asserted both on the page and in
+// plays the default sandbox (`sandbox`, which ships with the server) as GamePlayer0, against a game check server of
+// its own (as the tutorial check). Each check starts a game of its own; what it changes is asserted both on the page and in
 // the server's own view of the table (`GET scenarios/sandbox/state`). See "The sandbox checks" in README.md.
 //
-//   npm run check:game -- --only start --sizes 1366x768 --keep     a game check server, kept up
 //   npm run check:game:sandbox                                     every check, in both themes
 //   npm run check:game:sandbox -- --only menu,play --theme modern --out report-sandbox
-//   npm run check:game:down
+//
+// To run it again and again on one server: `npm run check:game -- --only start --sizes 1366x768 --keep`, then
+// `node game/sandbox.mjs` with the same options, then `npm run check:game:down`.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
+import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
-const { server, password } = JSON.parse(fs.readFileSync(path.join(CHECK_DIR, '.local-server/game/login.json'), 'utf8'));
+const { server, password } = gameCheckServer();
 
 const argument = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -37,7 +39,7 @@ const ARMOR = '1_92';
 const BOROMIR = '1_97';
 const RUNNER = '1_178';
 /** Where a player's own scenarios are kept (the tools check writes a sandbox of its own there, and deletes it). */
-const DATA = process.env.GEMP_SCENARIOS ?? '/etc/gemp-lotr/scenarios';
+const DATA = SCENARIOS_DIR;
 
 /** The page's DOM contract for the edit controls (ui/game/table-edit, the game page, the scenario's menu). */
 const ui = {

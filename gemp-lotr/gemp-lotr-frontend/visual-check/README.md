@@ -11,20 +11,20 @@ and writes its report to a `report-*` folder here.
   `check:game:devices`, `check:game:phone`, `check:game:modern`, `check:game:phones` and more. See
   [`game/README.md`](game/README.md).
 - **`game/tutorial.mjs`**: tutorials (scripted games) played through on the Angular game page, their bubbles, menu
-  and panels: `npm run check:game:tutorial`, against a game check server kept up. See
+  and panels: `npm run check:game:tutorial`, on a game check server of its own. See
   [`game/README.md`](game/README.md#tutorials-scripted-games).
 - **`game/author.mjs`**: the scenario authoring panel docked beside the Angular game page, writing drafts of its own:
-  `npm run check:game:author`, against a game check server kept up. See
+  `npm run check:game:author`, on a game check server of its own. See
   [`game/README.md`](game/README.md#the-authoring-checks).
 - **`hall/`**: the hall and the login page (`/gemp-lotr/ng/hall`, `/gemp-lotr/ng/login` and every tab against
   `hall-legacy.html` and `login-legacy.html`), stubbed, and the old addresses (`hall.html#...`, the start page):
   `npm run check:hall`. See [`hall/README.md`](hall/README.md).
 - **`game/sandbox.mjs`**: the sandbox on the Angular game page, its table changed by hand (the edit bar, the open
   spots, the search window, the card menu, Start and Stop, undo across edits, Reset, the end): `npm run
-check:game:sandbox`, against a game check server kept up. See [`game/README.md`](game/README.md#the-sandbox-checks).
+check:game:sandbox`, on a game check server of its own. See [`game/README.md`](game/README.md#the-sandbox-checks).
 - **`game/puzzle.mjs`**: the puzzle player's page (a puzzle's slots, the bounded search, Submit, solved / failed /
   scored / unlisted endings, Start again and Change cards, Undo by the file, the author's Find…): `npm run
-check:game:puzzle`, against a game check server kept up. See [`game/README.md`](game/README.md#the-puzzle-checks).
+check:game:puzzle`, on a game check server of its own. See [`game/README.md`](game/README.md#the-puzzle-checks).
 - **`tournament/`**: the basic life of a tournament on a real server, about four minutes: `npm run check:tournament`
   (`-- --keep` leaves its server up, `check:tournament:down` stops it). The admin's side goes through the Tournament
   Admin page in a browser, the players talk to the server over HTTP. It checks that a player-made sealed queue starts

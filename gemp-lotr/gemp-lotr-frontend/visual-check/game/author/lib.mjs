@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gameCheckServer } from '../check-server.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CHECK_DIR = path.resolve(HERE, '../..');
@@ -16,9 +17,7 @@ export function argument(name, fallback) {
 }
 export const OUT = path.resolve(CHECK_DIR, argument('out', 'report-author'));
 export const VERBOSE = process.argv.includes('--verbose');
-export const { server, password } = JSON.parse(
-  fs.readFileSync(path.join(CHECK_DIR, '.local-server/game/login.json'), 'utf8'),
-);
+export const { server, password } = gameCheckServer();
 
 /** Where the Angular game page keeps the authoring panel (its DOM contract: authoring-panel.component.ts). */
 export const ui = {

@@ -161,7 +161,7 @@ the format's discard pile made public for `STATES.opponentPilesPublic` (the P ev
 
 ## Taking a game back (undo)
 
-`npm run check:game:undo` (`undo.mjs`, against a game check server kept up, as the two checks below) plays real games
+`npm run check:game:undo` (`undo.mjs`, on a game check server of its own, as the checks of scripted games below) plays real games
 with each player on a page of their own and checks taking a game back as the players see it:
 
 - **own**: after a choice nobody else has seen or answered, the Undo button is in the alert box and says what it
@@ -226,7 +226,7 @@ Differences are written to `report-game-phone` (the view before and after, and t
 
 ## Tutorials (scripted games)
 
-`npm run check:game:tutorial` (`tutorial.mjs`, against a game check server kept up, as the undo check) plays the
+`npm run check:game:tutorial` (`tutorial.mjs`, on a game check server of its own, as the undo check) plays the
 tutorials that ship with the server (`gemp-lotr-cards/.../scenarios/tutorials`) on the Angular game page. A tutorial
 is started with `POST /scenarios/start` by `GamePlayer0` alone: the opponent is played by the server's script. The
 check follows the bubbles as a player would (`follow`): the bubble's Next, the choice of the guided path (`help`), a
@@ -262,8 +262,9 @@ The checks below bring their own scenarios (`tutorial-scenarios.mjs`: the engine
 person needs where the runner gives an `answer`): the check server has only the shipped ones, which are not added to.
 Each is written as the player's own scenario with the authoring calls every server has (`scenarios/author/open` with
 `new=true` and an id starting `check-tutorial-`, `edit`, `save`, `close`), started as a player starts one, and its
-file deleted afterwards (on this machine from `GEMP_SCENARIOS`, default `/etc/gemp-lotr/scenarios`, else with
-`scenarios/mine/delete`, which keeps a copy in the server's archive). Saved rather than tested as a draft so that it
+file deleted afterwards (from the server's scenarios folder, which is one on this machine: `check-server.mjs`,
+`SCENARIOS_DIR`; where the file isn't there, with `scenarios/mine/delete`, which keeps a copy in the server's
+archive). Saved rather than tested as a draft so that it
 plays as a player's game: no authoring panel, and "Back to checkpoint" starts it again from the server's file.
 
 - **two-sided**: a two-sided game played through, the person in the first seat (Free Peoples on their own turns, Shadow
@@ -283,10 +284,20 @@ plays as a player's game: no authoring panel, and "Back to checkpoint" starts it
 Every check runs in both themes (`--theme classic` or `--theme modern` for one), phone in the modern theme only.
 
 ```
-npm run check:game -- --only start --sizes 1366x768 --keep     a game check server, kept up
 npm run check:game:tutorial                                    every check in both themes (about 6 minutes)
 npm run check:game:tutorial -- --only t1,refuse --theme modern
 npm run check:game:tutorial -- --only t2 --verbose             every move as it is made
+```
+
+Each of these checks (undo, tutorial, sandbox, puzzle, authoring) starts a game check server, runs on it and stops it
+(`local.mjs --run`). The server's folder of players' own scenarios is `.local-server/game/scenarios` on this machine
+(`../local-server/game-scenarios.yml`), where the checks put the scenarios they bring and look for what the server
+saved; the server runs as whoever runs the check, so either can change what the other wrote. To run a check again and
+again on one server, keep one up and run the script itself:
+
+```
+npm run check:game -- --only start --sizes 1366x768 --keep     a game check server, kept up
+node game/tutorial.mjs --only t2 --verbose
 npm run check:game:down
 ```
 
@@ -297,7 +308,7 @@ overlay would need an entry of its own.
 
 ## The sandbox checks
 
-`npm run check:game:sandbox` (`sandbox.mjs`, against a game check server kept up, as the tutorial check) plays the
+`npm run check:game:sandbox` (`sandbox.mjs`, on a game check server of its own, as the tutorial check) plays the
 default sandbox (`sandbox`, which ships with the server) on the Angular game page as `GamePlayer0`: the table changed
 by hand (see "A table changed by hand" in the frontend's README). Each check starts a game of its own; every change is
 asserted on the page and in the server's own view of the table (`GET /scenarios/sandbox/state`), and a refusal the
@@ -353,7 +364,7 @@ server is not meant to make fails the check.
   off, the threats set to 1 and one taken off, each where it is shown in the state panel, on the server and on the
   page; in play mode none of them is a link.
 - **tools**: a sandbox of the check's own (`users/GamePlayer0/sandboxes/check-u2-tools-*.hjson` in the server's
-  scenario folder, `GEMP_SCENARIOS`, written and deleted by the check; tools add, move, copy, delete) offers no hidden
+  scenario folder, written and deleted by the check; tools add, move, copy, delete) offers no hidden
   pile (the draw decks, the other seat's hand and adventure deck do not open), no path +, no counter to change and no
   marker, control or Replace… in a site's menu, while its own discard pile's window still has its open spot.
 - **otherseat**: the edit bar's choice of who plays the other seat offers what the server's `otherSeats` does (the
@@ -384,10 +395,10 @@ check with every move.
 
 ## The puzzle checks
 
-`npm run check:game:puzzle` (`puzzle.mjs`, against a game check server kept up, as the sandbox check) plays copies of
+`npm run check:game:puzzle` (`puzzle.mjs`, on a game check server of its own, as the sandbox check) plays copies of
 Decipher's puzzles 10, 08 and 03 (the engine's fixtures, `gemp-lotr-server/src/test/resources/scenarios/puzzles/`)
 on the Angular game page as `GamePlayer3` (`GEMP_PUZZLE_PLAYER`): each copy is written into the player's own
-scenarios folder (`GEMP_SCENARIOS`, default `/etc/gemp-lotr/scenarios`) under an id starting `check-puzzle-` and
+scenarios folder (the server's, on this machine: `check-server.mjs`) under an id starting `check-puzzle-` and
 deleted when its check is done. What a check changes is asserted on the page and in what the server says (the info
 event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authoring state).
 
@@ -489,6 +500,8 @@ gesture and control of the game page (`GAME_CONTROLS`: the decision buttons, car
 piles, Escape, the spectator and replay modes and the replay's buttons). A run of every scenario records what page A
 was sent and what the check used, and fails on anything left (`GAP` lines and the report). `NOT_EXPECTED` lists only
 what can't happen, each with its reason (cards in the void are never sent to a page; event `CM` is never created).
+`CHECKED_ELSEWHERE` lists what this check's games never bring because another check plays the games that do (a
+scripted game's event `S`, a game taken back's `GR`), each with that check.
 
 ## The gesture matrix
 
@@ -625,7 +638,7 @@ Masks are drawn over everything, so a clock under an open dialog also hides that
 
 ## The authoring checks
 
-`npm run check:game:author` (`author.mjs`, against a game check server kept up, as the tutorial check) writes
+`npm run check:game:author` (`author.mjs`, on a game check server of its own, as the tutorial check) writes
 scenarios in the authoring panel docked beside the Angular game page, in both themes. Every check opens a new draft
 of the player's own (`scenarios/author/open` with `new=true`), sets its script up over HTTP where that is not what is
 being checked, works the panel as an author would, and closes the draft; none saves over a scenario the server ships.
@@ -784,10 +797,8 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
   (`options.otherSeat`, the file, after a reload).
 
 ```
-npm run check:game -- --only start --sizes 1366x768 --keep     the server, kept up
 npm run check:game:author                                      every check in both themes
 npm run check:game:author -- --only timeline --theme modern --verbose
-npm run check:game:down
 ```
 
 The report is `report-author/` (`--out`): the screenshots a check takes, and its moves and problems per check.

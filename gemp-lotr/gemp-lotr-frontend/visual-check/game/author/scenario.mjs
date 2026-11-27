@@ -3,11 +3,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { SCENARIOS_DIR } from '../check-server.mjs';
 import { closeDraft, newDraft, sleep, ui, until } from './lib.mjs';
 import { changed, reloaded, same, source } from './puzzles.mjs';
 
-/** Where the server keeps its scenarios, when it runs on this machine (files saved by a check are deleted there). */
-const DATA = process.env.GEMP_SCENARIOS ?? '/etc/gemp-lotr/scenarios';
+/** Where the server keeps its scenarios (files saved by a check are deleted there). */
+const DATA = SCENARIOS_DIR;
 
 const TWO_STEPS = [
   { when: 'freeps, action, phase(fellowship), turn(1)', allow: 'pass', messages: [{ text: 'First, pass.' }] },

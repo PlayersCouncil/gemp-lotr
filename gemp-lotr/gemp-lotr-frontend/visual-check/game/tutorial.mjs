@@ -1,13 +1,15 @@
-// Tutorials (scripted games) on the Angular game page: real games on a game check server kept up, the player on a
+// Tutorials (scripted games) on the Angular game page: real games on a game check server of its own (local.mjs
+// starts it and stops it afterwards), the player on a
 // page in a real browser and the opponent played by the server's script. The server sends messages the page shows in
 // a bubble joined to cards and pieces of the page, takes only the clicks a step allows, and ends with a panel. Each
 // check plays its own game and says what it found; a screenshot of every step worth seeing is saved in the report
 // folder, with a text file per check (what it found and every move it made).
 //
-//   npm run check:game -- --only start --sizes 1366x768 --keep     a game check server, kept up
 //   npm run check:game:tutorial                                    every check, in both themes
 //   npm run check:game:tutorial -- --only t1,refuse --theme modern --out report-tutorial
-//   npm run check:game:down
+//
+// To run it again and again on one server: `npm run check:game -- --only start --sizes 1366x768 --keep`, then
+// `node game/tutorial.mjs` with the same options, then `npm run check:game:down`.
 //
 // The checks follow the bubbles as a player would (`follow` below): the bubble's Next, a choice (the guided path),
 // a click on what is outlined as next, a right click on the card a message waits to have opened, Escape to close it,
@@ -16,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
+import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
@@ -24,7 +27,7 @@ import { LEFT_OUT, REAL_OPENING, TWO_SIDED_FIRST, TWO_SIDED_SECOND } from './tut
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
-const { server, password } = JSON.parse(fs.readFileSync(path.join(CHECK_DIR, '.local-server/game/login.json'), 'utf8'));
+const { server, password } = gameCheckServer();
 
 const argument = (name, fallback) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -46,7 +49,7 @@ const HALL_PAGE = /\/gemp-lotr\/(ng\/hall|hall\.html)/;
 /** Tutorial 1's one choice: `help` is the guided path, `plan` leaves the player to it. */
 const GUIDED = 'help';
 /** Where the server keeps its scenarios, when it runs on this machine (a scenario a check brought is deleted there). */
-const DATA = process.env.GEMP_SCENARIOS ?? '/etc/gemp-lotr/scenarios';
+const DATA = SCENARIOS_DIR;
 
 /** Where a page keeps what a scripted game shows, per kind of page (only the Angular page has this DOM). */
 const PAGES = {

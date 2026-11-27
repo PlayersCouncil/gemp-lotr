@@ -1,6 +1,8 @@
 // The scenario authoring checks: a real browser writes scenarios in the panel docked beside the Angular game page,
-// against a kept server (`npm run check:game -- --only start --sizes 1366x768 --keep`, then
-// `npm run check:game:author`, then `npm run check:game:down`). See "The authoring checks" in README.md.
+// against a game check server of its own (`npm run check:game:author`: local.mjs starts it and stops it afterwards).
+// To run it again and again on one server: `npm run check:game -- --only start --sizes 1366x768 --keep`, then
+// `node game/author.mjs` with the same options, then `npm run check:game:down`. See "The authoring checks" in
+// README.md.
 //
 // Options: `--only dock,timeline` (the checks to run), `--theme classic` (default: both), `--out <dir>`
 // (default report-author), `--verbose` (every move as it happens).
