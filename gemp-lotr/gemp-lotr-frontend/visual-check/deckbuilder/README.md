@@ -95,9 +95,9 @@ at a time, and each must be reported in the way it should be, and not be reporte
 ## All of it, and reading the results
 
 `npm run check:all` runs everything in order on throwaway copies: the frontend's lint, types, formatting and unit tests
-(`npm run verify` in the frontend), 200 generated sessions on the legacy page and the Angular page side by side
+with their coverage thresholds (`npm run verify` in the frontend), 200 generated sessions on the legacy page and the Angular page side by side
 (`npm run test:parity` in the frontend, see its README), the decks saved by the legacy page (`check:legacy-decks`), the
-Java server's build and web tests (`check:server-build`, which never replaces the
+Java server's build and its tests, all but the cards' own (`check:server-build`, which never replaces the
 jar a running server uses), the self-test, the comparison, the modern theme's layout on a computer (`--theme=modern --geometry`, report in
 `report-local-modern`), the control-and-gesture matrix, the modern theme on a phone (`check:phone`, in Chromium only) and
 the deploy test. `--quick` leaves out the matrix and the phone.

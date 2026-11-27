@@ -3,7 +3,8 @@
 // containers:
 //
 //   npm run check:all                 (about an hour)
-//   npm run check:all -- --quick      without the control-and-gesture matrices, the phone and the game scenarios
+//   npm run check:all -- --quick      without the control-and-gesture matrices, the phone, the game scenarios and the
+//                                     checks of taking a game back, scripted games and tournaments
 //   npm run check:all -- --browser firefox
 //                                     the parts that use a browser, in Firefox (or webkit); the reports of
 //                                     the Chromium run are replaced
@@ -45,7 +46,7 @@ const PARTS = [
           npm(FRONTEND, 'run', 'test:parity'),
         ],
       ]),
-  ['Server: build and web tests', npm(VISUAL_CHECK, 'run', 'check:server-build')],
+  ["Server: build, and every test but the cards' own", npm(VISUAL_CHECK, 'run', 'check:server-build')],
   ['The check catches deliberate bugs', npm(VISUAL_CHECK, 'run', 'check:selftest')],
   ['Decks saved by the legacy page keep working', npm(VISUAL_CHECK, 'run', 'check:legacy-decks')],
   [
@@ -162,6 +163,19 @@ const PARTS = [
             'report-game-mechanics',
           ),
         ],
+      ]),
+  // Real games on a game check server each of these starts for itself (game/README.md): a game taken back; scripted
+  // games (tutorials, the sandbox, puzzles) and the panel they are written in; and a tournament from its queue to its
+  // prizes (tournament/local.mjs). In the default browser: none of them has been run in another.
+  ...(quick || browser
+    ? []
+    : [
+        ['Game screen: taking a game back', npm(VISUAL_CHECK, 'run', 'check:game:undo')],
+        ['Game screen: tutorials', npm(VISUAL_CHECK, 'run', 'check:game:tutorial')],
+        ['Game screen: the sandbox', npm(VISUAL_CHECK, 'run', 'check:game:sandbox')],
+        ['Game screen: puzzles', npm(VISUAL_CHECK, 'run', 'check:game:puzzle')],
+        ['Game screen: the scenario authoring panel', npm(VISUAL_CHECK, 'run', 'check:game:author')],
+        ['A tournament, from its queue to its prizes', npm(VISUAL_CHECK, 'run', 'check:tournament')],
       ]),
 ];
 

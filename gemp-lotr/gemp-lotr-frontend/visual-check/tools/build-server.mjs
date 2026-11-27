@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds the Java server into .local-server/jar-build and runs its web tests, from a copy of the checkout and inside a
-// container, so the web.jar a running development server uses is never replaced. `check:all` tests with this build.
+// Builds the Java server into .local-server/jar-build and runs its tests (all but the cards' own), from a copy of the
+// checkout and inside a container, so the web.jar a running development server uses is never replaced. `check:all` tests with this build.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,10 +46,22 @@ function copySources() {
     ],
     { cwd: REPOSITORY, stdio: ['ignore', 'pipe', 'inherit'] },
   );
-  const frontendPom = run('git', ['ls-files', '-z', '--', 'gemp-lotr/gemp-lotr-frontend/pom.xml'], {
-    cwd: REPOSITORY,
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
+  // Left out above with its folder, and wanted after all: the frontend's pom, and the culture and twilight icons a
+  // server test looks for by name (CultureIconsTest)
+  const frontendPom = run(
+    'git',
+    [
+      'ls-files',
+      '-z',
+      '--',
+      'gemp-lotr/gemp-lotr-frontend/pom.xml',
+      'gemp-lotr/gemp-lotr-async/src/main/web/images/cultures',
+    ],
+    {
+      cwd: REPOSITORY,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
   const archive = path.join(path.dirname(BUILD_DIR), 'sources.tar');
   run('tar', ['--null', '-T', '-', '--ignore-failed-read', '-cf', archive], {
     cwd: REPOSITORY,
@@ -63,9 +75,14 @@ function copySources() {
 function buildAndTest() {
   const script = [
     'mvn -q package -Dskip.frontend=true -DskipTests -pl gemp-lotr-async -am',
-    // Only the web server's own tests: the card tests of the other modules take far longer and aren't affected
-    'mvn -q surefire:test -DskipTests=false -Dsurefire.failIfNoSpecifiedTests=false ' +
-      "-Dtest='com.gempukku.lotro.async.**' -pl gemp-lotr-async -am",
+    // Every module's tests but the cards' own (com.gempukku.lotro.cards: thousands of classes, one or more per card,
+    // which take far longer and which nothing but a card's definition changes). test-compile comes first because
+    // the surefire:test goal alone does not find the other modules in this checkout: it looks for them in the Maven
+    // repository, where there is none unless something installed one (and then it is that one, not this checkout's,
+    // that gets tested). The test phase itself would do, but it also runs the frontend's unit tests, which are not
+    // in this copy.
+    'mvn -q test-compile surefire:test -Dskip.frontend=true -DskipTests=false ' +
+      "-Dsurefire.failIfNoSpecifiedTests=false -Dtest='!com.gempukku.lotro.cards.**' -pl gemp-lotr-async -am",
   ].join(' && ');
   const owner = `${process.getuid()}:${process.getgid()}`;
   run('docker', [
