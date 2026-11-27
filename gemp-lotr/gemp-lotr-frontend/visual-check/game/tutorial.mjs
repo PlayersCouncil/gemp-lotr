@@ -94,6 +94,18 @@ const SELECTORS = Object.fromEntries(Object.entries(ui).filter(([, value]) => ty
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Where something on the page is once it has stood still for a moment (three looks alike, 100 ms apart). */
+async function stillBox(locator) {
+  let last = null;
+  for (let alike = 0, looks = 0; alike < 3 && looks < 40; looks++) {
+    const box = await locator.boundingBox();
+    alike = box && last && ['x', 'y', 'width', 'height'].every((side) => box[side] === last[side]) ? alike + 1 : 0;
+    last = box;
+    await sleep(100);
+  }
+  return last;
+}
+
 /** Waits until `read()` gives something (not null, undefined or false), and returns it; throws saying `what` if not. */
 async function until(read, what, max = 15000) {
   const deadline = Date.now() + max;
@@ -970,7 +982,8 @@ const CHECKS = {
     if (!stopped) throw new Error('tutorial 1 ended without a message over a step to answer');
     const answering = await seat.read();
     await page.locator(ui.bubbleFold).click();
-    const at = await page.locator(ui.bubbleHead).boundingBox();
+    // (a bubble that folds moves for a moment: its head is taken hold of where it comes to rest)
+    const at = await stillBox(page.locator(ui.bubbleHead));
     await page.mouse.move(at.x + 30, at.y + at.height / 2);
     await page.mouse.down();
     await page.mouse.move(at.x + 30 - 150, at.y + at.height / 2 + 60, { steps: 6 });
