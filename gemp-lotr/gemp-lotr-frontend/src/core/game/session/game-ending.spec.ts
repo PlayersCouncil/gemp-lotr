@@ -60,6 +60,24 @@ describe('GameEnding', () => {
     expect(ending.dialogOpen()).toBe(false);
   });
 
+  it('stays closed once closed, whatever the game or the page does after it', () => {
+    playToTheEnd(ORDINARY);
+    ending.close();
+    // The page's own state of the game changes (a card picked up, a pile looked through), and more news comes
+    session.choose((model) => ({ ...model, local: { ...model.local, selectedCardIds: ['5'] } }));
+    TestBed.tick();
+    expect(ending.dialogOpen()).toBe(false);
+    session.pollOnce();
+    backend
+      .match((r) => r.url === GAME && r.method === 'POST')
+      .forEach((request) => request.flush('<update cn="3"><ge type="M" message="Thanks for playing"/></update>'));
+    TestBed.tick();
+    expect(ending.dialogOpen()).toBe(false);
+    // Asked for again, it opens again
+    ending.show();
+    expect(ending.dialogOpen()).toBe(true);
+  });
+
   it("leaves a scripted game's end to the scenario's own panel, and shows the game's when asked", () => {
     playToTheEnd(draftGameXml({ author: false }));
     expect(session.model().scenario).not.toBeNull();

@@ -68,11 +68,15 @@ export class GameEnding {
   readonly outcome = computed(() => (this.ended() ? gameOutcome(this.session.model()) : null));
   /** The player's replay; `none` for a spectator. */
   readonly replay = signal<ReplayLink>({ state: 'none' });
+  /** The game's end shows by itself: not in a scripted game (a tutorial, a puzzle), whose end is the scenario's own panel. */
+  private readonly showsItself = computed(() => this.ended() && this.session.model().scenario === null);
   /**
-   * Whether the game's end is shown: opens as the game ends, until the player closes it. Not by itself in a scripted
-   * game (a tutorial, a puzzle), whose end is the scenario's own panel; `show` still opens it there.
+   * Whether the game's end is shown: opens as the game ends, until the player closes it; `show` opens it again, and
+   * in a scripted game. It follows `showsItself` only when that changes: read from the game's model here, it would
+   * open again on every change of the model after the player closed it (a card picked up, a pile looked through,
+   * the last of the news).
    */
-  readonly dialogOpen = linkedSignal(() => this.ended() && this.session.model().scenario === null);
+  readonly dialogOpen = linkedSignal(() => this.showsItself());
   private asked = false;
   /** Whether a view shows the replay (the modern theme's dialog): only then does the page ask for it. */
   private readonly wanted = signal(false);
