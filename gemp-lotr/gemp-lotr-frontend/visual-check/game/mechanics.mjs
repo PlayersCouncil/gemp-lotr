@@ -390,6 +390,10 @@ export const FIELDS = {
   'event maps': "the pre-game panel's maps (PC Movie): the map card lies in support as any card (the start recording)",
   'event summary': 'the pre-game panel, the phone info sheet: the game check (start recording)',
   'event notes': "the pre-game panel's deck notes: the game check (start recording)",
+  'event tier': 'a game taken back (GR), how far back it went: the undo check (game/undo.mjs)',
+  'event scenario':
+    "a scripted game's word to its player (S): the tutorial, sandbox and puzzle checks (game/tutorial.mjs, " +
+    'game/sandbox.mjs, game/puzzle.mjs)',
 };
 
 /** The cultures whose tokens a card can add (AddCultureTokens with its culture, in the cards' definitions). */

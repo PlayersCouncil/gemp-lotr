@@ -7,6 +7,19 @@ export const GAME_ID = '77';
 const HELD_MS = 8000;
 
 /**
+ * The answer to "where can this game be taken back to?" of a game where nothing can be (GameRequestHandler, "taking a
+ * game back"). Both pages ask it on their own whenever the game moves. The unit tests' stand-in server answers the
+ * same: src/testing/game/fake-game-server.ts, undoAnswer.
+ */
+const NOTHING_TO_TAKE_BACK = {
+  points: [],
+  policy: { green: false, yellow: false, red: false, asks: false, timeoutSeconds: 0, greenPerPhase: 0 },
+  autoDecline: false,
+  declining: [],
+  pending: null,
+};
+
+/**
  * The game's answers of the first `count` exchanges, one by one as the server gave them, without their decisions
  * (but the last one's, which is the decision waiting at that step): the first as the page opens the game, each of the others to the page's next question for news.
  */
@@ -74,6 +87,21 @@ export async function routeGame(context, recording, count, log, { decisions = tr
           `<historyEntry opponent="${opponent}" result="W" gameRecordingId="stubreplay" endMs="${Date.now()}"/>` +
           '</gameHistory>',
       });
+    }
+    // The undo calls both pages make on their own: what can be taken back (nothing), and the notices' long poll, which
+    // is told where to start from at once and after that is held, then answered with no news
+    if (call === `GET /game/${GAME_ID}/restorePoints`) {
+      return route.fulfill({
+        contentType: 'application/json; charset=UTF-8',
+        body: JSON.stringify(NOTHING_TO_TAKE_BACK),
+      });
+    }
+    if (call === `POST /game/${GAME_ID}/notices`) {
+      const first = new URLSearchParams(request.postData() ?? '').get('after') === '-1';
+      if (!first) await new Promise((resolve) => setTimeout(resolve, HELD_MS));
+      return route
+        .fulfill({ contentType: 'application/json; charset=UTF-8', body: JSON.stringify({ notices: [], latest: 0 }) })
+        .catch(() => undefined);
     }
     // The long poll and the chat's next question: the server holds them a while, then says nothing happened
     if (call === `POST /game/${GAME_ID}` || call === `POST /chat/Game${GAME_ID}`) {
