@@ -353,8 +353,10 @@ function gestures(page, kind, used) {
     return point ?? {};
   };
   const reach = async (id) => {
-    // A finger aims at what it sees: the card where it stands still (a dialog that just opened may still be settling)
-    if (page.__touch) await standingStill(() => pointOf(id).then((p) => (p.x ? { x: p.x, y: p.y } : null)));
+    // A person aims at what they see, with a finger or the mouse: the card where it stands still. A dialog that just
+    // opened may still be settling (the Angular page's card window finds its size and place a moment after its
+    // cards are in it), and a click at where the card was lands on whatever is there now.
+    await standingStill(() => pointOf(id).then((p) => (p.x ? { x: p.x, y: p.y } : null)));
     const point = await pointOf(id);
     if (!point.x) {
       throw new Error(`card ${id} can't be reached${point.blocked ? `: ${point.blocked} lies over it` : ''}`);

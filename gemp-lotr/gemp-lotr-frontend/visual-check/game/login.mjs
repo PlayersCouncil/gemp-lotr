@@ -23,6 +23,8 @@ export const PUBLIC_ADDRESSES = ['/gemp-lotr/ng/game?replayId=somebody$abc123'];
 const PUBLIC_ASKS = (asked) => asked.endsWith('/player') || asked.startsWith('/gemp-lotr-server/replay/');
 /** Where a page that needs a logged-in player sends a visitor (core/platform/app-paths.ts LOGIN_PAGE_URL). */
 const LOGIN_PAGE = '/gemp-lotr/ng/login';
+/** What the login page asks for, none of it needing a login: the hall's counts, and whether a PC account is signed in. */
+const LOGIN_PAGE_ASKS = ['/gemp-lotr-server/status', '/gemp-lotr-server/sso/session'];
 
 /** The problems of each address, for a browser that isn't logged in to `server`. */
 export async function loginProblems(browser, server) {
@@ -36,13 +38,13 @@ export async function loginProblems(browser, server) {
     });
     page.on('request', (request) => {
       const asked = new URL(request.url()).pathname;
-      // The login page it is sent to asks for the hall's counts (GET /status), which needs no login
+      // (what the login page it is sent to asks for is the login page's business)
       const onLoginPage = new URL(page.url()).pathname === LOGIN_PAGE;
       if (
         page.url().includes('/ng/') &&
         asked.startsWith('/gemp-lotr-server/') &&
         !asked.endsWith('/player') &&
-        !(onLoginPage && asked === '/gemp-lotr-server/status')
+        !(onLoginPage && LOGIN_PAGE_ASKS.includes(asked))
       ) {
         problems.push(`${address}: the page asked for ${asked}`);
       }

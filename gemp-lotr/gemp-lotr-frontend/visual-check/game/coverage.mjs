@@ -80,6 +80,16 @@ export const NOT_EXPECTED = {
   'event ATS': 'GameCommunicationChannel can send it, but no game code calls addToSkirmish on its listeners',
 };
 
+/**
+ * What this check's games never bring, because another check of this folder plays the games that do: each with which.
+ */
+export const CHECKED_ELSEWHERE = {
+  'event S':
+    "a scripted game's word to its player: the tutorial, sandbox and puzzle checks (tutorial.mjs, sandbox.mjs, " +
+    'puzzle.mjs)',
+  'event GR': 'a game taken back: the undo check (undo.mjs)',
+};
+
 function javaEnum(file, pattern) {
   const text = fs.readFileSync(file, 'utf8');
   return [...text.matchAll(pattern)].map((match) => match[1]);
@@ -115,9 +125,9 @@ export function coveredBy(events, controls) {
   return covered;
 }
 
-/** What every scenario together didn't cover, apart from what isn't expected: "kind name: what it is". */
+/** What every scenario together didn't cover, apart from what isn't expected or is checked elsewhere: "kind name: what it is". */
 export function gaps(covered) {
   return Object.entries(everything())
-    .filter(([key]) => !covered.has(key) && !(key in NOT_EXPECTED))
+    .filter(([key]) => !covered.has(key) && !(key in NOT_EXPECTED) && !(key in CHECKED_ELSEWHERE))
     .map(([key, what]) => `${key}: ${what}`);
 }
