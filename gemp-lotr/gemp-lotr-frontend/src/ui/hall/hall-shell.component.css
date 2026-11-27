@@ -312,13 +312,14 @@ gd-chat {
 /* ---------------------------------------------------------------- the disclaimer */
 
 /*
- * One line is 10px high; in a narrow window it wraps to a second, and the chat, the main bar and the tab's panel move
- * up by that much, as in the legacy hall
+ * As high as its font makes a line, as in the legacy hall (10px or 11px, by the font the machine draws Verdana with:
+ * a height fixed here would put the chat and the main bar a pixel from the legacy hall's wherever the font differs).
+ * In a narrow window it wraps to a second line, and the chat, the main bar and the tab's panel move up by that much.
  */
 .gd-hall__disclaimer {
   grid-area: disclaimer;
   margin: 0;
-  line-height: 10px;
+  line-height: normal;
   color: var(--theme-text);
   font-size: 70%;
   text-align: center;
