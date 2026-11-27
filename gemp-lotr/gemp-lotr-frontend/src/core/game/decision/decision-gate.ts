@@ -23,6 +23,12 @@ export interface DecisionGate {
    * has to be read first); nothing happens on the page otherwise.
    */
   allows(gesture: DecisionGesture): boolean;
+  /**
+   * Whether an answer the page is about to give by itself may go ahead (the player set it to: a confirmation skipped,
+   * a look through their own deck closed), as the gesture the player would have made. Nobody pressed anything, so a
+   * gate that refuses says nothing to the player. A gate without this is asked `allows`.
+   */
+  allowsUnasked?(gesture: DecisionGesture): boolean;
   /** The gesture went ahead and the page has acted on it (the player's choices, or the answer sent, are as it left them). */
   after?(gesture: DecisionGesture): void;
 }
@@ -46,6 +52,11 @@ export class DecisionGates {
 
   allows(gesture: DecisionGesture): boolean {
     return this.gates.every((gate) => gate.allows(gesture));
+  }
+
+  /** As `allows`, for an answer the page gives by itself: no gate tells the player anything. */
+  allowsUnasked(gesture: DecisionGesture): boolean {
+    return this.gates.every((gate) => (gate.allowsUnasked ? gate.allowsUnasked(gesture) : gate.allows(gesture)));
   }
 
   after(gesture: DecisionGesture): void {

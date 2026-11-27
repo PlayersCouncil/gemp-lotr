@@ -249,6 +249,31 @@ describe('GameDecisions', () => {
     expect(answer()).toBe('1');
   });
 
+  it('while a revert request waits, the page does not skip a confirmation either: the server would refuse it', () => {
+    settings.setSkipConfirmations(true);
+    const undo = TestBed.inject(GameUndo);
+    open('CARD_SELECTION', param('cardId', '1') + param('min', '0') + param('max', '1'));
+    undo.pending.set({
+      requestId: 1,
+      requester: 'bob',
+      label: 'x',
+      turn: 1,
+      phase: '',
+      tier: 'RED',
+      reasons: [],
+      secondsLeft: 60,
+    });
+    // The game is read again while the request waits (the page loaded again): the confirmation is the one waiting
+    session.reopen(null);
+    backend
+      .expectOne((r) => r.url === GAME && r.method === 'GET')
+      .flush(decision('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true')));
+    TestBed.tick();
+    expect(undo.frozen()).toBe(true);
+    expect(answer()).toBeNull();
+    expect(session.model().decision).not.toBeNull();
+  });
+
   it("closes a card's menu when the game was taken back and read again", () => {
     const menu = param('cardId', '5', '5') + param('blueprintId', 'inPlay', 'inPlay') + param('actionId', 'a', 'b');
     open('CARD_ACTION_CHOICE', menu + param('actionText', 'A', 'B'));
@@ -308,6 +333,28 @@ describe('GameDecisions', () => {
       await decisions.press('Reset choice');
       expect(done.at(-1)).toEqual({ kind: 'button', button: 'Reset choice' });
       expect(session.model().local.selectedCardIds).toEqual([]);
+    });
+
+    it('puts the answers the page gives by itself to it too, as Done pressed, and leaves a refused one to the player', async () => {
+      settings.setSkipConfirmations(true);
+      settings.setAutoDismissDeckReveal(true);
+      refused = ['button'];
+      open('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true'));
+      expect(asked).toEqual([{ kind: 'button', button: 'Done' }]);
+      expect(answer()).toBeNull();
+      expect(done).toEqual([]);
+      // Still there, and the player's to answer once the gate lets them
+      expect(session.model().decision).not.toBeNull();
+      refused = [];
+      await decisions.press('Done');
+      expect(answer()).toBe('');
+    });
+
+    it('tells it of an answer the page gave by itself', () => {
+      settings.setAutoDismissDeckReveal(true);
+      open('ARBITRARY_CARDS', param('deckInspection', 'own') + param('min', '0') + param('max', '0'));
+      expect(answer()).toBe('');
+      expect(done).toEqual([{ kind: 'button', button: 'Done' }]);
     });
 
     it("leaves a card's menu open for another of its actions when one is refused", () => {

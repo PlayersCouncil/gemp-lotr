@@ -25,6 +25,28 @@ describe('DecisionGates', () => {
     expect(asked).toEqual(['yes', 'no']);
   });
 
+  it('asks about an answer the page gives by itself without a word to the player, where a gate can tell the two apart', () => {
+    const gates = new DecisionGates();
+    const done: DecisionGesture = { kind: 'button', button: 'Done' };
+    const asked: string[] = [];
+    // A gate that tells the player when it refuses, and has a quiet answer for the page's own
+    gates.add({
+      allows: () => {
+        asked.push('aloud');
+        return false;
+      },
+      allowsUnasked: () => {
+        asked.push('quietly');
+        return true;
+      },
+    });
+    expect(gates.allowsUnasked(done)).toBe(true);
+    expect(asked).toEqual(['quietly']);
+    // One without it is asked as for a gesture
+    gates.add({ allows: () => false });
+    expect(gates.allowsUnasked(done)).toBe(false);
+  });
+
   it('tells every gate that has an ear for it what went ahead; a gate taken away has no more say', () => {
     const gates = new DecisionGates();
     const heard: DecisionGesture[] = [];

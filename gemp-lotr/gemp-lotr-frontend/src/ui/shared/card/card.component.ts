@@ -47,7 +47,7 @@ export const DRAG_UP_FOR_INFO = 20;
     '(pointerdown)': 'onPointerDown($event)',
     '(pointermove)': 'onPointerMove($event)',
     '(pointerup)': 'onPointerUp($event)',
-    '(pointercancel)': 'cancelPress()',
+    '(pointercancel)': 'onPointerCancel()',
     '(pointerenter)': 'onPointerEnter($event)',
     '(pointerleave)': 'onPointerLeave()',
     '(dragstart)': '$event.preventDefault()',
@@ -186,6 +186,12 @@ export class CardComponent {
       clearTimeout(press.timer);
       press.timer = null;
     }
+  }
+
+  /** The browser took the press away (a scroll began, the touch left the page): no pointer is down on the card. */
+  protected onPointerCancel(): void {
+    this.cancelPress();
+    this.pointerWasDown = false;
   }
 
   protected onPointerUp(event: PointerEvent): void {

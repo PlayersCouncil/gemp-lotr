@@ -84,7 +84,7 @@ export class GameDecisions {
           waiting.decision.params['deckInspection']?.[0] === 'own' &&
           this.settings.autoDismissDeckReveal()
         ) {
-          this.session.answer('');
+          this.answerUnasked();
         }
         // A decision that only asks to be confirmed (confirmOnly: DONE on a full starting fellowship) is answered with
         // nothing, if the player asked for that ("Skip extra confirmations"; legacy confirmsItself)
@@ -93,7 +93,7 @@ export class GameDecisions {
           this.settings.skipConfirmations() &&
           !this.session.replaying()
         ) {
-          this.session.answer('');
+          this.answerUnasked();
         }
       });
     });
@@ -105,6 +105,19 @@ export class GameDecisions {
 
   private get decision() {
     return this.session.model().decision?.decision ?? null;
+  }
+
+  /**
+   * Done with nothing chosen, pressed by the page for a player who set it to (a confirmation skipped, a look through
+   * their own deck closed). It is put to the page's gates as the press would be: not while a request to take the game
+   * back waits (the server would refuse the answer), the table is being changed by hand, or a scripted game has the
+   * step. A gate that refuses leaves the decision on the page, for the player to answer.
+   */
+  private answerUnasked(): void {
+    const gesture: DecisionGesture = { kind: 'button', button: 'Done' };
+    if (!this.gates.allowsUnasked(gesture)) return;
+    this.session.answer('');
+    this.gates.after(gesture);
   }
 
   private get selected(): readonly string[] {

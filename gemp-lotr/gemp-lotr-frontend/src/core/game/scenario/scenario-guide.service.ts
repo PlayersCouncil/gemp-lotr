@@ -394,6 +394,15 @@ export class ScenarioGuide implements DecisionGate {
     return true;
   }
 
+  /**
+   * What the page answers by itself is not held to the script: a scripted game fixes those settings itself where it
+   * cares (ScenarioSettings: a look through the deck closed at once), and its steps are written for a game that
+   * answers so.
+   */
+  allowsUnasked(): boolean {
+    return true;
+  }
+
   after(gesture: DecisionGesture): void {
     const before = this.before;
     this.before = null;

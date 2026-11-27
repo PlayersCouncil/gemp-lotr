@@ -256,6 +256,9 @@ describe('ScenarioGuide', () => {
     );
     expect(guide.phase()).toBe('reading');
     expect(header()).toBe('Welcome');
+    // (what the page answers by itself is not held to the script, and nobody is nudged for it)
+    expect(guide.allowsUnasked()).toBe(true);
+    expect(guide.nudges()).toBe(0);
     expect(guide.count()).toEqual({ at: 1, of: 2 });
     expect(guide.nextLabel()).toBe('Next');
     // The cards stand as the step will take them, though nothing may be clicked yet

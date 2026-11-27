@@ -271,6 +271,14 @@ describe('CardComponent', () => {
       expect(actions.showDraggedInfo).not.toHaveBeenCalled();
     });
 
+    it('takes the context-menu key with no pointer after a press the browser took away (a scroll)', async () => {
+      const { el } = await render();
+      el.dispatchEvent(pointer('pointerdown', { pointerType: 'touch', x: 50, y: 60 }));
+      el.dispatchEvent(pointer('pointercancel', { pointerType: 'touch', x: 50, y: 90 }));
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      expect(taken).toEqual([{ card: CARD, place: { element: el, point: null } }]);
+    });
+
     it('shows the details as always when the page does not take the gesture', async () => {
       takes = false;
       const { el } = await render();
