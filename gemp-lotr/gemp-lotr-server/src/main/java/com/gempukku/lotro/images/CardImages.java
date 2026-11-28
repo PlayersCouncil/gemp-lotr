@@ -1,7 +1,8 @@
-package com.gempukku.lotro.share;
+package com.gempukku.lotro.images;
 
-import com.gempukku.lotro.common.CardInfo;
-import com.gempukku.lotro.game.LotroCardBlueprint;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.gempukku.lotro.common.AppConfig;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -9,79 +10,102 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The image URL of a card, for a share link's preview.  The browser's rule (js/gemp-022/cards/Card.js getImageUrl)
- * is: a fixed image from the web root's lookup tables (PC_Cards.js for the PC errata and V-sets, set40.js, hobbit.js,
- * cards/CardImages.js), else the Decipher scan.  This reads the same tables (the {@code 'id': 'https://...'} lines,
- * re-read when a file changes) and falls back to the card definition's Decipher image; anything else is null (the
- * caller uses the site's default picture).
+ * Where a card's picture is, for everything the server names a picture in itself: a share link's preview, a deck's or
+ * a draft's page.  The answer is the browser's: the card image table the Angular app is built with
+ * (gemp-lotr-frontend: scripts/extract-card-data.mjs builds it from lotrtcg-card-data, so from the wiki, and
+ * core/cards/card-blueprint.ts reads it), which the app's build leaves in the web root as {@value #TABLE}.  It is
+ * re-read when the file changes, so a new build of the app is picked up without a restart.
+ *
+ * <p>No picture's address is worked out here from a card's number: a card the table has no picture for has none
+ * (null), and so has every card while the app has not been built.
  */
 public class CardImages {
     private static final Logger _log = LogManager.getLogger(CardImages.class);
 
-    public static final String IMAGE_HOST = "https://i.lotrtcgpc.net/";
-    /** the lookup tables, relative to the web root */
-    public static final List<String> TABLES = List.of("js/gemp-022/PC_Cards.js", "js/gemp-022/set40.js",
-            "js/gemp-022/hobbit.js", "js/gemp-022/cards/CardImages.js");
+    /** the card image table, relative to the web root */
+    public static final String TABLE = "ng/card-images.json";
 
-    // 'id': 'https://...' or "id": "https://..." at the start of a line (commented-out lines start with //)
-    private static final Pattern ENTRY = Pattern.compile("^\\s*[\"']([-A-Za-z0-9_*]+)[\"']\\s*:\\s*[\"'](https://[^\"'\\s]+)[\"']",
-            Pattern.MULTILINE);
-    private static final Pattern DECIPHER = Pattern.compile("^decipher/[A-Za-z0-9_.-]+\\.jpg$");
+    // "1_2T": the tengwar printing of 1_2 (the T follows the card number)
+    private static final Pattern TENGWAR = Pattern.compile("(_\\d+)T");
+    // a whole address, or a path of this site: used as it is
+    private static final Pattern ADDRESS = Pattern.compile("^(?:[A-Za-z][A-Za-z0-9+.-]*:|/).*");
 
-    private final File _webRoot;
-    private Map<String, String> _table = Map.of();
+    private static CardImages _standard;
+
+    private final File _table;
+    private JSONObject _cards = new JSONObject();
+    private JSONObject _local = new JSONObject();
+    private String _pictures = "";
     private String _fingerprint = null;
 
-    /** @param webRoot the web root the tables are read from; null for none (only the Decipher fallback) */
+    /** @param webRoot the web root the table is read from; null for none (no card has a picture then) */
     public CardImages(File webRoot) {
-        _webRoot = webRoot;
+        _table = webRoot == null ? null : new File(webRoot, TABLE);
     }
 
-    /** @return an absolute https URL of the card's picture, or null when there is none to point at */
-    public synchronized String imageUrl(String blueprintId, LotroCardBlueprint card) {
-        String fixed = table().get(blueprintId);
-        if (fixed != null)
-            return fixed;
-        if (card != null) {
-            CardInfo info = card.getCardInfo();
-            if (info != null && info.image != null && DECIPHER.matcher(info.image.trim()).matches())
-                return IMAGE_HOST + info.image.trim();
+    /** The table of this server's own web root (web.path). */
+    public static synchronized CardImages standard() {
+        if (_standard == null) {
+            String webPath = AppConfig.getWebPath();
+            _standard = new CardImages(webPath == null ? null : new File(webPath));
         }
-        return null;
+        return _standard;
     }
 
-    private Map<String, String> table() {
-        if (_webRoot == null)
-            return _table;
-        StringBuilder fingerprint = new StringBuilder();
-        for (String name : TABLES) {
-            File file = new File(_webRoot, name);
-            fingerprint.append(name).append(file.lastModified()).append('/').append(file.length()).append(';');
+    /**
+     * @param blueprintId as the game names the card, markers and all ("1_2", "1_2*", "1_2T")
+     * @return the address of the card's picture (https://..., or a path of this site starting with / for a picture
+     * Gemp serves itself), or null when it has none
+     */
+    public synchronized String imageUrl(String blueprintId) {
+        if (blueprintId == null)
+            return null;
+        load();
+        boolean tengwar = TENGWAR.matcher(blueprintId).find();
+        String bare = TENGWAR.matcher(blueprintId.replace("*", "").replace("^", "")).replaceFirst("$1");
+        String local = _local.getString(bare);
+        if (local != null)
+            return address(local);
+        JSONObject card = _cards.getJSONObject(bare);
+        if (card == null)
+            return null;
+        String picture = tengwar ? card.getString("tengwar") : null;
+        if (picture == null)
+            picture = card.getString("image");
+        return picture == null ? null : address(picture);
+    }
+
+    private String address(String picture) {
+        return ADDRESS.matcher(picture).matches() ? picture : _pictures + picture;
+    }
+
+    private void load() {
+        if (_table == null)
+            return;
+        String fingerprint = _table.lastModified() + "/" + _table.length();
+        if (fingerprint.equals(_fingerprint))
+            return;
+        _fingerprint = fingerprint;
+        _cards = new JSONObject();
+        _local = new JSONObject();
+        _pictures = "";
+        if (!_table.isFile()) {
+            _log.warn("No card image table at " + _table.getAbsolutePath()
+                    + " (the Angular app has not been built): the server names no card pictures");
+            return;
         }
-        if (fingerprint.toString().equals(_fingerprint))
-            return _table;
-        Map<String, String> table = new HashMap<>();
-        for (String name : TABLES) {
-            File file = new File(_webRoot, name);
-            if (!file.isFile())
-                continue;
-            try {
-                Matcher matcher = ENTRY.matcher(Files.readString(file.toPath(), StandardCharsets.UTF_8));
-                while (matcher.find())
-                    table.putIfAbsent(matcher.group(1), matcher.group(2));
-            } catch (IOException exp) {
-                _log.warn("Could not read card image table " + file.getAbsolutePath() + ": " + exp.getMessage());
-            }
+        try {
+            JSONObject table = JSON.parseObject(Files.readString(_table.toPath(), StandardCharsets.UTF_8));
+            _pictures = table.getString("cdn") + table.getString("size");
+            if (table.getJSONObject("cards") != null)
+                _cards = table.getJSONObject("cards");
+            if (table.getJSONObject("local") != null)
+                _local = table.getJSONObject("local");
+        } catch (IOException | RuntimeException exp) {
+            _log.warn("Could not read the card image table " + _table.getAbsolutePath() + ": " + exp.getMessage());
         }
-        _table = table;
-        _fingerprint = fingerprint.toString();
-        return _table;
     }
 }

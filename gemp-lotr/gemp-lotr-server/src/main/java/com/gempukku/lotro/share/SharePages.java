@@ -1,5 +1,6 @@
 package com.gempukku.lotro.share;
 
+import com.gempukku.lotro.images.CardImages;
 import com.gempukku.lotro.common.CardInfo;
 import com.gempukku.lotro.game.CardNotFoundException;
 import com.gempukku.lotro.game.LotroCardBlueprint;
@@ -169,9 +170,9 @@ public class SharePages {
         String text = plainGameText(card);
         if (!text.isEmpty())
             description = shorten(description + " Now: " + text);
-        String image = errata != null ? _cardImages.imageUrl(errataId, errata) : null;
+        String image = errata != null ? _cardImages.imageUrl(errataId) : null;
         if (image == null && original != null)
-            image = _cardImages.imageUrl(originalId, original);
+            image = _cardImages.imageUrl(originalId);
         return new Page("PC Errata: " + name, description, image == null ? DEFAULT_IMAGE : image, target, image == null);
     }
 
@@ -196,7 +197,7 @@ public class SharePages {
         if (collectorInfo != null)
             description.append(collectorInfo).append(". ");
         description.append(plainGameText(card));
-        String image = _cardImages.imageUrl(id, card);
+        String image = _cardImages.imageUrl(id);
         return new Page(card.getFullName(), shorten(description.toString()), image == null ? DEFAULT_IMAGE : image,
                 target, image == null);
     }
@@ -237,7 +238,7 @@ public class SharePages {
         int cards = deck.getDrawDeckCards() == null ? 0 : deck.getDrawDeckCards().size();
         if (cards > 0)
             description.append(' ').append(cards).append(" cards in the draw deck.");
-        String image = ringBearer == null ? null : _cardImages.imageUrl(deck.getRingBearer(), ringBearer);
+        String image = ringBearer == null ? null : _cardImages.imageUrl(deck.getRingBearer());
         return new Page(deckName, description.toString(), image == null ? DEFAULT_IMAGE : image, target, image == null);
     }
 
