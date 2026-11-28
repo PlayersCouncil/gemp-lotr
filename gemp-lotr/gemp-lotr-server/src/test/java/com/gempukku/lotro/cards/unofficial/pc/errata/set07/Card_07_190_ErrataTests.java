@@ -34,6 +34,24 @@ public class Card_07_190_ErrataTests
 		);
 	}
 
+	// The One Ring, Isildur's Bane is the Ring here: "Response: If bearer is about to take a wound, he wears The One
+	// Ring until the regroup phase.  While wearing The One Ring, each time the Ring-bearer is about to take a
+	// wound, add 2 burdens instead."
+	protected VirtualTableScenario GetIsildursBaneScenario() throws CardNotFoundException, DecisionResultInvalidException {
+		return new VirtualTableScenario(
+				new HashMap<>()
+				{{
+					put("destroyer", "57_190");
+					put("destroyer2", "57_190");
+					put("lemenya", "1_232");    // Ulaire Lemenya: a Nazgul; his text touches only bearers of [ringwraith] conditions
+					put("aragorn", "1_89");     // Aragorn, Ranger of the North: a second companion the Shadow player could pick
+				}},
+				VirtualTableScenario.FellowshipSites,
+				VirtualTableScenario.FOTRFrodo,
+				VirtualTableScenario.IsildursBaneRing
+		);
+	}
+
 	@Test
 	public void MorgulDestroyerStatsAndKeywordsAreCorrect() throws DecisionResultInvalidException, CardNotFoundException {
 
@@ -363,5 +381,57 @@ public class Card_07_190_ErrataTests
 		assertEquals(6, scn.GetStrength(destroyer));
 		assertEquals(6, scn.GetStrength(destroyer2));
 		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+	}
+
+	@Test
+	public void TheWoundThatPreventsTheThreatMayBeTurnedIntoBurdensByTheRingAndTheThreatIsStillPrevented() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetIsildursBaneScenario();
+
+		var frodo = scn.GetRingBearer();
+		var ring = scn.GetRing();
+		var aragorn = scn.GetFreepsCard("aragorn");
+		scn.MoveCompanionsToTable(aragorn);
+
+		var destroyer = scn.GetShadowCard("destroyer");
+		var destroyer2 = scn.GetShadowCard("destroyer2");
+		var lemenya = scn.GetShadowCard("lemenya");
+		scn.MoveCardsToHand(destroyer, destroyer2);
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(lemenya);
+		scn.SetTwilight(20);
+		scn.FreepsPass();
+
+		// The first Destroyer: the Shadow player picks the Ring-bearer for the wound, and he puts the Ring on in
+		// answer to it.
+		scn.ShadowPlayCard(destroyer);
+		scn.ShadowAcceptOptionalTrigger();
+		assertTrue(scn.FreepsDecisionAvailable("prevent"));
+		scn.FreepsChooseYes();
+		assertTrue(scn.ShadowHasCardChoiceAvailable(frodo, aragorn));
+		scn.ShadowChooseCard(frodo);
+		assertTrue(scn.FreepsHasOptionalTriggerAvailable(ring));
+		scn.FreepsChooseOptionalTrigger(ring);
+
+		// 2 burdens were added in place of the wound.  The price counts as paid: no threat is added.
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(0, scn.GetWoundsOn(frodo));
+		assertEquals(0, scn.GetWoundsOn(aragorn));
+		assertEquals(2, scn.GetBurdens());
+		assertEquals(0, scn.GetThreats());
+		assertTrue(scn.AwaitingShadowPhaseActions());
+
+		// The second Destroyer, with the Ring already worn: nothing is asked of the Ring, the wound again becomes
+		// 2 burdens, and again no threat is added.
+		scn.ShadowPlayCard(destroyer2);
+		scn.ShadowAcceptOptionalTrigger();
+		assertTrue(scn.FreepsDecisionAvailable("prevent"));
+		scn.FreepsChooseYes();
+		scn.ShadowChooseCard(frodo);
+		assertEquals(0, scn.GetWoundsOn(frodo));
+		assertEquals(0, scn.GetWoundsOn(aragorn));
+		assertEquals(4, scn.GetBurdens());
+		assertEquals(0, scn.GetThreats());
+		assertTrue(scn.AwaitingShadowPhaseActions());
 	}
 }

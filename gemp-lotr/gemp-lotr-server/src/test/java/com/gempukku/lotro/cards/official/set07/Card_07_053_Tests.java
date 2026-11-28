@@ -328,4 +328,43 @@ public class Card_07_053_Tests
 		assertEquals(freepsShuffles, scn.GetFreepsDeckShuffleCount());
 		assertTrue(scn.AwaitingShadowPhaseActions());
 	}
+
+	@Test
+	public void CannotBePlayedWhenThePoolIsOneShortOfTheOnlyGollumWhoIsInTheDrawDeckAndNoThreatIsAdded() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var captured = scn.GetShadowCard("captured");
+		var villain = scn.GetShadowCard("villain");
+		scn.MoveCompanionsToTable("aragorn");
+		// Old Villain is the one Gollum in the draw deck (Shelob is there too); the others are in hand, and the
+		// discard pile is empty.
+		scn.MoveCardsToHand(captured, scn.GetShadowCard("wraith"), scn.GetShadowCard("nasty"), scn.GetShadowCard("vile"));
+
+		scn.StartGame();
+		scn.FreepsPass();
+
+		assertEquals(Phase.SHADOW, scn.GetCurrentPhase());
+		assertInZone(Zone.DECK, villain);
+		// Gollum costs 2 + 2 roaming at site 2.
+		scn.SetTwilight(3);
+		scn.ShadowRefreshDecision();
+		assertFalse(scn.ShadowPlayAvailable(captured));
+		assertEquals(0, scn.GetThreats());
+		assertInHand(captured);
+		assertTrue(scn.AwaitingShadowPhaseActions());
+
+		scn.SetTwilight(4);
+		scn.ShadowRefreshDecision();
+		assertTrue(scn.ShadowPlayAvailable(captured));
+
+		// The discard pile has no Gollum, so no pile is asked for: the deck is shown and the one Gollum there is
+		// may be played.
+		scn.ShadowPlayCard(captured);
+		scn.ShadowDismissRevealedCards();
+		scn.ShadowChooseCardBPFromSelection(villain);
+		assertInZone(Zone.SHADOW_CHARACTERS, villain);
+		assertInZone(Zone.DISCARD, captured);
+		assertEquals(1, scn.GetThreats());
+		assertTrue(scn.AwaitingShadowPhaseActions());
+	}
 }

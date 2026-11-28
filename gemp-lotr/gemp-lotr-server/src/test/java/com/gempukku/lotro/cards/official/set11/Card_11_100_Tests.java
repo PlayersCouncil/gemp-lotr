@@ -37,6 +37,9 @@ public class Card_11_100_Tests
 					put("legacy", "1_282");     // The Weight of a Legacy: Shadow condition. Plays on Aragorn
 					put("fear", "1_278");       // Strength Born of Fear: Shadow condition in the support area
 					put("snows", "1_138");      // Saruman's Snows: Shadow condition. Plays on a site
+					// Black Breath: [wraith] condition. "Maneuver: Transfer Black Breath to a character skirmishing a Nazgul",
+					// its bearer: nobody is skirmishing in the maneuver phase, so it can go nowhere
+					put("breath", "1_207");
 				}},
 				VirtualTableScenario.FellowshipSites,
 				VirtualTableScenario.FOTRFrodo,
@@ -337,6 +340,73 @@ public class Card_11_100_Tests
 		assertEquals(1, scn.GetWoundsOn(men1));
 		assertAttachedTo(fury, gimli);
 		assertInZone(Zone.SUPPORT, fear);
+		assertTrue(scn.AwaitingFreepsManeuverPhaseActions());
+	}
+
+	@Test
+	public void BlackBreathBorneByACompanionCannotBeTransferred() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var aragorn = scn.GetFreepsCard("aragorn");
+		var boromir = scn.GetFreepsCard("boromir");
+		var gimli = scn.GetFreepsCard("gimli");
+		var words = scn.GetFreepsCard("words");
+
+		var men1 = scn.GetShadowCard("men1");
+		var lathspell = scn.GetShadowCard("lathspell");
+		var breath = scn.GetShadowCard("breath");
+
+		scn.MoveCompanionsToTable(aragorn, boromir, gimli);
+		// Black Breath where an earlier turn's skirmish against a Nazgul left it.  It goes only to a character
+		// skirmishing a Nazgul, and nobody is skirmishing in the maneuver phase.
+		scn.AttachCardsTo(gimli, breath, words);
+		scn.AttachCardsTo(aragorn, lathspell);
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(men1);
+		scn.SkipToPhase(Phase.MANEUVER);
+		scn.FreepsPass();
+
+		assertTrue(scn.ShadowActionAvailable(men1));
+		scn.ShadowUseCardAction(men1);
+		assertEquals(1, scn.GetWoundsOn(men1));
+
+		assertTrue(scn.ShadowHasCardChoiceAvailable(words, lathspell));
+		assertTrue(scn.ShadowHasCardChoiceNotAvailable(breath));
+		scn.ShadowChooseCard(words);
+		assertTrue(scn.ShadowHasCardChoiceAvailable(aragorn, boromir));
+		scn.ShadowChooseCard(boromir);
+
+		assertAttachedTo(words, boromir);
+		assertAttachedTo(breath, gimli);
+		assertAttachedTo(lathspell, aragorn);
+		assertTrue(scn.AwaitingFreepsManeuverPhaseActions());
+	}
+
+	@Test
+	public void WithOnlyBlackBreathBorneItExertsForNothingAndTheGameGoesOn() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var gimli = scn.GetFreepsCard("gimli");
+		var guard = scn.GetFreepsCard("guard");
+		var men1 = scn.GetShadowCard("men1");
+		var breath = scn.GetShadowCard("breath");
+
+		scn.MoveCompanionsToTable(gimli, guard);
+		scn.AttachCardsTo(gimli, breath);
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(men1);
+		scn.SkipToPhase(Phase.MANEUVER);
+		scn.FreepsPass();
+
+		assertTrue(scn.ShadowActionAvailable(men1));
+		scn.ShadowUseCardAction(men1);
+
+		// Black Breath is the only card a character bears and it cannot be transferred: nothing is asked, it stays
+		// on Gimli, and the maneuver phase carries on.
+		assertEquals(1, scn.GetWoundsOn(men1));
+		assertAttachedTo(breath, gimli);
 		assertTrue(scn.AwaitingFreepsManeuverPhaseActions());
 	}
 }
