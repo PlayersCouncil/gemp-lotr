@@ -26,7 +26,8 @@
   position: absolute;
 }
 
-.gd-zoom > img {
+.gd-zoom > img,
+.gd-zoom > gd-no-image-card {
   position: absolute;
   inset: 0;
   width: 100%;

@@ -23,6 +23,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "card-images.json",
+                "input": "src/generated",
+                "output": "/"
               }
             ],
             "styles": ["src/styles/themes.css", "src/styles/base.css", "src/styles/controls.css"],
@@ -70,6 +75,7 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "setupFiles": ["src/testing/shared-window.setup.ts"],
+            "providersFile": "src/testing/test-providers.ts",
             "coverageThresholds": {
               "statements": 95,
               "branches": 88,

@@ -14,7 +14,7 @@ const { entries } = parseErrataCatalog(parseJson(readServerResponse('errata.json
   imports: [ErrataFrameComponent],
   template: `<gd-errata-frame
     [entry]="entry()"
-    [images]="{ before: before(), after: 'after.jpg' }"
+    [images]="{ before: before(), after: 'after.jpg', beforeVersion: version(), hasPrevious: false }"
     [readout]="readout()"
     [full]="full()"
     [showOriginal]="original()"
@@ -25,6 +25,7 @@ const { entries } = parseErrataCatalog(parseJson(readServerResponse('errata.json
 class Host {
   readonly entry = signal<ErrataEntry>(entries[0] as ErrataEntry);
   readonly before = signal<string | null>('before.jpg');
+  readonly version = signal<'original' | 'previous'>('original');
   readonly full = signal(false);
   readonly original = signal(false);
   readonly leaving = signal(false);

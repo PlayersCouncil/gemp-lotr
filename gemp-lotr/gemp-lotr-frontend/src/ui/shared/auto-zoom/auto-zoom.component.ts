@@ -18,8 +18,10 @@ import { stripBlueprintId } from '../../../core/cards/card-blueprint';
 import { asDrawn, cardDisplayData } from '../../../core/cards/card-display';
 import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
+import { CardPictures } from '../../../core/cards/card-pictures.service';
 import { AutoZoomSetting } from '../../../core/platform/auto-zoom-setting';
 import { CardHover, HoveredCard } from '../../../core/cards/card-hover.service';
+import { NoImageCardComponent } from '../no-image-card/no-image-card.component';
 import { pageRight } from '../page-room';
 import { zoomPlacement } from './zoom-placement';
 
@@ -45,6 +47,7 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
 @Component({
   selector: 'gd-auto-zoom',
   styleUrl: './auto-zoom.component.css',
+  imports: [NoImageCardComponent],
   host: { style: 'display: contents' },
   template: `
     <div
@@ -63,7 +66,12 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
       [style.--gd-zoom-height.px]="zoom()?.place?.height"
     >
       @if (zoom(); as z) {
-        <img class="gd-zoom__image" [src]="flipped() && z.data.back ? z.data.back : z.data.image" alt="" />
+        @let picture = flipped() && z.data.back ? z.data.back : z.data.image;
+        @if (pictures.missing(picture)) {
+          <gd-no-image-card class="gd-zoom__image" [blueprintId]="z.data.blueprintId" [name]="z.data.name" />
+        } @else {
+          <img class="gd-zoom__image" [src]="picture" alt="" (error)="pictures.fail(picture)" />
+        }
         @if (z.data.overlayImage; as overlay) {
           <img class="gd-zoom__overlay" [src]="overlay" alt="" />
         }
@@ -89,6 +97,7 @@ export class AutoZoomComponent {
   private readonly setting = inject(AutoZoomSetting);
   private readonly hover = inject(CardHover);
   private readonly images = inject(CardImageService);
+  protected readonly pictures = inject(CardPictures);
   private readonly info = inject(CardInfoService);
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');

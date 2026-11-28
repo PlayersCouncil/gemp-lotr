@@ -78,7 +78,7 @@ regular hall at `http://localhost:4200/gemp-lotr/` and then open the deck builde
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/core/`                             | State, rules and server calls, with no view code: nothing in it imports from the view folders, and it has no templates or styles, and only `core/platform/` touches the browser (`DOCUMENT`, `window`, cookies); `core-boundary.spec.ts` checks all of this.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `src/core/api/`                         | `DeckbuilderApi`: every server call the deck builder makes, typed. `GempHttp` handles the request formats (strictly encoded forms, text, XML, JSON); the interceptors in `gemp-interceptors.ts` add what every call needs (participant, no caching, `ApiError`, the opened-pack header).                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `src/core/cards/`                       | Card images. `card-blueprint.ts` is a port of the legacy `Card.js` rules; the image tables come from `src/generated/card-data.json` via `card-data.ts` (see Card data below). `CardView` is what a card on a page shows, and `CardViews` builds it from a blueprint. `CardActions` is what using a card means (each page provides its own), `CardInfoService` holds the card shown in the card information and `CardHover` the card under the mouse. A page gets all of these with `provideCardInteractions`; nothing here knows about any one page, which `core-boundary.spec.ts` checks.                                                                                                                       |
+| `src/core/cards/`                       | Card images. `card-blueprint.ts` reads a card's picture and wiki page from the card image table, `src/generated/card-images.json`, via `card-data.ts` (see Card data below); `CardPictures` knows which pictures can't be shown, so those cards are drawn as "no image" cards. `CardView` is what a card on a page shows, and `CardViews` builds it from a blueprint. `CardActions` is what using a card means (each page provides its own), `CardInfoService` holds the card shown in the card information and `CardHover` the card under the mouse. A page gets all of these with `provideCardInteractions`; nothing here knows about any one page, which `core-boundary.spec.ts` checks.                      |
 | `src/core/collection/`                  | The collection pane: `CollectionQuery` (the filter fields and their rules), `CollectionBrowser` (which collection and page, loading from `/collection/{type}`), `CollectionCounts` (copies left to add), `FilterPins` and `CardSize` (the compact layout's); the filter itself is `core/card-filter/`.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `src/core/card-filter/`                 | The card filter shared by the deck builder and the game page's card search: the `filter-*.ts` files (the fields, the lists, cultures, Block/Set lists and the filter string) and `CardFilterModel` / `CardFilterPager` / `CardFilterPins` / `CardFilterSize`, what the shared panel (`ui/shared/card-filter`) works with (each page provides its own).                                                                                                                                                                                                                                                                                                                                                           |
 | `src/core/formats/`                     | `FormatsService`: the formats from `/deck/formats`, fetched once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -107,23 +107,50 @@ so both deck builders share them.
 
 No legacy stylesheet is linked: the components' stylesheets draw the whole page.
 
-`card-blueprint.parity.spec.ts` runs the legacy `Card.js` side by side with the port on over 50,000 blueprint IDs, so a
-change to `Card.js` that isn't mirrored in `card-blueprint.ts` fails the build.
-
 ## Card data
 
-The card image tables (`PC_Cards.js`, `hobbit.js`, `set40.js`, `cards/CardImages.js`, `cards/PackImages.js` in
-`gemp-lotr-async/src/main/web/js/gemp-022/`) are still the legacy pages' `.js` files, and those files are the source:
-add new card images there, as before. `scripts/extract-card-data.mjs` (`npm run card-data`) turns them into
-`src/generated/card-data.json`, which is gitignored and regenerated on every build path:
+Where a card's picture is, and which wiki page is its own, is not worked out from its number: the app reads it from
+the card image table, `src/generated/card-images.json` (gitignored), which `scripts/extract-card-data.mjs`
+(`npm run card-data`) builds from four things:
 
-- npm: `prestart`, `prebuild`, `prewatch` and `pretest` run `npm run card-data`;
-- Maven: `pom.xml` runs `npm test` and `npm run build`, so the pre-scripts apply;
-- Docker: `docker/frontend-watch.sh` runs `npm run card-data` before its `npx ng build` (which skips npm's pre-scripts),
-  and also rebuilds when one of the legacy files changes.
+- **lotrtcg-card-data** (github.com/PlayersCouncil/lotrtcg-card-data): every card's picture on the CDN
+  (`cdn.lotrtcgpc.net/wiki/original/...`), its earlier versions' pictures, its tengwar printing's, and its wiki page.
+  That data is built from the wiki, so **a card's picture is changed on the wiki**, never here.
+- **`blueprintMapping.txt`** (the card definitions' folder): a promo or other copy of a card shows the picture
+  lotrtcg-card-data lists under the copy's own ID, or its card's. A copy the wiki has no card for names its picture
+  itself, as the third value of its line: `1_366,1_298,LOTR-EN01U298.0`.
+- **`scripts/card-data/gemp-images.mjs`**: what Gemp alone knows. The products' pictures (packs, starters,
+  selections; add a new product's there), the pictures Gemp serves itself, the card back, and the sets whose pictures
+  are found by the tree's naming rule alone (Race to Mount Doom).
+- **the card definitions**: which cards there are, and their names. A card that ends up with no picture is drawn as a
+  "no image" card with its name and blueprint ID (`ui/shared/no-image-card`), as is a card whose picture doesn't
+  load; the build lists the cards without one. The card back is never used for that: it would read as a face-down card.
 
-`card-data.parity.spec.ts` fails if the JSON doesn't match the legacy files. Once the legacy pages are gone, the JSON
-becomes the source: commit it, edit it directly and drop the script and its pre-scripts.
+`scripts/card-data/card-images.mjs` has the order these are applied in. The same file is copied into the built app
+(`ng/card-images.json`), where the server reads it for the pictures it names itself (share previews, deck and draft
+pages): `CardImages.java`.
+
+lotrtcg-card-data is fetched, not committed. `scripts/card-data/snapshot.mjs` keeps a snapshot of its `data/` folder
+in `.card-data/` (gitignored):
+
+- `npm run card-data` (run by `prestart`, `prebuild` and `prewatch`) first brings the snapshot up to the `main`
+  branch's latest data: one small request when nothing changed.
+- `npm run card-data:offline` (run by `pretest`, `prelint` and `pretypecheck`) builds from the snapshot there is, and
+  fetches only when there is none.
+- A fetch that fails is reported and the build goes on from the snapshot already there. With no snapshot at all the
+  build stops and says so.
+- `GEMP_CARD_DATA_URL` names another source: a `file:` URL of a lotrtcg-card-data checkout's `data/` folder builds
+  without the network, or from data not yet on `main`.
+- Maven: `pom.xml` runs `npm run lint`, `npm test` and `npm run build`, so the pre-scripts apply.
+- Docker: `docker/frontend-watch.sh` runs `npm run card-data` before its `npx ng build` (which skips npm's
+  pre-scripts). New data in lotrtcg-card-data alone starts no build: the next build picks it up.
+
+`npm run card-images:check` asks the CDN's file list whether every picture the table names is there.
+
+The unit tests never read the generated table: every spec gets a small one (`src/testing/card-images.ts`, through
+`src/testing/test-providers.ts`), so a test says which picture it expects whatever the wiki holds that day.
+
+Which cards lie on their side (sites) is still told by set and number, in `card-blueprint.ts`.
 
 ## Themes
 

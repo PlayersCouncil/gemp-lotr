@@ -10,6 +10,7 @@ import { PAGE_ORIGIN } from '../../../../core/platform/page-location';
 import { installFakeResizeObserver } from '../../../../testing/fake-resize-observer';
 import { readServerResponse } from '../../../../testing/files';
 import { ErrataViewerComponent } from './errata-viewer.component';
+import { testPicture } from '../../../../testing/card-images';
 
 describe('ErrataViewerComponent', () => {
   let copied: string[];
@@ -80,14 +81,46 @@ describe('ErrataViewerComponent', () => {
     expect((viewer.querySelector('#gd-errata-viewer-keys') as HTMLElement).hidden).toBe(true);
   });
 
+  it('offers the previous version beside the original for a card changed more than once', async () => {
+    const { fixture, errata, viewer } = await render();
+    const flip = (which: string) =>
+      viewer.querySelector<HTMLButtonElement>(`.gd-errata-viewer__flip-switch button[data-original="${which}"]`);
+    // of the card on show: the one before it is still sliding out
+    const before = () =>
+      Array.from(viewer.querySelectorAll('gd-errata-frame:not([data-leaving]) gd-errata-card[data-side=before] img'))
+        .at(-1)
+        ?.getAttribute('src');
+    // Gandalf's errata is his first change: only Original | PC errata
+    expect(flip('previous')).toBeNull();
+    (viewer.querySelector('[data-step=next]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    // Lórien Elf had a Decipher erratum before the PC's
+    expect(flip('previous')?.textContent.trim()).toBe('Previous');
+    expect(before()).toBe(testPicture('EN/01/LOTR-EN01S100.0_card.jpg'));
+    flip('previous')!.click();
+    fixture.detectChanges();
+    expect(errata.showOriginal()).toBe(true);
+    expect(errata.beforeVersion()).toBe('previous');
+    expect([flip('1'), flip('previous'), flip('0')].map((b) => b?.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
+    expect(before()).toBe(testPicture('EN/01/LOTR-EN01S100.1_card.jpg'));
+    flip('1')!.click();
+    fixture.detectChanges();
+    expect(flip('1')?.getAttribute('aria-pressed')).toBe('true');
+    expect(before()).toBe(testPicture('EN/01/LOTR-EN01S100.0_card.jpg'));
+  });
+
   it('steps with the arrows and flips with the switch', async () => {
     const { fixture, errata, viewer } = await render();
     (viewer.querySelector('[data-step=next]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(texts(viewer, '.gd-errata-viewer__counter')).toEqual(['2 of 7']);
-    const [original, pc] = Array.from(
-      viewer.querySelectorAll<HTMLButtonElement>('.gd-errata-viewer__flip-switch button'),
-    );
+    const flip = (which: string) =>
+      viewer.querySelector<HTMLButtonElement>(`.gd-errata-viewer__flip-switch button[data-original="${which}"]`);
+    const [original, pc] = [flip('1'), flip('0')];
     expect([original?.getAttribute('aria-pressed'), pc?.getAttribute('aria-pressed')]).toEqual(['false', 'true']);
     original?.click();
     fixture.detectChanges();
@@ -143,7 +176,7 @@ describe('ErrataViewerComponent', () => {
     expect(event.defaultPrevented).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(info.card()?.blueprintId).toBe('1_45');
-    expect(info.card()?.imageUrl).toBe('https://i.lotrtcgpc.net/decipher/LOTR01045.jpg');
+    expect(info.card()?.imageUrl).toBe(testPicture('EN/01/LOTR-EN01S045.0_card.jpg'));
     expect(info.title()).toBe('Gandalf, The Grey Wizard (original)');
   });
 

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { CardViews } from '../cards/card-views.service';
 import { FoilSetting } from '../platform/foil-setting';
 import { collectionCards } from './collection-cards';
+import { testPicture } from '../../testing/card-images';
 
 describe('collectionCards', () => {
   beforeEach(() =>
@@ -48,7 +49,7 @@ describe('collectionCards', () => {
       'card',
     ]);
     expect(cards[2].foilImage).toBe('/gemp-lotr/images/holo.jpg');
-    expect(cards[2].imageUrl).toBe('https://i.lotrtcgpc.net/decipher/LOTR01002.jpg');
+    expect(cards[2].imageUrl).toBe(testPicture('EN/01/LOTR-EN01S002.0_card.jpg'));
     expect(cards[3].foilImage).toBeNull();
     expect(cards[4].horizontal).toBe(true);
   });

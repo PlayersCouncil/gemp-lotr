@@ -263,7 +263,8 @@
   cursor: default;
 }
 
-.gd-card-info__card > img {
+.gd-card-info__card > img,
+.gd-card-info__card > gd-no-image-card {
   position: absolute;
   inset: 0;
   width: 100%;

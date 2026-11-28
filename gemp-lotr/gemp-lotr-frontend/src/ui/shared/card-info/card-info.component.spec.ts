@@ -4,6 +4,7 @@ import { CardView } from '../../../core/cards/card-view';
 import { THEME_BEHAVIOUR, ThemeService } from '../../../core/platform/theme.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { CardInfoComponent, ZOOM_COOKIE } from './card-info.component';
+import { TEST_WIKI, testPicture } from '../../../testing/card-images';
 
 const CARD: CardView = {
   blueprintId: '1_2',
@@ -77,23 +78,20 @@ describe('CardInfoComponent', () => {
     expect(card.dataset['orientation']).toBe('vertical');
     expect(card.hasAttribute('data-flippable')).toBe(true);
     expect(card.querySelector<HTMLImageElement>('img.gd-card-info__image')!.src).toBe(
-      'https://i.lotrtcgpc.net/decipher/LOTR01002.jpg',
+      testPicture('EN/01/LOTR-EN01S002.0_card.jpg'),
     );
     expect(dialog.querySelector<HTMLAnchorElement>('a.gd-card-info__wiki')!.href).toBe(
-      'https://wiki.lotrtcgpc.net/wiki/LOTR01002',
+      `${TEST_WIKI}The_One_Ring,_The_Ruling_Ring_(1C2)`,
     );
   });
 
   it('is headed by the title the page gives the card, and shows the picture the page gave it', async () => {
     const { fixture, dialog } = await render();
-    info.show(
-      { ...CARD, imageUrl: 'https://i.lotrtcgpc.net/sets/vset3/LOTR-ENV3S019.0_card.jpg' },
-      'Gandalf (original)',
-    );
+    info.show({ ...CARD, imageUrl: testPicture('EN/V3/LOTR-ENV3S019.0_card.jpg') }, 'Gandalf (original)');
     await fixture.whenStable();
     expect(dialog.querySelector('.gd-card-info__title')!.textContent).toBe('Gandalf (original)');
     expect(dialog.querySelector<HTMLImageElement>('img.gd-card-info__image')!.src).toBe(
-      'https://i.lotrtcgpc.net/sets/vset3/LOTR-ENV3S019.0_card.jpg',
+      testPicture('EN/V3/LOTR-ENV3S019.0_card.jpg'),
     );
     // another card without a title: the default again
     info.show(CARD);
@@ -111,7 +109,7 @@ describe('CardInfoComponent', () => {
     await click('.gd-card-info__flip');
     const card = dialog.querySelector<HTMLElement>('.gd-card-info__card')!;
     expect(card.dataset['flipped']).toBe('back');
-    expect(card.querySelector('img')!.src).toBe('https://i.lotrtcgpc.net/decipher/LOTR00000.jpg');
+    expect(card.querySelector('img')!.src).toBe(testPicture('EN/00/LOTR-EN00S000.0_card.jpg'));
     expect(info.isOpen()).toBe(true);
     info.show({ ...CARD, blueprintId: '1_3' });
     await fixture.whenStable();

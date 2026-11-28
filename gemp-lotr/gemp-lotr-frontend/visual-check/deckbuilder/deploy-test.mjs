@@ -31,7 +31,10 @@ const PAGE = `${APP_BASE}deckbuilder/`;
 const ROUTES_FILE = 'gemp-lotr/gemp-lotr-frontend/src/ui/app/app.routes.ts';
 const PAGE_TITLE = 'GEMP: LotR-TCG - Deckbuilder';
 const LOCK_FILE = 'gemp-lotr/gemp-lotr-frontend/package-lock.json';
-const LEGACY_CARD_DATA = 'gemp-lotr/gemp-lotr-async/src/main/web/js/gemp-022/cards/PackImages.js';
+/** One of the card definitions' files the card image table is built from. */
+const CARD_MAPPING = 'gemp-lotr/gemp-lotr-cards/src/main/resources/blueprintMapping.txt';
+/** The snapshot of lotrtcg-card-data a build fetches (gitignored). */
+const CARD_DATA_SNAPSHOT = 'gemp-lotr/gemp-lotr-frontend/.card-data';
 
 const MINUTE = 60 * 1000;
 const INSTALL_TIMEOUT = 8 * MINUTE;
@@ -100,8 +103,8 @@ function createRepositories() {
       'gemp-lotr/gemp-lotr-frontend',
       'gemp-lotr/gemp-lotr-async/src/main/web',
       ':!gemp-lotr/gemp-lotr-async/src/main/web/images',
-      // The card definitions: the build reads each card's side from them (scripts/extract-card-data.mjs, the game's
-      // phone layout), as the server's checkout has them
+      // The card definitions: the build reads each card's name and side from them (scripts/extract-card-data.mjs:
+      // the card image table and the game's phone layout), as the server's checkout has them
       'gemp-lotr/gemp-lotr-cards/src/main/resources/cards',
       'gemp-lotr/gemp-lotr-cards/src/main/resources/blueprintMapping.txt',
     ],
@@ -122,6 +125,12 @@ function createRepositories() {
   git(STATE_DIR, 'clone', '--quiet', ORIGIN, CHECKOUT);
   git(STATE_DIR, 'clone', '--quiet', ORIGIN, DEVELOPER);
   fs.rmSync(seed, { recursive: true });
+  // The card data is fetched, not committed. The server's checkout starts with the snapshot this one has, as a
+  // server that has built before would: its builds then go on from it where the card data can't be fetched
+  const snapshot = path.join(REPOSITORY, CARD_DATA_SNAPSHOT);
+  if (fs.existsSync(snapshot)) {
+    fs.cpSync(snapshot, path.join(CHECKOUT, CARD_DATA_SNAPSHOT), { recursive: true });
+  }
 }
 
 /** A developer pushes a change; the server's checkout doesn't have it until pull(). */
@@ -437,10 +446,10 @@ async function main() {
       await expectServing('Deploy test three');
     });
 
-    await step('a change to the legacy card data rebuilds', async () => {
+    await step('a change to the card definitions rebuilds', async () => {
       const builds = countInLog('Now serving the new build');
-      pushChange('Change the card data', (root) =>
-        editFile(root, LEGACY_CARD_DATA, (text) => `${text}\n// deploy test\n`),
+      pushChange('Change the card definitions', (root) =>
+        editFile(root, CARD_MAPPING, (text) => `${text.replace(/\n*$/, '')}\n# deploy test\n`),
       );
       pull();
       await waitForLogCount('Now serving the new build', builds + 1);

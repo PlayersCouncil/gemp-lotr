@@ -12,13 +12,15 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { CARD_IMAGE_TABLES } from '../../../../core/cards/card-data';
+import { CARD_IMAGE_TABLE } from '../../../../core/cards/card-data';
 import { CardImageService } from '../../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../../core/cards/card-info.service';
 import { CardView } from '../../../../core/cards/card-view';
 import { errataReadout, ErrataReadout } from '../../../../core/hall/help/errata/errata-diff';
 import { errataImages, ErrataImages } from '../../../../core/hall/help/errata/errata-images';
 import {
+  BEFORE_PREVIOUS,
+  BEFORE_PREVIOUS_TITLE,
   CLOSE_ENLARGED,
   EMPTY_HINT,
   ENLARGE,
@@ -85,7 +87,7 @@ interface Drag {
 /**
  * The PC Errata viewer (pc-errata.html .pc-errata-viewer; pcErrataUi.js show, the flip, setEnlarged, bindWheel,
  * bindSwipe, bindPreview, fitShare): a fixed window the list moves past, one card at a time. The bar: ▲, the counter,
- * ▼, Original | PC errata, the keys' (i), Share and Enlarge. A new card slides in from below (from above going back);
+ * ▼, Original | PC errata (Original | Previous | PC errata for a card changed more than once), the keys' (i), Share and Enlarge. A new card slides in from below (from above going back);
  * at an end the reel nudges. The wheel over it steps the list; a swipe steps it too; a tap on the card turns it over;
  * a right-click on a card (a swipe up on it by touch or pen) opens the card information on that side.
  *
@@ -93,7 +95,8 @@ interface Drag {
  * `aria-label`; `data-enlarged`; `data-bump` = start / end for a moment) holding `.gd-errata-viewer__bar`
  * (`data-share` = full / icon / hidden: how much room Share has) with `button.gd-errata-viewer__step` (`data-step` =
  * previous / next), `span.gd-errata-viewer__counter` (`aria-live`), `.gd-errata-viewer__flip-switch` (`role=group`)
- * > `button` (`data-original` = 1 / 0, `aria-pressed`), `gd-errata-info-toggle`, `button.gd-errata-viewer__share`
+ * > `button` (`data-original` = 1 / 0, and `previous` between them for a card with a previous version that isn't its
+ * original; `aria-pressed`), `gd-errata-info-toggle`, `button.gd-errata-viewer__share`
  * (`img`, `.gd-errata-viewer__share-label`) and its `.gd-errata-viewer__note` (`role=status`: "Link copied", or
  * `input` with the link), `button.gd-errata-viewer__enlarge` (`aria-pressed`); then `.gd-errata-viewer__keys` (the
  * keys' help, `hidden` until its (i) opens it) and `.gd-errata-viewer__reel` with a `gd-errata-frame` per frame
@@ -142,11 +145,23 @@ interface Drag {
           type="button"
           data-original="1"
           [title]="text.ORIGINAL_TITLE"
-          [attr.aria-pressed]="errata.showOriginal()"
-          (click)="errata.setShowOriginal(true)"
+          [attr.aria-pressed]="errata.showOriginal() && before() === 'original'"
+          (click)="errata.showBefore('original')"
         >
-          {{ text.ORIGINAL }}</button
-        ><button
+          {{ text.ORIGINAL }}
+        </button>
+        @if (hasPrevious()) {
+          <button
+            type="button"
+            data-original="previous"
+            [title]="text.BEFORE_PREVIOUS_TITLE"
+            [attr.aria-pressed]="errata.showOriginal() && before() === 'previous'"
+            (click)="errata.showBefore('previous')"
+          >
+            {{ text.BEFORE_PREVIOUS }}
+          </button>
+        }
+        <button
           type="button"
           data-original="0"
           [title]="text.PC_ERRATA_TITLE"
@@ -230,12 +245,14 @@ export class ErrataViewerComponent {
   private readonly shareLinks = inject(ShareLinks);
   private readonly cardInfo = inject(CardInfoService);
   private readonly cardImages = inject(CardImageService);
-  private readonly tables = inject(CARD_IMAGE_TABLES);
+  private readonly table = inject(CARD_IMAGE_TABLE);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly text = {
+    BEFORE_PREVIOUS,
+    BEFORE_PREVIOUS_TITLE,
     CLOSE_ENLARGED,
     EMPTY_HINT,
     ENLARGE,
@@ -268,6 +285,10 @@ export class ErrataViewerComponent {
   /** How much room Share has in the bar: its label, only its icon, or none (fitShare). */
   protected readonly shareRoom = signal<'full' | 'icon' | 'hidden'>('full');
   protected readonly shownId = computed(() => this.errata.shown()?.entry.id ?? null);
+  /** The card on show has a previous version that isn't its original: the switch offers both. */
+  protected readonly hasPrevious = computed(() => this.errata.images()?.hasPrevious ?? false);
+  /** The earlier version the card on show is compared with (its original, when it has no other). */
+  protected readonly before = computed(() => this.errata.images()?.beforeVersion ?? 'original');
   protected readonly note = computed(() => {
     const id = this.shownId();
     return id === null ? null : this.shareLinks.noteOf('errata', id);
@@ -293,6 +314,16 @@ export class ErrataViewerComponent {
     effect(() => {
       const shown = this.errata.shown();
       untracked(() => this.showOnReel(shown));
+    });
+
+    // Original | Previous: the frames on the reel stand beside the version asked for
+    effect(() => {
+      const version = this.errata.beforeVersion();
+      untracked(() =>
+        this.frames.update((frames) =>
+          frames.map((frame) => ({ ...frame, images: errataImages(this.table, frame.shown.entry, version) })),
+        ),
+      );
     });
 
     // Original | PC errata: the card turns, then shows the other side (setShowOriginal)
@@ -352,7 +383,7 @@ export class ErrataViewerComponent {
   private frameOf(shown: ErrataShown): ReelFrame {
     return {
       shown,
-      images: errataImages(this.tables, shown.entry),
+      images: errataImages(this.table, shown.entry, this.errata.beforeVersion()),
       readout: errataReadout(shown.entry),
       leaving: false,
     };

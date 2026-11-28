@@ -14,11 +14,13 @@ import { parseBlueprint } from '../../../core/cards/card-blueprint';
 import { asDrawn, cardDisplayData } from '../../../core/cards/card-display';
 import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
+import { CardPictures } from '../../../core/cards/card-pictures.service';
 import { siteImage } from '../../../core/platform/app-paths';
 import { ThemeService } from '../../../core/platform/theme.service';
 import { readCookie, writeCookie } from '../../../core/platform/cookies';
 import { cardElementOf } from '../card/card.component';
 import { DocumentPressDirective } from '../document-press/document-press.directive';
+import { NoImageCardComponent } from '../no-image-card/no-image-card.component';
 
 /** The dialog's title unless the page names the card (CardInfoDialog's, GempCardPreview.DEFAULT_TITLE). */
 export const CARD_INFO_TITLE = 'Card Information';
@@ -56,7 +58,7 @@ function isMetaSiteModifier(blueprintId: string): boolean {
 @Component({
   selector: 'gd-card-info',
   styleUrl: './card-info.component.css',
-  imports: [DocumentPressDirective, NgTemplateOutlet],
+  imports: [DocumentPressDirective, NgTemplateOutlet, NoImageCardComponent],
   host: { style: 'display: contents' },
   template: `
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- a <dialog> takes the focus -->
@@ -118,7 +120,12 @@ function isMetaSiteModifier(blueprintId: string): boolean {
         [attr.data-flippable]="v.flippable ? '' : null"
         [attr.data-foil]="v.data.foil ? '' : null"
       >
-        <img class="gd-card-info__image" [src]="flipped() && v.data.back ? v.data.back : v.data.image" alt="" />
+        @let picture = flipped() && v.data.back ? v.data.back : v.data.image;
+        @if (pictures.missing(picture)) {
+          <gd-no-image-card class="gd-card-info__image" [blueprintId]="v.data.blueprintId" [name]="v.data.name" />
+        } @else {
+          <img class="gd-card-info__image" [src]="picture" alt="" (error)="pictures.fail(picture)" />
+        }
         @if (v.data.overlayImage; as overlay) {
           <img class="gd-card-info__overlay" [src]="overlay" alt="" />
         }
@@ -133,6 +140,7 @@ function isMetaSiteModifier(blueprintId: string): boolean {
 export class CardInfoComponent {
   protected readonly info = inject(CardInfoService);
   private readonly images = inject(CardImageService);
+  protected readonly pictures = inject(CardPictures);
   private readonly theme = inject(ThemeService);
   private readonly document = inject(DOCUMENT);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -158,8 +166,12 @@ export class CardInfoComponent {
     const image = this.images.resolve(card.blueprintId, card.zone);
     return {
       // the card's own picture when the page gave it one (PC Errata's original of a revised card), as drawn
-      data: { ...asDrawn(cardDisplayData(image, card.overlayImage), card), image: card.imageUrl || image.imageUrl },
-      wikiUrl: image.hasWiki ? image.wikiUrl : null,
+      data: {
+        ...asDrawn(cardDisplayData(image, card.overlayImage), card),
+        image: card.imageUrl || image.imageUrl,
+        name: card.name ?? image.name,
+      },
+      wikiUrl: image.wikiUrl,
       flippable: !isMetaSiteModifier(image.bareBlueprint),
     };
   });

@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../../api/api-error';
-import { CARD_IMAGE_TABLES } from '../../../cards/card-data';
+import { CARD_IMAGE_TABLE } from '../../../cards/card-data';
 import { ImagePreloader } from '../../../platform/image-preloader.service';
 import { TimerHandle, Timers } from '../../../platform/timers';
 import { HallRoute } from '../../hall-links';
@@ -26,7 +26,7 @@ import {
   viewChips,
   withChosen,
 } from './errata-filter';
-import { errataImages, ErrataImages, errataPreview, ErrataPreview } from './errata-images';
+import { BeforeVersion, errataImages, ErrataImages, errataPreview, ErrataPreview } from './errata-images';
 import { counterText, ERRATA_SUBJECT, errataSummary, unknownCard } from './errata-messages';
 import {
   ErrataCatalog,
@@ -98,7 +98,7 @@ function sameRoute(a: HallRoute, b: HallRoute): boolean {
 @Injectable()
 export class PcErrataService {
   private readonly api = inject(ErrataApi);
-  private readonly tables = inject(CARD_IMAGE_TABLES);
+  private readonly table = inject(CARD_IMAGE_TABLE);
   private readonly timers = inject(Timers);
   private readonly preloader = inject(ImagePreloader);
 
@@ -138,8 +138,10 @@ export class PcErrataService {
   readonly selected = computed<ErrataEntry | null>(() => this.list()[this.index()] ?? null);
   /** The card in the viewer, or null for "nothing matches" (it lags the selection while the rows are skimmed). */
   readonly shown = signal<ErrataShown | null>(null);
-  /** The viewer shows the original rather than the PC version. */
+  /** The viewer shows the earlier version rather than the PC's. */
   readonly showOriginal = signal(false);
+  /** Which earlier version that is, for a card that has both: its original, or the one just before the PC's. */
+  readonly beforeVersion = signal<BeforeVersion>('original');
   /** Both versions side by side over the hall. */
   readonly enlarged = signal(false);
   /** The page was used, or opened from a link: from then on the address follows what is on show (updateHash). */
@@ -186,7 +188,7 @@ export class PcErrataService {
   });
   readonly images = computed<ErrataImages | null>(() => {
     const shown = this.shown();
-    return shown ? errataImages(this.tables, shown.entry) : null;
+    return shown ? errataImages(this.table, shown.entry, this.beforeVersion()) : null;
   });
   /** Where the page is: the card on show and the filters in use (PcErrata.buildHash). */
   readonly address = computed<HallRoute>(() => errataAddress(this.shown()?.entry.id ?? null, this.filters()));
@@ -456,7 +458,7 @@ export class PcErrataService {
       if (!entry) {
         continue;
       }
-      const images = errataImages(this.tables, entry);
+      const images = errataImages(this.table, entry, this.beforeVersion());
       for (const url of [images.after, images.before]) {
         if (url && !this.preloaded.has(url)) {
           this.preloaded.add(url);
@@ -483,6 +485,12 @@ export class PcErrataService {
     this.setShowOriginal(!this.showOriginal());
   }
 
+  /** Original | Previous (the switch): the earlier version the card is compared with, shown at once. */
+  showBefore(version: BeforeVersion): void {
+    this.beforeVersion.set(version);
+    this.setShowOriginal(true);
+  }
+
   /** Enlarge / Close: the card is shown again, as the PC version, in the other layout. */
   setEnlarged(on: boolean): void {
     this.enlarged.set(on);
@@ -496,6 +504,6 @@ export class PcErrataService {
   /** What the card preview shows for one side of the card on show, or null when it has no image. */
   preview(side: 'before' | 'after'): ErrataPreview | null {
     const shown = this.shown();
-    return shown ? errataPreview(this.tables, shown.entry, side) : null;
+    return shown ? errataPreview(this.table, shown.entry, side, this.beforeVersion()) : null;
   }
 }

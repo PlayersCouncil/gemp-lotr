@@ -34,6 +34,13 @@ gd-game-hall-dialogs .gd-game-hall-dialogs__item img {
   height: 150px;
 }
 
+/* A card without its picture, the size a card's picture is here */
+gd-game-hall-dialogs .gd-game-hall-dialogs__no-image {
+  height: 150px;
+  aspect-ratio: 357 / 497;
+  border-radius: 5%;
+}
+
 gd-game-hall-dialogs .gd-game-hall-dialogs__count {
   position: absolute;
   right: 2px;

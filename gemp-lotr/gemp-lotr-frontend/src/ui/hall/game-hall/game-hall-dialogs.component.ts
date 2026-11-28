@@ -1,5 +1,6 @@
 import { Component, inject, ViewEncapsulation } from '@angular/core';
 import { CardImageService } from '../../../core/cards/card-image.service';
+import { CardPictures } from '../../../core/cards/card-pictures.service';
 import { HallDeliveries } from '../../../core/hall/deliveries/hall-deliveries.service';
 import {
   announcementTitle,
@@ -20,6 +21,7 @@ import { HallQueuesService } from '../../../core/hall/queues/hall-queues.service
 import { HallReadyOffers } from '../../../core/hall/ready/hall-ready-offers.service';
 import { MarkupComponent } from '../../shared/chat/markup.component';
 import { DialogComponent } from '../../shared/dialog/dialog.component';
+import { NoImageCardComponent } from '../../shared/no-image-card/no-image-card.component';
 
 /**
  * The Game Hall's dialogs over whatever tab is shown (hallUi.js showDialog, showReadyCheckDialog, showReadyModal;
@@ -41,7 +43,7 @@ import { DialogComponent } from '../../shared/dialog/dialog.component';
   styleUrl: './game-hall-dialogs.component.css',
   // Not scoped: it sizes the dialogs it opens (their rules all start at gd-game-hall-dialogs)
   encapsulation: ViewEncapsulation.None,
-  imports: [DialogComponent, MarkupComponent],
+  imports: [DialogComponent, MarkupComponent, NoImageCardComponent],
   host: { style: 'display: contents' },
   template: `
     @for (dialog of dialogs.open(); track dialog.id) {
@@ -111,7 +113,16 @@ import { DialogComponent } from '../../shared/dialog/dialog.component';
         <div class="gd-game-hall-dialogs__items">
           @for (item of items.packs.concat(items.cards); track $index) {
             <span class="gd-game-hall-dialogs__item">
-              <img [src]="images.imageUrl(item.blueprintId)" alt="" />
+              @let picture = images.resolve(item.blueprintId);
+              @if (pictures.missing(picture.imageUrl)) {
+                <gd-no-image-card
+                  class="gd-game-hall-dialogs__no-image"
+                  [blueprintId]="item.blueprintId"
+                  [name]="picture.name"
+                />
+              } @else {
+                <img [src]="picture.imageUrl" alt="" (error)="pictures.fail(picture.imageUrl)" />
+              }
               @if (item.count > 1) {
                 <span class="gd-game-hall-dialogs__count">{{ item.count }}</span>
               }
@@ -175,6 +186,7 @@ export class GameHallDialogsComponent {
   protected readonly offers = inject(HallReadyOffers);
   protected readonly deliveries = inject(HallDeliveries);
   protected readonly images = inject(CardImageService);
+  protected readonly pictures = inject(CardPictures);
 
   protected readonly readyCheckTitle = READY_CHECK_TITLE;
   protected readonly readyWord = READY_CHECK_READY;

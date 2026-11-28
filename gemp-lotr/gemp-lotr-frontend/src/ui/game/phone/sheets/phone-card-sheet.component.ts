@@ -1,8 +1,10 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { CardPictures } from '../../../../core/cards/card-pictures.service';
 import { CardViews } from '../../../../core/cards/card-views.service';
 import { Sheet } from '../../../../core/game/phone/sheet';
 import { GameSession } from '../../../../core/game/session/game-session.service';
 import { GameCardViews } from '../../../../core/game/table/game-card-views';
+import { NoImageCardComponent } from '../../../shared/no-image-card/no-image-card.component';
 import { PhoneCardsComponent } from '../phone-cards.component';
 
 /**
@@ -14,16 +16,26 @@ import { PhoneCardsComponent } from '../phone-cards.component';
 @Component({
   selector: 'gd-phone-card-sheet',
   styleUrl: './phone-card-sheet.component.css',
-  imports: [PhoneCardsComponent],
+  imports: [NoImageCardComponent, PhoneCardsComponent],
   template: `
     @if (detail(); as d) {
-      <img
-        class="gd-phone-detail__image"
-        [attr.data-horizontal]="d.horizontal ? '' : null"
-        [src]="d.image"
-        alt=""
-        draggable="false"
-      />
+      @if (pictures.missing(d.image)) {
+        <gd-no-image-card
+          class="gd-phone-detail__image"
+          [attr.data-horizontal]="d.horizontal ? '' : null"
+          [blueprintId]="d.blueprintId"
+          [name]="d.name"
+        />
+      } @else {
+        <img
+          class="gd-phone-detail__image"
+          [attr.data-horizontal]="d.horizontal ? '' : null"
+          [src]="d.image"
+          alt=""
+          draggable="false"
+          (error)="pictures.fail(d.image)"
+        />
+      }
       @if (d.under.length > 0) {
         <h3>Under it ({{ d.under.length }})</h3>
         <gd-phone-cards class="gd-phone-sheet__cards" [cards]="d.under" />
@@ -34,6 +46,7 @@ import { PhoneCardsComponent } from '../phone-cards.component';
 export class PhoneCardSheetComponent {
   readonly sheet = input.required<Extract<Sheet, { kind: 'card' }>>();
 
+  protected readonly pictures = inject(CardPictures);
   private readonly session = inject(GameSession);
   private readonly gameViews = inject(GameCardViews);
   private readonly cardViews = inject(CardViews);
@@ -51,6 +64,12 @@ export class PhoneCardSheetComponent {
           .filter((c) => c.attachedTo === card.id || c.stackedOn === card.id)
           .map((c) => ({ card: c, under: [] }))
       : [];
-    return { image: view.imageUrl, horizontal: view.horizontal, under };
+    return {
+      image: view.imageUrl,
+      blueprintId: view.blueprintId,
+      name: view.name ?? null,
+      horizontal: view.horizontal,
+      under,
+    };
   });
 }

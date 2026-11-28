@@ -13,7 +13,9 @@ import {
   NEW_BADGE,
   NEW_BADGE_TITLE,
   NO_IMAGE,
+  BEFORE_PREVIOUS,
   NO_ORIGINAL_IMAGE,
+  NO_PREVIOUS_IMAGE,
   ORIGINAL,
   PC_ERRATA,
   revisionBadge,
@@ -82,13 +84,13 @@ export interface ErrataPreviewRequest {
       @if (full()) {
         <div class="gd-errata-frame__pair">
           <figure class="gd-errata-frame__figure">
-            <figcaption>{{ text.ORIGINAL }}</figcaption>
+            <figcaption>{{ beforeName() }}</figcaption>
             <div class="gd-errata-frame__cardbox" [title]="text.FIGURE_CARD_TITLE">
               <gd-errata-card
                 side="before"
                 [url]="images().before"
-                [alt]="text.ORIGINAL"
-                [missing]="text.NO_ORIGINAL_IMAGE"
+                [alt]="beforeName()"
+                [missing]="beforeMissing()"
                 (sized)="layout()"
                 (contextmenu)="contextMenu('before', $event)"
               />
@@ -125,8 +127,8 @@ export interface ErrataPreviewRequest {
               <gd-errata-card
                 side="before"
                 [url]="images().before"
-                [alt]="text.ORIGINAL"
-                [missing]="text.NO_ORIGINAL_IMAGE"
+                [alt]="beforeName()"
+                [missing]="beforeMissing()"
                 (sized)="layout()"
                 (contextmenu)="contextMenu('before', $event)"
               />
@@ -208,12 +210,17 @@ export class ErrataFrameComponent {
     NEW_BADGE,
     NEW_BADGE_TITLE,
     NO_IMAGE,
-    NO_ORIGINAL_IMAGE,
-    ORIGINAL,
     PC_ERRATA,
     STAT_ARROW,
     STAT_ARROW_LABEL,
   };
+  /** What the earlier version is called, and what stands in for its image when there is none. */
+  protected readonly beforeName = computed(() =>
+    this.images().beforeVersion === 'previous' ? BEFORE_PREVIOUS : ORIGINAL,
+  );
+  protected readonly beforeMissing = computed(() =>
+    this.images().beforeVersion === 'previous' ? NO_PREVIOUS_IMAGE : NO_ORIGINAL_IMAGE,
+  );
   protected readonly meta = computed(() => frameMeta(this.entry().coll, this.entry().culture, this.entry().type));
   protected readonly metaTitle = computed(() =>
     frameMetaTitle(this.entry().set, this.entry().setName, this.entry().cardNum),

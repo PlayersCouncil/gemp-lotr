@@ -10,7 +10,10 @@ export interface CardView<Ref = unknown> {
   ref: Ref;
   /** The card's role on the page, e.g. a card or a pack in the collection; the themes may tell them apart. */
   role: CardRole;
+  /** "" for a card with no picture: it is drawn as a "no image" card, as one whose picture doesn't load is. */
   imageUrl: string;
+  /** What the card is called, where it is known: a card drawn without its picture says it. */
+  name?: string | null;
   /** Landscape (a site), drawn wider than tall. */
   horizontal: boolean;
   /** Drawn with the errata marker. */

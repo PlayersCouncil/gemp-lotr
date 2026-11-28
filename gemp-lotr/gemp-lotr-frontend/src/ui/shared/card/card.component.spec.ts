@@ -4,6 +4,7 @@ import { CardActions } from '../../../core/cards/card-actions';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
 import { CardHover } from '../../../core/cards/card-hover.service';
+import { CardPictures } from '../../../core/cards/card-pictures.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { CardComponent, DRAG_UP_FOR_INFO, LONG_PRESS_MS } from './card.component';
 import { CardGestures, CardGesturePlace } from './card-gestures';
@@ -15,7 +16,7 @@ const CARD: CardView = {
   zone: 'COLLECTION',
   ref: { pageOwn: 'whatever the page put here' },
   role: 'card',
-  imageUrl: 'https://i.lotrtcgpc.net/decipher/LOTR01002.jpg',
+  imageUrl: 'https://cdn.test/wiki/original/EN/01/LOTR-EN01S002.0_card.jpg',
   horizontal: false,
   errata: false,
   foilImage: null,
@@ -99,6 +100,28 @@ describe('CardComponent', () => {
       expect(el.querySelector('.gd-card__errata, .gd-card__foil, .gd-card__overlay')).toBeNull();
       // No inline styles: its stylesheet draws it
       expect(el.getAttribute('style')).toBeNull();
+    });
+
+    it('draws a card that has no picture as a "no image" card with its name and blueprint ID', async () => {
+      const { el } = await render({ blueprintId: '9_99*', imageUrl: '', name: 'Nameless Thing, Of the Deep' });
+      expect(el.querySelector('img.gd-card__image')).toBeNull();
+      const face = el.querySelector('gd-no-image-card.gd-card__image')!;
+      expect(face.querySelector('.gd-no-image-card__label')!.textContent).toBe('No image');
+      expect(face.querySelector('.gd-no-image-card__name')!.textContent).toBe('Nameless Thing, Of the Deep');
+      expect(face.querySelector('.gd-no-image-card__id')!.textContent).toBe('9_99*');
+    });
+
+    it('draws a card whose picture does not load the same way, wherever that picture is shown', async () => {
+      const { fixture, el } = await render({ name: 'The One Ring, The Ruling Ring' });
+      el.querySelector('img.gd-card__image')!.dispatchEvent(new Event('error'));
+      await fixture.whenStable();
+      expect(el.querySelector('img.gd-card__image')).toBeNull();
+      expect(el.querySelector('gd-no-image-card .gd-no-image-card__id')!.textContent).toBe('1_2');
+      // Another card with the same picture doesn't ask for it again
+      const again = await render();
+      expect(again.el.querySelector('img.gd-card__image')).toBeNull();
+      expect(again.el.querySelector('.gd-no-image-card__name')).toBeNull();
+      expect(TestBed.inject(CardPictures).missing(CARD.imageUrl)).toBe(true);
     });
 
     it('shows the layers that apply', async () => {

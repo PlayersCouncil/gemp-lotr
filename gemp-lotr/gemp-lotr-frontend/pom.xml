@@ -67,8 +67,8 @@
                             <arguments>run lint</arguments>
                         </configuration>
                     </execution>
-                    <!-- Test and build go through the npm scripts, so their pretest/prebuild run
-                         scripts/extract-card-data.mjs (src/generated/card-data.json) first -->
+                    <!-- Lint, test and build go through the npm scripts, so their pre-scripts run
+                         scripts/extract-card-data.mjs (src/generated/card-images.json) first -->
                     <execution>
                         <id>npm-test</id>
                         <phase>test</phase>
