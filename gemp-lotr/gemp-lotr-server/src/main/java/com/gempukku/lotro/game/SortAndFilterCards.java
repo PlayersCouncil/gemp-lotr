@@ -9,6 +9,10 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.*;
 
 public class SortAndFilterCards {
+    // The deck builder lists "Support Area" beside the item classes.  It is a keyword and no PossessionClass, so it is
+    // read out of the itemclass values before they are parsed, and asks for cards with that keyword.
+    private static final String SupportAreaItemClass = "SUPPORT_AREA";
+
     public <T extends CardItem> List<T> process(String filter, Iterable<T> items, LotroCardBlueprintLibrary cardLibrary, LotroFormatLibrary formatLibrary) {
         if (filter == null)
             filter = "";
@@ -38,7 +42,9 @@ public class SortAndFilterCards {
         var keywords = getEnumFilter(Keyword.values(), Keyword.class, params.get("keyword"), true);
         var phases = getEnumFilter(Timeword.values(),Timeword.class, params.get("phase"), true);
         var races = getEnumFilter(Race.values(), Race.class, params.get("race"), true);
-        var itemClasses = getEnumFilter(PossessionClass.values(), PossessionClass.class, params.get("itemclass"), true);
+        List<String> itemClassArgs = params.get("itemclass") == null ? null : new ArrayList<>(params.get("itemclass"));
+        boolean supportAreaItems = itemClassArgs != null && itemClassArgs.remove(SupportAreaItemClass);
+        var itemClasses = getEnumFilter(PossessionClass.values(), PossessionClass.class, itemClassArgs, true);
 
         var twilight = getStat(params.get("twilight"));
         var twilightComparator = getSingleton(params.get("twilightcompare"));
@@ -232,8 +238,12 @@ public class SortAndFilterCards {
 
             }
 
-            if(!itemClasses.isEmpty() && !containsAnyClasses(card, itemClasses))
-                continue;
+            if(!itemClasses.isEmpty() || supportAreaItems) {
+                boolean listed = containsAnyClasses(card, itemClasses)
+                        || (supportAreaItems && card != null && card.hasKeyword(Keyword.SUPPORT_AREA));
+                if(!listed)
+                    continue;
+            }
 
             if(!nameWords.isEmpty() && !containsAllWords(GameUtils.getFullSanitizedName(card), nameWords))
                 continue;
