@@ -24,7 +24,244 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     // afterwards keeps them (a bonus its own ability gave it before the Star-glass, 10_13).
     private final Set<Modifier> _modifiersOfEffects = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    private final Set<Modifier> _skipSet = new HashSet<>();
+    // The modifiers currently being evaluated, which queries made during that evaluation skip.  Only ever a
+    // handful and checked on every query, so an identity-compared array.  No modifier overrides equals.
+    private final SkipSet _skipSet = new SkipSet();
+
+    /*
+     * Query cache.
+     *
+     * The engine repeats the same queries many times between one change to the game and the next, and each one
+     * walks every modifier of its kind.  The commonest -- strength, vitality, resistance, text removed, card type,
+     * has-keyword, keyword count, and whether a condition holds -- are cached per card (or per condition).
+     *
+     * Invalidation: each entry is stamped with the sum of two change counters, GameState's (board, cards,
+     * skirmishes, action memory, "as if" queries) and this class's (modifiers added or removed, limits used,
+     * wounds and draws counted).  An entry whose stamp is not the current sum is ignored.
+     *
+     * Skip set: a modifier being evaluated is skipped by queries made during its evaluation, so an answer can
+     * depend on what was being evaluated around it.  An answer is cached only if computing it met no skipped
+     * modifier, and it records which modifiers it consulted (a 256-bit mask by identity hash).  It is reused only
+     * when none of those is currently skipped.  A false positive in the mask only forces a recompute.
+     *
+     * Caching is off while any modifier has a SelfSpottingCondition: evaluating one changes its state.
+     *
+     * -Dgemp.modifierMemo=false disables the cache.  -Dgemp.modifierMemo=verify recomputes every cached answer on
+     * use and throws on a mismatch, which exposes any change the counters miss.
+     */
+    private static final String MEMO_MODE = System.getProperty("gemp.modifierMemo", "true");
+    private static final boolean MEMO = !"false".equals(MEMO_MODE), VERIFY = "verify".equals(MEMO_MODE);
+    private static final int K_STRENGTH = 0, K_VITALITY = 1, K_RESISTANCE = 2, K_TEXT_REMOVED = 3, K_CARD_TYPE = 4,
+            K_HAS_KEYWORD = 5, K_KEYWORD_COUNT = 6, K_CONDITION = 7;
+    private static final int SLOT_CARD_TYPE = 4, SLOT_HAS_KEYWORD = SLOT_CARD_TYPE + CardType.values().length,
+            SLOT_KEYWORD_COUNT = SLOT_HAS_KEYWORD + Keyword.values().length,
+            SLOTS = SLOT_KEYWORD_COUNT + Keyword.values().length;
+
+    private static final class Memo {
+        private long epoch = -1;
+        private int value;
+        private long met0, met1, met2, met3;
+    }
+
+    // This class's change counter, shared with the limit counters it hands out.
+    private final long[] _modifierEpoch = new long[1];
+    private int _selfSpotting;
+    // Cache state, not game state: transient, and rebuilt on demand.
+    private transient Map<PhysicalCard, Memo[]> _memos;
+    // Cached condition results.  One condition is evaluated for every card a query is asked about.
+    private transient Map<Object, Memo> _conditionMemos;
+    private transient long _met0, _met1, _met2, _met3;
+    private transient boolean _verifying;
+
+    /** False when the cache is disabled (-Dgemp.modifierMemo=false). */
+    public static boolean keepsAnswers() {
+        return MEMO;
+    }
+
+    /** True when cached answers are recomputed and compared on use (-Dgemp.modifierMemo=verify). */
+    public static boolean verifiesKeptAnswers() {
+        return VERIFY;
+    }
+
+    @Override
+    public long getChangeCount(LotroGame game) {
+        if (!MEMO || _selfSpotting > 0)
+            return -1;
+        return game.getGameState().getQueryEpoch() + _modifierEpoch[0];
+    }
+
+    private void countSelfSpotting() {
+        int count = 0;
+        for (List<Modifier> list : _modifiers.values())
+            for (Modifier modifier : list)
+                if (modifier.getCondition() instanceof SelfSpottingCondition)
+                    count++;
+        _selfSpotting = count;
+    }
+
+    private static int maskBit(Modifier modifier) {
+        final int hash = System.identityHashCode(modifier);
+        return (hash ^ (hash >>> 8) ^ (hash >>> 16)) & 255;
+    }
+
+    /** Whether a modifier is currently skipped.  Records it in the mask of the answer being computed. */
+    private boolean skipped(Modifier modifier) {
+        final int bit = maskBit(modifier);
+        switch (bit >> 6) {
+            case 0 -> _met0 |= 1L << bit;
+            case 1 -> _met1 |= 1L << bit;
+            case 2 -> _met2 |= 1L << bit;
+            default -> _met3 |= 1L << bit;
+        }
+        return _skipSet.contains(modifier);
+    }
+
+    private Memo recall(LotroGame game, PhysicalCard card, int slot, int kind, Object about) {
+        final Memo memo;
+        if (kind == K_CONDITION) {
+            memo = _conditionMemos == null ? null : _conditionMemos.get(about);
+        } else {
+            if (_memos == null)
+                return null;
+            final Memo[] ofCard = _memos.get(card);
+            if (ofCard == null)
+                return null;
+            memo = ofCard[slot];
+        }
+        if (memo == null || memo.epoch != game.getGameState().getQueryEpoch() + _modifierEpoch[0])
+            return null;
+        for (int i = 0; i < _skipSet._size; i++) {
+            final int bit = maskBit(_skipSet._modifiers[i]);
+            final long word = switch (bit >> 6) {
+                case 0 -> memo.met0;
+                case 1 -> memo.met1;
+                case 2 -> memo.met2;
+                default -> memo.met3;
+            };
+            if ((word & (1L << bit)) != 0)
+                return null;
+        }
+        // the enclosing answer depends on everything this one consulted
+        _met0 |= memo.met0;
+        _met1 |= memo.met1;
+        _met2 |= memo.met2;
+        _met3 |= memo.met3;
+        return memo;
+    }
+
+    private int workOut(LotroGame game, PhysicalCard card, int kind, Object about) {
+        return switch (kind) {
+            case K_STRENGTH -> workOutGetStrength(game, card);
+            case K_VITALITY -> workOutGetVitality(game, card);
+            case K_RESISTANCE -> workOutGetResistance(game, card);
+            case K_TEXT_REMOVED -> workOutHasTextRemoved(game, card) ? 1 : 0;
+            case K_CARD_TYPE -> workOutIsCardType(game, card, (CardType) about) ? 1 : 0;
+            case K_HAS_KEYWORD -> workOutHasKeyword(game, card, (Keyword) about) ? 1 : 0;
+            case K_CONDITION -> ((Condition) about).isFullfilled(game) ? 1 : 0;
+            default -> workOutGetKeywordCount(game, card, (Keyword) about);
+        };
+    }
+
+    private int ask(LotroGame game, PhysicalCard card, int slot, int kind, Object about) {
+        if (!MEMO || _verifying || _selfSpotting > 0 || card == null && kind != K_CONDITION)
+            return workOut(game, card, kind, about);
+        final Memo memo = recall(game, card, slot, kind, about);
+        if (memo != null) {
+            if (VERIFY) {
+                final int fresh;
+                _verifying = true;
+                try {
+                    fresh = workOut(game, card, kind, about);
+                } finally {
+                    _verifying = false;
+                }
+                if (fresh != memo.value)
+                    throw new IllegalStateException("A kept answer is stale: question " + kind
+                            + (about == null ? "" : " " + about) + (card == null ? "" : " of " + card.getBlueprintId()
+                            + " (card " + card.getCardId() + ", " + card.getZone() + ")") + " kept as " + memo.value
+                            + ", worked out as " + fresh + " in " + game.getGameState().getCurrentPhase());
+            }
+            return memo.value;
+        }
+        // the enclosing answer's mask so far; merged back with this answer's on the way out
+        final long met0 = _met0, met1 = _met1, met2 = _met2, met3 = _met3;
+        final long epoch = game.getGameState().getQueryEpoch() + _modifierEpoch[0];
+        final long hits = _skipSet._hits;
+        _met0 = _met1 = _met2 = _met3 = 0;
+        try {
+            final int value = workOut(game, card, kind, about);
+            if (_skipSet._hits == hits && _selfSpotting == 0
+                    && epoch == game.getGameState().getQueryEpoch() + _modifierEpoch[0]) {
+                Memo kept;
+                if (kind == K_CONDITION) {
+                    // bounded: conditions of removed modifiers are never looked up again
+                    if (_conditionMemos == null || _conditionMemos.size() > 4096)
+                        _conditionMemos = new IdentityHashMap<>();
+                    kept = _conditionMemos.computeIfAbsent(about, k -> new Memo());
+                } else {
+                    if (_memos == null)
+                        _memos = new IdentityHashMap<>();
+                    final Memo[] ofCard = _memos.computeIfAbsent(card, k -> new Memo[SLOTS]);
+                    kept = ofCard[slot];
+                    if (kept == null)
+                        ofCard[slot] = kept = new Memo();
+                }
+                kept.epoch = epoch;
+                kept.value = value;
+                kept.met0 = _met0;
+                kept.met1 = _met1;
+                kept.met2 = _met2;
+                kept.met3 = _met3;
+            }
+            return value;
+        } finally {
+            _met0 |= met0;
+            _met1 |= met1;
+            _met2 |= met2;
+            _met3 |= met3;
+        }
+    }
+
+
+    private static final class SkipSet {
+        private Modifier[] _modifiers = new Modifier[8];
+        private int _size;
+
+        // Counts lookups that hit.  An answer computed with no hit does not depend on the skip set.
+        private long _hits;
+
+        boolean contains(Modifier modifier) {
+            if (has(modifier)) {
+                _hits++;
+                return true;
+            }
+            return false;
+        }
+
+        private boolean has(Modifier modifier) {
+            for (int i = _size - 1; i >= 0; i--)
+                if (_modifiers[i] == modifier)
+                    return true;
+            return false;
+        }
+
+        void add(Modifier modifier) {
+            if (has(modifier))
+                return;
+            if (_size == _modifiers.length)
+                _modifiers = Arrays.copyOf(_modifiers, _size * 2);
+            _modifiers[_size++] = modifier;
+        }
+
+        void remove(Modifier modifier) {
+            for (int i = _size - 1; i >= 0; i--)
+                if (_modifiers[i] == modifier) {
+                    System.arraycopy(_modifiers, i + 1, _modifiers, i, _size - i - 1);
+                    _modifiers[--_size] = null;
+                    return;
+                }
+        }
+    }
     // The modifiers isInForce is working out, innermost last; the first _workingOutDepth entries are in use.
     private final List<WorkingOut> _workingOut = new ArrayList<>();
     private int _workingOutDepth = 0;
@@ -57,7 +294,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
         }
         LimitCounter limitCounter = limitCounterMap.get(prefix + card.getCardId());
         if (limitCounter == null) {
-            limitCounter = new DefaultLimitCounter();
+            limitCounter = new DefaultLimitCounter(_modifierEpoch);
             limitCounterMap.put(prefix + card.getCardId(), limitCounter);
         }
         return limitCounter;
@@ -72,7 +309,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
         }
         LimitCounter limitCounter = limitCounterMap.get(prefix + card.getCardId());
         if (limitCounter == null) {
-            limitCounter = new DefaultLimitCounter();
+            limitCounter = new DefaultLimitCounter(_modifierEpoch);
             limitCounterMap.put(prefix + card.getCardId(), limitCounter);
         }
         return limitCounter;
@@ -87,7 +324,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     public LimitCounter getUntilEndOfTurnLimitCounter(PhysicalCard card, String prefix) {
         LimitCounter limitCounter = _turnLimitCounters.get(prefix + card.getCardId());
         if (limitCounter == null) {
-            limitCounter = new DefaultLimitCounter();
+            limitCounter = new DefaultLimitCounter(_modifierEpoch);
             _turnLimitCounters.put(prefix + card.getCardId(), limitCounter);
         }
         return limitCounter;
@@ -102,7 +339,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     public LimitCounter getSiteLimitCounter(PhysicalCard card, String prefix) {
         LimitCounter limitCounter = _siteLimitCounters.get(prefix + card.getCardId());
         if (limitCounter == null) {
-            limitCounter = new DefaultLimitCounter();
+            limitCounter = new DefaultLimitCounter(_modifierEpoch);
             _siteLimitCounters.put(prefix + card.getCardId(), limitCounter);
         }
         return limitCounter;
@@ -113,11 +350,13 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
      * An exertion on arriving, which comes after this, belongs to the site arrived at (F-0146).
      */
     public void signalFellowshipMoved() {
+        _modifierEpoch[0]++;
         _siteLimitCounters.clear();
     }
 
     @Override
     public void addedWound(PhysicalCard card) {
+        _modifierEpoch[0]++;
         final int cardId = card.getCardId();
         final Integer previousWounds = _woundsPerPhaseMap.get(cardId);
         if (previousWounds == null)
@@ -136,15 +375,19 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     }
 
     private void removeModifiers(List<Modifier> modifiers) {
+        _modifierEpoch[0]++;
         for (List<Modifier> list : _modifiers.values())
             list.removeAll(modifiers);
         modifiers.forEach(_modifiersOfEffects::remove);
+        countSelfSpotting();
     }
 
     private void removeModifier(Modifier modifier) {
+        _modifierEpoch[0]++;
         for (List<Modifier> list : _modifiers.values())
             list.remove(modifier);
         _modifiersOfEffects.remove(modifier);
+        countSelfSpotting();
     }
 
     @Override
@@ -154,8 +397,11 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     }
 
     private void addModifier(Modifier modifier) {
+        _modifierEpoch[0]++;
         ModifierEffect modifierEffect = modifier.getModifierEffect();
         getEffectModifiers(modifierEffect).add(modifier);
+        if (modifier.getCondition() instanceof SelfSpottingCondition)
+            _selfSpotting++;
     }
 
     private List<Modifier> getModifiers(LotroGame game, ModifierEffect modifierEffect) {
@@ -207,7 +453,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     private List<Modifier> getKeywordModifiersAffectingCard(LotroGame game, ModifierEffect modifierEffect, Keyword keyword, PhysicalCard card, boolean evenIfHindered) {
         List<Modifier> modifiers = _modifiers.get(modifierEffect);
-        if (modifiers == null)
+        if (modifiers == null || modifiers.isEmpty())
             return Collections.emptyList();
 
         //A hindered card has no text and nothing applies to it.
@@ -215,7 +461,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
         if(!evenIfHindered && card != null && keyword != Keyword.HINDERED && game.getGameState().isHindered(card))
             return Collections.emptyList();
 
-        LinkedList<Modifier> liveModifiers = new LinkedList<>();
+        List<Modifier> liveModifiers = new ArrayList<>();
         for (Modifier modifier : modifiers) {
             boolean keywordMatches = false;
 
@@ -229,7 +475,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
             }
 
             if (keyword == null || keywordMatches) {
-                if (!_skipSet.contains(modifier)) {
+                if (!skipped(modifier)) {
                     if (isInForce(game, modifierEffect, modifier, card))
                         liveModifiers.add(modifier);
                 } else if (isAssumedInForce(modifier, card)) {
@@ -287,7 +533,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     private boolean worksOutInForce(LotroGame game, ModifierEffect modifierEffect, Modifier modifier, PhysicalCard card) {
         Condition condition = modifier.getCondition();
-        if (condition != null && !condition.isFullfilled(game))
+        if (condition != null && ask(game, null, 0, K_CONDITION, condition) == 0)
             return false;
         if (modifierEffect != ModifierEffect.TEXT_MODIFIER && modifier.getSource() != null
                 && !modifier.isNonCardTextModifier() && !_modifiersOfEffects.contains(modifier)
@@ -388,7 +634,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
         if (selfSpotting == null)
             return;
         for (Modifier modifier : selfSpotting) {
-            if (!_skipSet.contains(modifier)) {
+            if (!skipped(modifier)) {
                 _skipSet.add(modifier);
                 try {
                     modifier.getCondition().isFullfilled(game);
@@ -400,6 +646,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     }
 
     public void signalEndOfPhase(Phase phase) {
+        _modifierEpoch[0]++;
         List<Modifier> list = _untilEndOfPhaseModifiers.get(phase);
         if (list != null) {
             removeModifiers(list);
@@ -414,6 +661,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     }
 
     public void signalStartOfPhase(Phase phase) {
+        _modifierEpoch[0]++;
         List<Modifier> list = _untilStartOfPhaseModifiers.get(phase);
         if (list != null) {
             removeModifiers(list);
@@ -509,7 +757,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
     }
 
     private boolean affectsCardWithSkipSet(LotroGame game, PhysicalCard physicalCard, Modifier modifier) {
-        if (!_skipSet.contains(modifier) && physicalCard != null) {
+        if (!skipped(modifier) && physicalCard != null) {
             _skipSet.add(modifier);
             boolean result = modifier.affectsCard(game, physicalCard);
             _skipSet.remove(modifier);
@@ -521,6 +769,10 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public boolean hasTextRemoved(LotroGame game, PhysicalCard card) {
+        return ask(game, card, K_TEXT_REMOVED, K_TEXT_REMOVED, null) != 0;
+    }
+
+    private boolean workOutHasTextRemoved(LotroGame game, PhysicalCard card) {
         for (Modifier modifier : getModifiersAffectingCard(game, ModifierEffect.TEXT_MODIFIER, card)) {
             if (modifier.hasRemovedText(game, card))
                 return true;
@@ -538,6 +790,10 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public boolean hasKeyword(LotroGame game, PhysicalCard physicalCard, Keyword keyword) {
+        return ask(game, physicalCard, SLOT_HAS_KEYWORD + keyword.ordinal(), K_HAS_KEYWORD, keyword) != 0;
+    }
+
+    private boolean workOutHasKeyword(LotroGame game, PhysicalCard physicalCard, Keyword keyword) {
         return hasKeywordAsGiven(game, physicalCard, keyword)
                 && getKeywordGainLimit(game, physicalCard, keyword) > 0;
     }
@@ -575,7 +831,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
             if(keyword == Keyword.HINDERED || !hasKeyword(game, physicalCard, Keyword.HINDERED)) {
                 for (Modifier modifier : getKeywordModifiersAffectingCard(game, ModifierEffect.GIVE_KEYWORD_MODIFIER, keyword, physicalCard)) {
                     if (appliesKeywordModifier(game, physicalCard, modifier.getSource(), keyword)) {
-                        if (!_skipSet.contains(modifier)) {
+                        if (!skipped(modifier)) {
                             _skipSet.add(modifier);
                             try {
                                 if (modifier.hasKeyword(game, physicalCard, keyword))
@@ -609,6 +865,10 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public int getKeywordCount(LotroGame game, PhysicalCard physicalCard, Keyword keyword) {
+        return ask(game, physicalCard, SLOT_KEYWORD_COUNT + keyword.ordinal(), K_KEYWORD_COUNT, keyword);
+    }
+
+    private int workOutGetKeywordCount(LotroGame game, PhysicalCard physicalCard, Keyword keyword) {
         LoggingThreadLocal.logMethodStart(physicalCard, "getKeywordCount " + keyword.getHumanReadable());
         try {
             if (isCandidateForKeywordRemovalWithTextRemoval(game, physicalCard, keyword)
@@ -714,6 +974,10 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public int getStrength(LotroGame game, PhysicalCard physicalCard) {
+        return ask(game, physicalCard, K_STRENGTH, K_STRENGTH, null);
+    }
+
+    private int workOutGetStrength(LotroGame game, PhysicalCard physicalCard) {
         LoggingThreadLocal.logMethodStart(physicalCard, "getStrength");
         try {
             int result = physicalCard.getBlueprint().getStrength();
@@ -739,6 +1003,10 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public int getVitality(LotroGame game, PhysicalCard physicalCard) {
+        return ask(game, physicalCard, K_VITALITY, K_VITALITY, null);
+    }
+
+    private int workOutGetVitality(LotroGame game, PhysicalCard physicalCard) {
         LoggingThreadLocal.logMethodStart(physicalCard, "getVitality");
         try {
             int result = physicalCard.getBlueprint().getVitality() - game.getGameState().getWounds(physicalCard);
@@ -753,6 +1021,10 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public int getResistance(LotroGame game, PhysicalCard physicalCard) {
+        return ask(game, physicalCard, K_RESISTANCE, K_RESISTANCE, null);
+    }
+
+    private int workOutGetResistance(LotroGame game, PhysicalCard physicalCard) {
         LoggingThreadLocal.logMethodStart(physicalCard, "getResistance");
         try {
             int result = physicalCard.getBlueprint().getResistance();
@@ -874,6 +1146,14 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
 
     @Override
     public boolean isCardType(LotroGame game, PhysicalCard card, CardType cardType) {
+        // Fast path: with no modifier that adds a card type, the printed type is the answer.
+        final List<Modifier> additional = _modifiers.get(ModifierEffect.ADDITIONAL_CARD_TYPE);
+        if (additional == null || additional.isEmpty())
+            return card.getBlueprint().getCardType() == cardType;
+        return ask(game, card, SLOT_CARD_TYPE + cardType.ordinal(), K_CARD_TYPE, cardType) != 0;
+    }
+
+    private boolean workOutIsCardType(LotroGame game, PhysicalCard card, CardType cardType) {
         var types = getCardTypes(game, card);
         return types.contains(cardType);
     }
@@ -1398,6 +1678,7 @@ public class ModifiersLogic implements ModifiersEnvironment, ModifiersQuerying {
             if (game.getGameState().getCurrentPhase() != Phase.FELLOWSHIP)
                 return true;
             if (game.getGameState().getCurrentPhase() == Phase.FELLOWSHIP && _drawnThisPhaseCount < 4) {
+                _modifierEpoch[0]++;
                 _drawnThisPhaseCount++;
                 return true;
             } else {

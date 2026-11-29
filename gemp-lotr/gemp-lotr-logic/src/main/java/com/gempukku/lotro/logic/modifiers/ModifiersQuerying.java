@@ -13,6 +13,12 @@ import java.util.Map;
 import java.util.Set;
 
 public interface ModifiersQuerying {
+    /**
+     * The combined change count of the game state and the modifiers, or -1 when it cannot be relied on.  A check
+     * that found nothing to do at one count has nothing to do while the count is unchanged.
+     */
+    long getChangeCount(LotroGame game);
+
     LimitCounter getUntilEndOfPhaseLimitCounter(PhysicalCard card, Phase phase);
 
     LimitCounter getUntilEndOfPhaseLimitCounter(PhysicalCard card, String prefix, Phase phase);
