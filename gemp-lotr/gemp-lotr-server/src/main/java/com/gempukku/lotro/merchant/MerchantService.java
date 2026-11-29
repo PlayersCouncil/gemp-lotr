@@ -139,13 +139,14 @@ public class MerchantService {
     }
 
     public void merchantBuysCard(Player player, String blueprintId, int price) throws MerchantException, SQLException, IOException {
-        priceCards(player, Collections.singleton(new BasicCardItem(blueprintId)));
+        // The guarantee just made, not the one filed under the player's name: a second request of the same player's
+        // (a double click) may remove that one before this request takes the lock.
+        PriceGuarantee guarantee = priceCards(player, Collections.singleton(new BasicCardItem(blueprintId)));
 
         Date currentTime = new Date();
         Lock lock = _lock.writeLock();
         lock.lock();
         try {
-            PriceGuarantee guarantee = _priceGuarantees.get(player.getName());
 //            if (guarantee == null || guarantee.getDate().getTime() + _priceGuaranteeExpire < currentTime.getTime())
 //                throw new MerchantException("Price guarantee has expired");
             Integer guaranteedPrice = guarantee.getBuyPrices().get(blueprintId);
@@ -164,13 +165,13 @@ public class MerchantService {
     }
 
     public void merchantSellsCard(Player player, String blueprintId, int price) throws MerchantException, SQLException, IOException {
-        priceCards(player, Collections.singleton(new BasicCardItem(blueprintId)));
+        // The guarantee just made, as in merchantBuysCard
+        PriceGuarantee guarantee = priceCards(player, Collections.singleton(new BasicCardItem(blueprintId)));
 
         Date currentTime = new Date();
         Lock lock = _lock.writeLock();
         lock.lock();
         try {
-            PriceGuarantee guarantee = _priceGuarantees.get(player.getName());
 //            if (guarantee == null || guarantee.getDate().getTime() + _priceGuaranteeExpire < currentTime.getTime())
 //                throw new MerchantException("Price guarantee has expired");
             Integer guaranteedPrice = guarantee.getSellPrices().get(blueprintId);
