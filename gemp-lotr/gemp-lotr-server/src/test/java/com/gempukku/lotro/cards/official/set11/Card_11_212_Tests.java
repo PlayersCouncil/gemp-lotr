@@ -66,6 +66,34 @@ public class Card_11_212_Tests
 		);
 	}
 
+	// A Shadows-style path with forests at sites 4 and 5 and nowhere else.
+	protected VirtualTableScenario GetShadowsPathScenario() throws CardNotFoundException, DecisionResultInvalidException {
+		return new VirtualTableScenario(
+				new HashMap<>()
+				{{
+					put("lost", "11_212");
+					put("nelya", "2_84");
+					put("creeper", "8_75");
+					put("aragorn", "1_89");
+				}},
+				new HashMap<>()
+				{{
+					put("start", "11_230");     // Buckland Homestead
+					put("site2", "13_185");     // Abandoned Mine Shaft
+					put("site3", "11_234");     // Crags of Emyn Muil
+					put("site4", "11_266");     // Woody-End: Forest
+					put("site5", "11_239");     // Fangorn Glade: Forest; adds (1) for each Free Peoples weapon as the fellowship arrives
+					put("site6", "17_148");
+					put("site7", "12_187");     // Emyn Muil
+					put("site8", "18_138");
+					put("site9", "17_146");     // Falls of Rauros
+				}},
+				VirtualTableScenario.FOTRFrodo,
+				VirtualTableScenario.RulingRing,
+				VirtualTableScenario.Shadows
+		);
+	}
+
 	@Test
 	public void LostintheWoodsStatsAndKeywordsAreCorrect() throws DecisionResultInvalidException, CardNotFoundException {
 
@@ -229,6 +257,65 @@ public class Card_11_212_Tests
 		assertAttachedTo(lost2, boromir);
 		// Khamûl is no [wraith] minion.
 		assertEquals(12, scn.GetStrength(khamul));
+		assertEquals(10, scn.GetStrength(creeper));
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+	}
+
+	@Test
+	public void OnAShadowsPathForestsAtSites4And5BothCountWhenOnlyOneIsTheCurrentSite() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetShadowsPathScenario();
+
+		var lost = scn.GetShadowCard("lost");
+		var nelya = scn.GetShadowCard("nelya");
+		var creeper = scn.GetShadowCard("creeper");
+		var aragorn = scn.GetFreepsCard("aragorn");
+		scn.MoveCompanionsToTable(aragorn);
+
+		// On this path the Shadow player lays each new site as the fellowship moves to it.  Two moves on the
+		// first turn lay sites 2 and 3, neither a forest.
+		scn.StartGame(scn.GetFreepsSite("start"));
+		scn.FreepsPass();
+		scn.ShadowChooseCardBPFromSelection(scn.GetShadowSite("site2"));
+		scn.SkipToMovementDecision();
+		scn.FreepsChooseToMove();
+		scn.ShadowChooseCardBPFromSelection(scn.GetShadowSite("site3"));
+		scn.SkipToOtherPlayersTurn();
+		scn.SkipToOtherPlayersTurn();
+		assertEquals(3, scn.GetCurrentSiteNumber());
+
+		// The next turn's two moves lay Woody-End at site 4 and Fangorn Glade at site 5.  Those are the only
+		// forests among the five sites in play, and only Fangorn Glade is the current site.
+		scn.FreepsPass();
+		scn.ShadowChooseCardBPFromSelection(scn.GetShadowSite("site4"));
+		scn.SkipToMovementDecision();
+		scn.FreepsChooseToMove();
+		scn.ShadowChooseCardBPFromSelection(scn.GetShadowSite("site5"));
+		scn.MoveCardsToSupportArea(lost);
+		scn.MoveMinionsToTable(nelya, creeper);
+		scn.SkipToAssignments();
+		assertEquals(5, scn.GetCurrentSiteNumber());
+		assertEquals("Fangorn Glade", scn.GetCurrentSite().getBlueprint().getTitle());
+		assertEquals("Woody-End", scn.GetSite(4).getBlueprint().getTitle());
+		for (int i = 1; i <= 9; i++) {
+			var site = scn.GetSite(i);
+			if (i <= 5) {
+				assertEquals(i == 4 || i == 5, scn.HasKeyword(site, Keyword.FOREST));
+			} else {
+				assertNull(site);
+			}
+		}
+
+		scn.FreepsAssignToMinions(aragorn, nelya);
+		scn.ShadowAssignToMinions(aragorn, creeper);
+		scn.FreepsResolveSkirmish(aragorn);
+		scn.FreepsPass();
+		assertEquals(10, scn.GetStrength(nelya));
+		assertEquals(8, scn.GetStrength(creeper));
+
+		// +1 for each forest: both [wraith] minions skirmishing the bearer are +2.
+		scn.ShadowUseCardAction(lost);
+		assertAttachedTo(lost, aragorn);
+		assertEquals(12, scn.GetStrength(nelya));
 		assertEquals(10, scn.GetStrength(creeper));
 		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
 	}
