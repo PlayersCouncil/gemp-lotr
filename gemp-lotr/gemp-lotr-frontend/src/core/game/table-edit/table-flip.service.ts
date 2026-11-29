@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiError } from '../../api/api-error';
+import { failureWords } from '../../api/api-error';
 import { GempHttp } from '../../api/gemp-http.service';
 import { PageLifetime } from '../../platform/page-lifetime.service';
 import { DecisionGate, DecisionGates } from '../decision/decision-gate';
@@ -107,7 +107,7 @@ export class TableFlip implements DecisionGate {
         },
         error: (error: unknown) => {
           this.busy.set(false);
-          const text = ApiError.from(error).said ?? NOT_DONE;
+          const text = failureWords(error, NOT_DONE);
           this.problem.set(text);
           this.lifetime.later(() => {
             if (this.problem() === text) this.problem.set(null);

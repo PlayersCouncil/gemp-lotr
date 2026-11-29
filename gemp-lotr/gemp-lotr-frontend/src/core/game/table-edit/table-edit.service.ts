@@ -1,6 +1,6 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiError } from '../../api/api-error';
+import { failureWords } from '../../api/api-error';
 import { Notifier } from '../../notifier/notifier';
 import { gamePageUrl } from '../../platform/app-paths';
 import { PageCues } from '../../platform/page-cues';
@@ -217,7 +217,7 @@ export class TableEdit implements DecisionGate {
   }
 
   private refuse(error: unknown, at: EditPoint | null): void {
-    const problem: EditProblem = { text: ApiError.from(error).said ?? NOT_DONE, at };
+    const problem: EditProblem = { text: failureWords(error, NOT_DONE), at };
     this.problem.set(problem);
     this.lifetime.later(() => {
       if (this.problem() === problem) this.problem.set(null);

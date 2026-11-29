@@ -9,7 +9,8 @@ import { ScenarioEnd, ScenarioInfo } from '../scenario/scenario-events';
 import { ScenarioGuide } from '../scenario/scenario-guide.service';
 import { GameSession } from '../session/game-session.service';
 import { GameUndo } from '../undo/game-undo.service';
-import { NOT_DONE, PROBLEM_MS } from './table-edit.service';
+import { NO_ANSWER } from '../../api/api-error';
+import { PROBLEM_MS } from './table-edit.service';
 import { FLIP_PATH, OTHER_SEAT_PATH, TableFlip } from './table-flip.service';
 
 /** The default sandbox's info, in play, with the person giving the other seat to themselves (ef-notes Part 2 E). */
@@ -166,7 +167,7 @@ describe('TableFlip', () => {
       const again = flip.flip();
       posted(FLIP_PATH).error(new ProgressEvent('error'));
       expect(await again).toBe(false);
-      expect(flip.problem()).toBe(NOT_DONE);
+      expect(flip.problem()).toBe(NO_ANSWER);
     } finally {
       vi.useRealTimers();
     }

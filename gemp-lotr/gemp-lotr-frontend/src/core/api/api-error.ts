@@ -65,3 +65,19 @@ function saidIn(body: unknown): string | null {
 export function errorMessage(error: unknown, byStatus: Readonly<Record<number, string>> = {}): string {
   return byStatus[ApiError.from(error).status] ?? GENERIC_COMMUNICATION_ERROR;
 }
+
+/** Said when a call got no answer at all (the server is down, or the connection dropped). */
+export const NO_ANSWER = 'No answer from the server.';
+
+/**
+ * What to show for a failed call whose refusals come in the server's own words: those words; and where it gave none,
+ * what kind of failure it was, so that a server that broke does not read like a refusal with nothing to say.
+ */
+export function failureWords(error: unknown, fallback: string): string {
+  const failure = ApiError.from(error);
+  if (failure.said !== null) return failure.said;
+  if (failure.status === 0) return NO_ANSWER;
+  if (failure.status >= 500) return `Server error (${failure.status}): see the server log.`;
+  if (failure.status > 0) return `${fallback.replace(/\.$/, '')} (HTTP ${failure.status}).`;
+  return fallback;
+}
