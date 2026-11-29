@@ -135,8 +135,9 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
                 _hallServer.joinTableAsPlayer(tableId, resourceOwner, deckOwner, deckName);
                 responseWriter.writeXmlResponse(null);
             } catch (HallException e) {
+                // a refusal the player reads (table taken or gone, league limits, deck not valid...)
                 if (!IgnoreError(e))
-                    _log.error("Error response for " + request.uri(), e);
+                    _log.debug("Table join refused for " + request.uri() + ": " + e.getMessage());
                 responseWriter.writeXmlResponse(marshalException(e));
             }
             return;
@@ -155,7 +156,7 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
                 return;
             } catch (HallException ex) {
                 if(!IgnoreError(ex)) {
-                    _log.error("Error response for " + request.uri(), ex);
+                    _log.debug("Table join refused for " + request.uri() + ": " + ex.getMessage());
                 }
             }
             catch (Exception ex) {
@@ -239,8 +240,9 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
                     _hallServer.createNewTable(format, resourceOwner, deckOwner, deckName, timer, tableDesc, isInviteOnly, isPrivate, isHidden);
                     responseWriter.writeXmlResponse(null);
                 } catch (HallException e) {
+                    // a refusal the player reads (shutdown mode, league limits, deck not valid...)
                     if (!IgnoreError(e))
-                        _log.error(e);
+                        _log.debug("Table refused for " + request.uri() + ": " + e.getMessage());
                     responseWriter.writeXmlResponse(marshalException(e));
                 }
                 return;
@@ -262,9 +264,11 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
                     return;
                 }
                 catch (HallException ex) {
-                    _log.error(ex);
+                    if (!IgnoreError(ex))
+                        _log.debug("Table refused for " + request.uri() + ": " + ex.getMessage());
                 }
-                _log.error(e);
+                if (!IgnoreError(e))
+                    _log.debug("Table refused for " + request.uri() + ": " + e.getMessage());
                 responseWriter.writeXmlResponse(marshalException(e));
             }
         }
@@ -314,8 +318,9 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
                 responseWriter.writeXmlResponse(null);
             }
             catch (HallException e) {
+                // a refusal the player reads (shutdown mode, deck not valid, no bot deck for the format...)
                 if (!IgnoreError(e))
-                    _log.error(e);
+                    _log.debug("Bot table refused for " + request.uri() + ": " + e.getMessage());
                 responseWriter.writeXmlResponse(marshalException(e));
             }
         }
@@ -443,7 +448,7 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
                 responseWriter.writeXmlResponse(null);
             } catch (HallException e) {
                 if(!IgnoreError(e)) {
-                    _log.error("Error response for " + request.uri(), e);
+                    _log.debug("Early queue start refused for " + request.uri() + ": " + e.getMessage());
                 }
                 responseWriter.writeXmlResponse(marshalException(e));
             }
