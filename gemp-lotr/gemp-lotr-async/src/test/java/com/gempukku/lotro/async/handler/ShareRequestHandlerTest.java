@@ -5,7 +5,7 @@ import com.gempukku.lotro.async.ResponseWriter;
 import com.gempukku.lotro.game.LotroFormat;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
 import com.gempukku.lotro.patchnotes.PatchNotesLibrary;
-import com.gempukku.lotro.share.CardImages;
+import com.gempukku.lotro.images.CardImages;
 import com.gempukku.lotro.share.SharePages;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
 import io.netty.handler.codec.http.HttpMethod;

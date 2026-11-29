@@ -146,7 +146,9 @@ export class CollectionBrowser {
     const urls = new Set<string>();
     for (const item of page.items) {
       const image = this.images.resolve(item.blueprintId, item.kind === 'pack' ? 'pack' : item.side);
-      urls.add(image.imageUrl);
+      if (image.imageUrl) {
+        urls.add(image.imageUrl);
+      }
       if (item.kind === 'card' && image.errata) {
         urls.add(siteImage('errata-vertical.png'));
       }

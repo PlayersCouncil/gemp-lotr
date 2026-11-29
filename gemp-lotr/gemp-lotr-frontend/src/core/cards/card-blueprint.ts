@@ -1,57 +1,62 @@
 import { siteImage } from '../platform/app-paths';
 
 /**
- * Card image and blueprint rules, ported from the legacy js/gemp-022/cards/Card.js (static methods).
- * The lookup tables stay in the legacy data files and are turned into JSON at build time (card-data.ts), so adding
- * cards still means editing only those files. card-blueprint.parity.spec.ts runs the legacy Card.js against this port.
+ * Blueprint IDs and where a card's picture is.
+ *
+ * Every card's picture and wiki page come from the card image table (card-data.ts): built before each build from
+ * lotrtcg-card-data, so from the wiki, with Gemp's own pictures (products, the Future Prize). Nothing here works a
+ * picture's address out from a card's number. Which cards lie on their side is still told by number, as the legacy
+ * Card.js told it.
  *
  * Blueprint ID markers: "*" = foil, "^" = alternate image, "T" after the card number = tengwar, e.g. "1_2*", "1_2T".
  */
 
-export type ImageTable = Readonly<Record<string, string>>;
-
-/** The legacy lookup tables, by the global name each data file defines. */
-export interface CardImageTables {
-  /** cards/CardImages.js: card back and other special images */
-  fixedImages: ImageTable;
-  /** set40.js: 2nd edition fan set */
-  set40: ImageTable;
-  /** hobbit.js: Hobbit draft game */
-  hobbit: ImageTable;
-  /** PC_Cards.js: Players Council cards */
-  PCCards: ImageTable;
-  /** cards/PackImages.js: booster and starter product images */
-  packBlueprints: ImageTable;
+/** One card of the image table. Every field is left out when there is nothing to say. */
+export interface CardImageEntry {
+  /** Its picture: a path under the CDN's standard-size folder, or a whole address. */
+  readonly image?: string;
+  /** Its page on the wiki: the page's name in an address. */
+  readonly wiki?: string;
+  /** The picture of its tengwar printing. */
+  readonly tengwar?: string;
+  /** The picture is an errata'd printing of a card Decipher printed: drawn with the errata marker. */
+  readonly errata?: boolean;
+  /** The pictures of its earlier versions, oldest first (null where there is none): the errata viewer's "before". */
+  readonly history?: readonly (string | null)[];
+  /** What it is called, for a card with no wiki page to tell (one without a picture is drawn with its name). */
+  readonly name?: string;
 }
 
-const CARD_BACK_BLUEPRINT = '-1_1';
-const DECIPHER_IMAGES = 'https://i.lotrtcgpc.net/decipher/';
+/** src/generated/card-images.json (scripts/card-data/card-images.mjs builds it). */
+export interface CardImageTable {
+  /** The CDN's picture tree, and its standard-size folder in it. */
+  readonly cdn: string;
+  readonly size: string;
+  /** The wiki's pages. */
+  readonly wiki: string;
+  /** The back every card shares. */
+  readonly back: string;
+  readonly cards: Readonly<Record<string, CardImageEntry>>;
+  /** Cards whose picture Gemp serves itself. */
+  readonly local: Readonly<Record<string, string>>;
+  /** Booster and starter product pictures, by product name. */
+  readonly packs: Readonly<Record<string, string>>;
+}
+
 /** Absolute here: the legacy relative "images/..." would resolve against the Angular app's base URL. */
 const FUTURE_PRIZE_IMAGE = siteImage('future_prize.jpg');
 export const RULES_IMAGE = siteImage('rules.jpg');
+/** Set 404 holds the "Future Prize" placeholders handed out for promised prizes: one picture for all of them. */
+const FUTURE_PRIZE_SET = 404;
 
-/** Cards whose errata got a remade image, by set (Card.remadeErratas). */
-const REMADE_ERRATAS: Partial<Record<number, readonly number[]>> = {
-  0: [7],
-  1: [3, 12, 43, 46, 55, 109, 113, 138, 162, 211, 235, 263, 309, 318, 331, 338, 343, 360],
-  3: [48, 110],
-  4: [63, 236, 237, 352],
-  6: [39, 46, 85],
-  7: [10, 14, 66, 114, 133, 134, 135, 182, 284, 285, 289, 302, 357],
-  8: [20, 33, 69],
-  17: [15, 87, 96, 118],
-  18: [8, 12, 20, 25, 35, 48, 50, 55, 77, 78, 79, 80, 82, 94, 97, 133],
-};
-
-/** Set and card number, parsed like the legacy code: parseInt of the parts around the first "_". */
+/** Set and card number: the whole numbers around the first "_" (NaN where there is none). */
 export function parseBlueprint(blueprintId: string): { setNo: number; cardNo: number } {
   const separator = blueprintId.indexOf('_');
-  // substr(0, -1) in the legacy code yields "" (NaN) when there is no separator; keep that
   const setPart = separator >= 0 ? blueprintId.substring(0, separator) : '';
   return { setNo: parseInt(setPart, 10), cardNo: parseInt(blueprintId.substring(separator + 1), 10) };
 }
 
-/** Card.StripBlueprintId: removes the foil, alternate-image and tengwar markers. */
+/** Removes the foil, alternate-image and tengwar markers. */
 export function stripBlueprintId(blueprintId: string): string {
   return blueprintId
     .replace('*', '')
@@ -59,152 +64,104 @@ export function stripBlueprintId(blueprintId: string): string {
     .replace(/(_\d+)T/, '$1');
 }
 
-/** Card.GetFoil */
 export function isFoil(blueprintId: string): boolean {
   return blueprintId.includes('*', 2);
-}
-
-/** Card.GetAlternateImage */
-export function isAlternateImage(blueprintId: string): boolean {
-  return blueprintId.includes('^', 2);
 }
 
 export function isTengwar(blueprintId: string): boolean {
   return /(_\d+)T/.test(blueprintId);
 }
 
-/** The first table (in the data files' order) that has an image for this exact ID. */
-export function getFixedImage(tables: CardImageTables, blueprintId: string): string | null {
-  return (
-    lookup(tables.fixedImages, blueprintId) ??
-    lookup(tables.set40, blueprintId) ??
-    lookup(tables.hobbit, blueprintId) ??
-    lookup(tables.PCCards, blueprintId)
-  );
-}
-
-function lookup(table: ImageTable, key: string): string | null {
+function own<T>(table: Readonly<Record<string, T>>, key: string): T | null {
   return Object.hasOwn(table, key) ? (table[key] ?? null) : null;
 }
 
-/** Card.isPack */
-export function isPack(tables: CardImageTables, blueprintId: string): boolean {
-  return lookup(tables.packBlueprints, blueprintId) !== null;
+/** The table's card for a blueprint ID without markers, or null when it has none. */
+export function cardEntry(table: CardImageTable, bareBlueprint: string): CardImageEntry | null {
+  return own(table.cards, bareBlueprint);
 }
 
-/** Card.isPlaceholder: set 404 "Future Prize" placeholders, shown in collections but never addable to a deck. */
+export function isPack(table: CardImageTable, blueprintId: string): boolean {
+  return own(table.packs, blueprintId) !== null;
+}
+
+/** Set 404 "Future Prize" placeholders, shown in collections but never addable to a deck. */
 export function isPlaceholder(blueprintId: string | null): boolean {
   if (blueprintId == null) {
     return false;
   }
   const separator = blueprintId.indexOf('_');
-  return separator > 0 && parseInt(blueprintId.substring(0, separator), 10) === 404;
+  return separator > 0 && parseInt(blueprintId.substring(0, separator), 10) === FUTURE_PRIZE_SET;
 }
 
-/** The remade errata image, if this card has one. */
-function getErrataImage(setNo: number, cardNo: number): string | null {
-  const cards = REMADE_ERRATAS[setNo];
-  if (cards?.includes(cardNo)) {
-    return siteImage(`erratas/LOTR${formatCardNo(setNo, cardNo)}.jpg`);
-  }
-  return null;
+/** A picture of the table as an address: one given as a path is under the CDN's standard-size folder. */
+export function pictureUrl(table: CardImageTable, picture: string): string {
+  return /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(picture) ? picture : `${table.cdn}${table.size}${picture}`;
 }
 
-/** Card.isErrata */
-export function isErrata(blueprintId: string): boolean {
-  const { setNo, cardNo } = parseBlueprint(blueprintId);
-  return getErrataImage(setNo, cardNo) !== null;
-}
-
-/** Card.isIncomplete: sets 400-599 are in development (except 404), shown with their text instead of an image. */
-export function isIncomplete(blueprintId: string): boolean {
-  const { setNo } = parseBlueprint(blueprintId);
-  return setNo >= 400 && setNo < 600 && setNo !== 404;
-}
-
-/** Card.formatSetNo */
-function formatSetNo(setNo: number): string {
-  return setNo < 10 ? `0${setNo}` : `${setNo}`;
-}
-
-/** Card.formatCardNo */
-function formatCardNo(setNo: number, cardNo: number): string {
-  const setNoStr = formatSetNo(setNo);
-  if (cardNo < 10) {
-    return `${setNoStr}00${cardNo}`;
-  }
-  if (cardNo < 100) {
-    return `${setNoStr}0${cardNo}`;
-  }
-  return `${setNoStr}${cardNo}`;
-}
-
-/** Card.getMasterworksOffset */
-function getMasterworksOffset(setNo: number): number {
-  if (setNo === 17) {
-    return 148;
-  }
-  if (setNo === 18) {
-    return 140;
-  }
-  return 194;
-}
-
-/** Card.isMasterworks */
-function isMasterworks(setNo: number, cardNo: number): boolean {
-  switch (setNo) {
-    case 12:
-    case 13:
-      return cardNo > 194;
-    case 15:
-      return cardNo > 194 && cardNo < 204;
-    case 17:
-      return cardNo > 148;
-    case 18:
-      return cardNo > 140;
-    default:
-      return false;
-  }
-}
-
-/** Card.getImageUrl */
-export function getImageUrl(
-  tables: CardImageTables,
-  blueprintId: string,
-  tengwar = false,
-  ignoreErrata = false,
-): string {
-  const fixed = getFixedImage(tables, blueprintId);
+/**
+ * The picture of a card or product, for a blueprint ID without markers; "" when it has none (it is then drawn as a
+ * "no image" card: NoImageCardComponent). `tengwar` asks for the tengwar printing's, where the card has one.
+ */
+export function getImageUrl(table: CardImageTable, bareBlueprint: string, tengwar = false): string {
+  const fixed = own(table.local, bareBlueprint) ?? own(table.packs, bareBlueprint);
   if (fixed !== null) {
-    return fixed;
+    return pictureUrl(table, fixed);
   }
-  const pack = lookup(tables.packBlueprints, blueprintId);
-  if (pack !== null) {
-    return pack;
-  }
-
-  const { setNo, cardNo } = parseBlueprint(blueprintId);
-  if (setNo === 404) {
+  if (parseBlueprint(bareBlueprint).setNo === FUTURE_PRIZE_SET) {
     return FUTURE_PRIZE_IMAGE;
   }
+  const entry = cardEntry(table, bareBlueprint);
+  const picture = (tengwar ? entry?.tengwar : null) ?? entry?.image;
+  return picture ? pictureUrl(table, picture) : '';
+}
 
-  const errata = getErrataImage(setNo, cardNo);
-  if (errata !== null && !ignoreErrata) {
-    return errata;
+/** The card's page on the wiki, or null when it has none. */
+export function getWikiUrl(table: CardImageTable, bareBlueprint: string): string | null {
+  const page = cardEntry(table, bareBlueprint)?.wiki;
+  return page ? table.wiki + page : null;
+}
+
+/** "Gimli,_Dwarf_of_Erebor_(1U12)", "What_Are_They%3F_(1C119)": the page's name without its collector's info. */
+const WIKI_PAGE_NAME = /^(.*?)(?:_\([^()]*\))?$/;
+
+/**
+ * What the card is called, as far as the table tells: its name, or its wiki page's (which is written without accents);
+ * null when it tells neither. For a card drawn without its picture.
+ */
+export function getCardName(table: CardImageTable, bareBlueprint: string): string | null {
+  const entry = cardEntry(table, bareBlueprint);
+  if (entry?.name) {
+    return entry.name;
   }
-
-  const cardStr = isMasterworks(setNo, cardNo)
-    ? `${formatSetNo(setNo)}O0${cardNo - getMasterworksOffset(setNo)}`
-    : formatCardNo(setNo, cardNo);
-  return `${DECIPHER_IMAGES}LOTR${cardStr}${tengwar ? 'T' : ''}.jpg`;
+  const page = entry?.wiki ? WIKI_PAGE_NAME.exec(entry.wiki)?.[1] : null;
+  if (!page) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(page).replaceAll('_', ' ');
+  } catch {
+    return page.replaceAll('_', ' ');
+  }
 }
 
-/** Card.getBackSideUrl: every card currently shares the standard back. */
-export function getBackSideUrl(tables: CardImageTables): string {
-  return getImageUrl(tables, CARD_BACK_BLUEPRINT);
+/** Whether the card's picture is an errata'd printing (drawn with the errata marker). */
+export function isErrata(table: CardImageTable, bareBlueprint: string): boolean {
+  return cardEntry(table, bareBlueprint)?.errata === true;
 }
 
-/** Card.isZoneNeverHorizontal */
+/** The pictures of the card's earlier versions as addresses, oldest first; empty for a card that has none. */
+export function getEarlierImages(table: CardImageTable, bareBlueprint: string): readonly (string | null)[] {
+  const history = cardEntry(table, bareBlueprint)?.history ?? [];
+  return history.map((picture) => (picture ? pictureUrl(table, picture) : null));
+}
+
+/** Every card shares the standard back. */
+export function getBackSideUrl(table: CardImageTable): string {
+  return pictureUrl(table, table.back);
+}
+
+/** Zones that always show a card upright. */
 function isZoneNeverHorizontal(zone: string | null | undefined): boolean {
   return (
     zone === 'DECK' ||
@@ -217,7 +174,7 @@ function isZoneNeverHorizontal(zone: string | null | undefined): boolean {
 
 const between = (value: number, min: number, max: number): boolean => value >= min && value <= max;
 
-/** Card.isBlueprintHorizontal: sites and other landscape cards. */
+/** Sites and other landscape cards, by set and number. */
 export function isBlueprintHorizontal(blueprintId: string): boolean {
   const { setNo, cardNo } = parseBlueprint(blueprintId);
   switch (setNo) {
@@ -306,7 +263,6 @@ export function isBlueprintHorizontal(blueprintId: string): boolean {
   }
 }
 
-/** Card.isHorizontal */
 export function isHorizontal(blueprintId: string, zone?: string | null): boolean {
   return !isZoneNeverHorizontal(zone) && isBlueprintHorizontal(blueprintId);
 }

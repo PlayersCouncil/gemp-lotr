@@ -1,6 +1,7 @@
 package com.gempukku.lotro.share;
 
 import com.gempukku.lotro.common.DBDefs;
+import com.gempukku.lotro.images.CardImages;
 import com.gempukku.lotro.game.LotroCardBlueprintLibrary;
 import com.gempukku.lotro.game.LotroFormat;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
@@ -30,10 +31,11 @@ import static org.mockito.Mockito.when;
 
 public class SharePagesTest {
     private static final String ORIGIN = "https://play.lotrtcgpc.net";
-    private static final File WEB = new File("../gemp-lotr-async/src/main/web");
+    private static final String PICTURES = "https://cdn.test/wiki/original/";
 
     private static LotroCardBlueprintLibrary _cards;
     private static Path _notes;
+    private static Path _web;
     private static SharePages _pages;
 
     @BeforeClass
@@ -85,13 +87,26 @@ public class SharePagesTest {
         deck.setTargetFormat("Movie Block (PC)");
         SharePages.DeckSource decks = (owner, name) -> owner.equals("ketura") && name.equals("Elves & <Friends>") ? deck : null;
 
-        _pages = new SharePages(patchNotes, _cards, formats, new CardImages(WEB.isDirectory() ? WEB : null), decks);
+        // The card image table the app's build leaves in the web root: 99_999 is no card, 1_89 has no picture
+        _web = Files.createTempDirectory("share-web");
+        Files.createDirectories(_web.resolve("ng"));
+        Files.writeString(_web.resolve(CardImages.TABLE), """
+                {"cdn": "https://cdn.test/wiki/", "size": "original/", "cards": {
+                  "1_5": {"image": "EN/01/LOTR-EN01S005.0_card.jpg"},
+                  "51_5": {"image": "EN/01/LOTR-EN01S005.1_card.jpg"},
+                  "1_89": {"wiki": "Aragorn,_Ranger_of_the_North_(1R89)"},
+                  "1_290": {"image": "EN/01/LOTR-EN01S290.0_card.jpg"}
+                }, "local": {}, "packs": {}}
+                """, StandardCharsets.UTF_8);
+        _pages = new SharePages(patchNotes, _cards, formats, new CardImages(_web.toFile()), decks);
     }
 
     @AfterClass
     public static void tearDown() throws IOException {
-        try (Stream<Path> paths = Files.walk(_notes)) {
-            paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+        for (Path folder : List.of(_notes, _web)) {
+            try (Stream<Path> paths = Files.walk(folder)) {
+                paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+            }
         }
     }
 
@@ -186,8 +201,7 @@ public class SharePagesTest {
         assertTrue(page.description(), page.description().startsWith("Errata of Cleaving Blow (1C5), old and new side by side. Now: "));
         assertTrue(page.description(), page.description().length() <= SharePages.DESCRIPTION_LENGTH + 1);
         assertEquals("ng/help/errata/1_5", page.target());
-        if (WEB.isDirectory())
-            assertEquals("https://i.lotrtcgpc.net/errata/LOTR-EN01E005.1_card.jpg", page.image());   // PC_Cards.js
+        assertEquals(PICTURES + "EN/01/LOTR-EN01S005.1_card.jpg", page.image());   // the errata's picture
         assertFalse(page.largeImage());
         assertEquals("summary", meta(html(page, "u"), "twitter:card"));
 
@@ -215,10 +229,12 @@ public class SharePagesTest {
         SharePages.Page page = _pages.page("card", "1_5");
         assertEquals("Cleaving Blow", page.title());
         assertTrue(page.description(), page.description().startsWith("1C5. "));
-        assertEquals("https://i.lotrtcgpc.net/decipher/LOTR01005.jpg", page.image());
+        assertEquals(PICTURES + "EN/01/LOTR-EN01S005.0_card.jpg", page.image());
         assertEquals("ng/help?card=1_5", page.target());
-        assertEquals("Aragorn, Ranger of the North", _pages.page("card", "1_89").title());
-        // a card with no picture anywhere: the site's
+        // a card the table has no picture for: the site's
+        SharePages.Page unpictured = _pages.page("card", "1_89");
+        assertEquals("Aragorn, Ranger of the North", unpictured.title());
+        assertEquals(SharePages.DEFAULT_IMAGE, unpictured.image());
         assertEquals("A GEMP card", _pages.page("card", "99_999").title());
         assertNull(_pages.page("card", "Cleaving Blow"));
         assertNull(_pages.page("nope", "1_5"));
@@ -239,7 +255,7 @@ public class SharePagesTest {
         assertTrue(page.description(), page.description().startsWith("A deck by ketura for Movie Block (PC), with "));
         assertTrue(page.description(), page.description().endsWith(" as Ring-bearer. 2 cards in the draw deck."));
         assertEquals("/gemp-lotr-server/deck/html?id=" + java.net.URLEncoder.encode(code, StandardCharsets.UTF_8), page.target());
-        assertTrue(page.image(), page.image().startsWith("https://i.lotrtcgpc.net/"));
+        assertEquals(PICTURES + "EN/01/LOTR-EN01S290.0_card.jpg", page.image());   // the Ring-bearer's
         Document doc = html(page, "u");
         assertEquals("Elves & <Friends>", meta(doc, "og:title"));
         assertEquals(page.target(), doc.selectFirst("body a").attr("href"));

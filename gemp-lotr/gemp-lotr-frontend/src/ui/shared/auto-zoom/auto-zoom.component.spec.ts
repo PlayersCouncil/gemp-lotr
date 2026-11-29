@@ -63,7 +63,7 @@ describe('AutoZoomComponent', () => {
     expect(zoom.dataset['orientation']).toBe('vertical');
     expect(zoom.style.getPropertyValue('--gd-zoom-left')).toBe('185px');
     expect(zoom.style.getPropertyValue('--gd-zoom-width')).not.toBe('');
-    expect(zoom.querySelector<HTMLImageElement>('img.gd-zoom__image')!.src).toContain('LOTR01012');
+    expect(zoom.querySelector<HTMLImageElement>('img.gd-zoom__image')!.src).toContain('LOTR-EN01S012');
     hover.leave(source);
     step();
     expect(zoom.hidden).toBe(true);
@@ -79,7 +79,7 @@ describe('AutoZoomComponent', () => {
     step(HOVER_COOLDOWN_MS - 1);
     hover.enter(b, card('1_13'), box);
     step();
-    expect(zoom.querySelector<HTMLImageElement>('img')!.src).toContain('LOTR01013');
+    expect(zoom.querySelector<HTMLImageElement>('img')!.src).toContain('LOTR-EN01S013');
     hover.leave(b);
     step(HOVER_COOLDOWN_MS);
     hover.enter(a, card('1_12'), box);

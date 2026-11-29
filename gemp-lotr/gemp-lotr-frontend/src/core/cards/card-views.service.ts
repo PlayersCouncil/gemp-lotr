@@ -43,6 +43,7 @@ export class CardViews {
       ref: spec.ref,
       role: spec.role ?? 'card',
       imageUrl: image.imageUrl,
+      name: image.name,
       horizontal: image.horizontal,
       errata: !spec.noErrata && image.errata,
       foilImage: !spec.noFoil && image.foil ? this.foilImage : null,

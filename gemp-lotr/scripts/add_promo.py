@@ -6,18 +6,21 @@ Given the blueprint ID of the card being promo'd, this script:
 
   1. Finds the card definition (title/subtitle/type) in gemp-lotr-cards.
   2. Picks the next free fake ID in that set (X_Z, Z = highest number seen anywhere + 1),
-     checking card definitions, blueprintMapping.txt, PC_Cards.js and PC-Packs.hjson for collisions.
-  3. Appends the alias to gemp-lotr-cards/src/main/resources/blueprintMapping.txt
-  4. Appends the image URL to gemp-lotr-async/src/main/web/js/gemp-022/PC_Cards.js
-  5. Adds the promo to the requested packs in gemp-lotr-cards/src/main/resources/product/PC-Packs.hjson
-  6. If the base card is a site, marks the new ID horizontal in Card.isBlueprintHorizontal
-     (gemp-lotr-async/src/main/web/js/gemp-022/cards/Card.js)
-  7. Optionally renames/rotates the image file and uploads it with scp.
+     checking card definitions, blueprintMapping.txt, the legacy pages' PC_Cards.js and PC-Packs.hjson for collisions.
+  3. Appends the alias to gemp-lotr-cards/src/main/resources/blueprintMapping.txt, with the wiki's name for the
+     promo's picture as the line's third value (4_365,4_267,LOTR-EN04U267.0): the client and the server find the
+     picture on the CDN by that name (gemp-lotr-frontend/README.md, "Card data").
+  4. Adds the promo to the requested packs in gemp-lotr-cards/src/main/resources/product/PC-Packs.hjson
+  5. If the base card is a site, marks the new ID horizontal in the legacy pages' Card.isBlueprintHorizontal
+     (gemp-lotr-async/src/main/web/js/gemp-022/cards/Card.js), and says to do the same in the Angular app's
+     (gemp-lotr-frontend/src/core/cards/card-blueprint.ts), which this script does not edit.
+  6. Optionally renames/rotates the image file, ready to upload to the wiki under the picture's name. The picture
+     is served from the CDN once the wiki has it; this script uploads nothing.
 
 Usage examples:
 
   python scripts/add_promo.py 4_267 --comment "Eomer, TMOR FA - 2026-06 WC Circuit" --image C:\\promos\\eomer.jpg
-  python scripts/add_promo.py 4_267 --comment "..." --image eomer.jpg --upload gemp@test:/var/www/i/promos/
+  python scripts/add_promo.py 4_267 --comment "..." --picture LOTR-EN04H267.0   # name the picture yourself
   python scripts/add_promo.py --find "Rosie"            # look up a blueprint ID by title
   python scripts/add_promo.py 4_267 --check             # just report the next free ID and collisions
   python scripts/add_promo.py 4_267 --comment "..." --dry-run
@@ -30,11 +33,12 @@ import argparse
 import os
 import re
 import shutil
-import subprocess
 import sys
 import unicodedata
 
-IMAGE_HOST = "https://i.lotrtcgpc.net/promos/"
+# Where the CDN serves a picture the wiki holds: <CDN_PICTURES><language>/<set>/<picture>_card.jpg
+CDN_PICTURES = "https://cdn.lotrtcgpc.net/wiki/original/"
+PICTURE_RE = re.compile(r"^[A-Z]+-([A-Z]{2})([0-9A-Z]{2})[A-Z]\d{3}\.\d+$")
 DEFAULT_PACKS = ["(S)PC Promo Art Selection", "Random PC Full Art"]
 
 ID_RE = re.compile(r"^(\d+)_(\d+)$")
@@ -149,20 +153,23 @@ def scan_card_definitions(cards_dir):
 # ----------------------------------------------------------------------------------------------
 
 def scan_mapping(path):
-    """Returns (aliases {promoId: baseId}, all ids mentioned)."""
+    """Returns (aliases {promoId: baseId}, all ids mentioned, pictures {promoId: the picture its line names})."""
     aliases = {}
     ids = set()
+    pictures = {}
     for line in read_text(path).splitlines():
         s = line.strip()
         if not s or s.startswith("#"):
             continue
         parts = [p.strip() for p in s.split(",")]
-        if len(parts) != 2:
+        if len(parts) < 2:
             continue
         a, b = strip_id_suffix(parts[0]), strip_id_suffix(parts[1])
         aliases[a] = b
         ids.update([a, b])
-    return aliases, ids
+        if len(parts) > 2 and parts[2]:
+            pictures[a] = parts[2]
+    return aliases, ids, pictures
 
 
 PC_CARDS_ENTRY_RE = re.compile(r"""^\s*(?://\s*)?'(\d+_\d+)'\s*:\s*'([^']*)'""")
@@ -225,48 +232,34 @@ def collisions_for(bp, cards, mapping_ids, pc_card_ids, pack_ids):
 # Image naming
 # ----------------------------------------------------------------------------------------------
 
-def default_image_name(set_no, card_no, variant, pc_card_urls):
-    """LOTR-EN04U267.0_card.jpg; the revision counts how many promo images already exist for that base card."""
+def default_picture(set_no, card_no, variant, taken):
+    """LOTR-EN04U267.0: the wiki's name for the promo's picture. The revision counts the promo pictures of that
+    variant the base card already has (`taken`: the names in use, with or without _card.jpg and a folder)."""
     stem = "LOTR-EN%02d%s%03d." % (set_no, variant, card_no)
-    existing = [u for u in pc_card_urls.values() if os.path.basename(u).startswith(stem)]
     revs = []
-    for u in existing:
-        m = re.search(re.escape(stem) + r"(\d+)_card", u)
+    for name in taken:
+        m = re.match(re.escape(stem) + r"(\d+)(?:_card\b|$)", os.path.basename(name))
         if m:
             revs.append(int(m.group(1)))
     rev = (max(revs) + 1) if revs else 0
-    return "%s%d_card.jpg" % (stem, rev)
+    return "%s%d" % (stem, rev)
+
+
+def cdn_address(picture):
+    """Where the CDN serves the picture once the wiki has it."""
+    m = PICTURE_RE.match(picture)
+    return "%s%s/%s/%s_card.jpg" % (CDN_PICTURES, m.group(1), m.group(2), picture)
 
 
 # ----------------------------------------------------------------------------------------------
 # Edits
 # ----------------------------------------------------------------------------------------------
 
-def edit_mapping(text, comment, new_id, base_id):
+def edit_mapping(text, comment, new_id, base_id, picture):
     eol = eol_of(text)
     if not text.endswith(eol):
         text += eol
-    return text + "#" + comment + eol + new_id + "," + base_id + eol
-
-
-def edit_pc_cards(text, comment, new_id, url):
-    eol = eol_of(text)
-    lines = text.split(eol)
-    # The object literal ends with the last line that is just "}" (possibly followed by ";" or blank lines)
-    close_idx = None
-    for i in range(len(lines) - 1, -1, -1):
-        if lines[i].strip() in ("}", "};"):
-            close_idx = i
-            break
-    if close_idx is None:
-        sys.exit("Could not find the closing brace of the PCCards object in PC_Cards.js")
-    insert = ["\t//" + comment, "\t'" + new_id + "': '" + url + "',"]
-    # Drop whitespace-only lines before the closing brace and put back exactly one blank line
-    while close_idx > 0 and lines[close_idx - 1].strip() == "":
-        del lines[close_idx - 1]
-        close_idx -= 1
-    lines[close_idx:close_idx] = insert + [""]
-    return eol.join(lines)
+    return text + "#" + comment + eol + new_id + "," + base_id + "," + picture + eol
 
 
 def edit_packs(text, pack_names, comment, new_id):
@@ -399,16 +392,6 @@ def prepare_image(src, dest_name, rotate, is_site, dry_run):
     return dest
 
 
-def upload_image(path, target, dry_run):
-    cmd = ["scp", path, target if target.endswith("/") else target + "/"]
-    print("  Uploading: " + " ".join(cmd))
-    if dry_run:
-        return
-    result = subprocess.run(cmd)
-    if result.returncode != 0:
-        sys.exit("scp failed with exit code %d" % result.returncode)
-
-
 # ----------------------------------------------------------------------------------------------
 # Main
 # ----------------------------------------------------------------------------------------------
@@ -418,11 +401,12 @@ def main():
     ap.add_argument("base", nargs="?", help="blueprint ID of the card being promo'd, e.g. 4_267")
     ap.add_argument("--find", metavar="TEXT", help="search card titles/subtitles and print matching blueprint IDs")
     ap.add_argument("--comment", help="label used in every file, e.g. \"Eomer, TMOR FA - 2026-06 WC Circuit\"")
-    ap.add_argument("--image", help="local image file; renamed to the canonical name next to the original")
-    ap.add_argument("--image-url", help="use this exact URL instead of deriving one from the canonical name")
-    ap.add_argument("--variant", default="U", help="letter in the image name: U (default), H (holiday), O, ...")
+    ap.add_argument("--image", help="local image file; copied next to the original under the picture's name, "
+                                    "ready to upload to the wiki")
+    ap.add_argument("--picture", help="the wiki's name for the promo's picture (LOTR-EN04U267.0), instead of the "
+                                      "one derived from the base card and --variant")
+    ap.add_argument("--variant", default="U", help="letter in the picture's name: U (default), H (holiday), O, ...")
     ap.add_argument("--rotate", choices=["cw", "ccw"], help="rotate the image 90 degrees before use (sites)")
-    ap.add_argument("--upload", metavar="USER@HOST:/path/", help="scp the image to this folder after renaming")
     ap.add_argument("--packs", nargs="*", default=None,
                     help="packs to add the promo to (default: %s); pass --packs with no names to skip" % ", ".join(DEFAULT_PACKS))
     ap.add_argument("--check", action="store_true", help="only report the next free ID and collisions")
@@ -460,7 +444,7 @@ def main():
         sys.exit("Blueprint IDs look like 4_267; got %r" % args.base)
     set_no, card_no = int(m.group(1)), int(m.group(2))
 
-    aliases, mapping_ids = scan_mapping(paths.mapping)
+    aliases, mapping_ids, mapping_pictures = scan_mapping(paths.mapping)
     pc_card_urls = scan_pc_cards(paths.pc_cards_js)
     pack_ids = scan_packs(paths.packs)
 
@@ -492,37 +476,39 @@ def main():
     if args.check:
         return
 
-    if args.image_url:
-        image_name = os.path.basename(args.image_url)
-        url = args.image_url
+    if args.picture:
+        picture = args.picture
+        if not PICTURE_RE.match(picture):
+            sys.exit("A picture is named as the wiki names it, like LOTR-EN04U267.0; got %r" % picture)
     else:
-        image_name = default_image_name(set_no, card_no, args.variant, pc_card_urls)
-        url = IMAGE_HOST + image_name
-    print("Image:           %s" % url)
+        picture = default_picture(set_no, card_no, args.variant,
+                                  list(mapping_pictures.values()) + list(pc_card_urls.values()))
+    image_name = picture + "_card.jpg"
+    url = cdn_address(picture)
+    print("Picture:         %s  (%s)" % (picture, url))
 
     packs = DEFAULT_PACKS if args.packs is None else args.packs
     comment = args.comment
 
     # --- compute all edits first so a failure leaves nothing half-written ---
-    mapping_text = edit_mapping(read_text(paths.mapping), comment, new_id, base)
-    pc_cards_text = edit_pc_cards(read_text(paths.pc_cards_js), comment, new_id, url)
+    mapping_text = edit_mapping(read_text(paths.mapping), comment, new_id, base, picture)
     packs_text = edit_packs(read_text(paths.packs), packs, comment, new_id) if packs else None
     card_js_text, card_js_note = (edit_card_js_horizontal(read_text(paths.card_js), set_no, new_no) if is_site else (None, None))
 
     print("")
     print("Changes%s:" % (" (dry run)" if args.dry_run else ""))
-    print("  %s: +%s,%s" % (os.path.relpath(paths.mapping), new_id, base))
-    print("  %s: +'%s'" % (os.path.relpath(paths.pc_cards_js), new_id))
+    print("  %s: +%s,%s,%s" % (os.path.relpath(paths.mapping), new_id, base, picture))
     if packs:
         print("  %s: +1x%s in %s" % (os.path.relpath(paths.packs), new_id, ", ".join(packs)))
     else:
         print("  %s: (no packs requested)" % os.path.relpath(paths.packs))
     if is_site:
         print("  %s: %s (site -> horizontal)" % (os.path.relpath(paths.card_js), card_js_note))
+        print("  NOT DONE HERE: add %s to isBlueprintHorizontal in gemp-lotr-frontend/src/core/cards/card-blueprint.ts "
+              "as well, or the Angular pages draw it upright" % new_id)
 
     if not args.dry_run:
         write_text(paths.mapping, mapping_text)
-        write_text(paths.pc_cards_js, pc_cards_text)
         if packs_text is not None:
             write_text(paths.packs, packs_text)
         if card_js_text is not None and card_js_note != "already marked horizontal":
@@ -534,12 +520,9 @@ def main():
             sys.exit("Image file not found: " + args.image)
         print("Image file:")
         prepared = prepare_image(args.image, image_name, args.rotate, is_site, args.dry_run)
-        if args.upload:
-            upload_image(prepared, args.upload, args.dry_run)
-        else:
-            print("  Upload %s so that it is served at %s" % (prepared, url))
+        print("  Upload %s to the wiki as File:%s; the CDN then serves it at %s" % (prepared, image_name, url))
     else:
-        print("No --image given: make sure a file is served at %s" % url)
+        print("No --image given: upload the picture to the wiki as File:%s, so the CDN serves it at %s" % (image_name, url))
         if is_site:
             print("  (site card: the image must be landscape with upright text)")
 

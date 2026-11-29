@@ -84,6 +84,9 @@ export const counterText = (index: number, count: number) => (count ? `${index +
 export const FLIP_GROUP_LABEL = 'Which version the card shows';
 export const ORIGINAL = 'Original';
 export const ORIGINAL_TITLE = 'The card as Decipher printed it (O)';
+/** The version just before the PC's, where that isn't the original (the switch's middle button). */
+export const BEFORE_PREVIOUS = 'Previous';
+export const BEFORE_PREVIOUS_TITLE = 'The card as it was just before this errata';
 export const PC_ERRATA = 'PC errata';
 export const PC_ERRATA_TITLE = "The card as the Player's Council errata has it (O)";
 export const ENLARGE = 'Enlarge';
@@ -108,6 +111,7 @@ export const CARD_TITLE = 'Click (or press O) to see the other version; right-cl
 export const FIGURE_CARD_TITLE = 'Right-click to zoom';
 export const NO_IMAGE = 'No image';
 export const NO_ORIGINAL_IMAGE = 'No image of the original';
+export const NO_PREVIOUS_IMAGE = 'No image of the previous version';
 export const STAT_ARROW = '→';
 export const STAT_ARROW_LABEL = 'to';
 export const ENLARGED_ARROW = '→';
@@ -124,4 +128,6 @@ export const NAME_STAT = 'Name';
 export const TYPE_STAT = 'Type';
 
 /** The card preview's title for each side (PcErrata.previewArgs). */
-export const previewTitle = (name: string, original: boolean) => `${name}${original ? ' (original)' : ' (PC errata)'}`;
+const PREVIEW_VERSIONS = { original: 'original', previous: 'previous version', pc: 'PC errata' };
+export const previewTitle = (name: string, version: 'original' | 'previous' | 'pc') =>
+  `${name} (${PREVIEW_VERSIONS[version]})`;

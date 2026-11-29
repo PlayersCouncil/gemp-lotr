@@ -1,66 +1,33 @@
 #!/usr/bin/env node
-// Converts the legacy client's card image tables into src/generated/card-data.json, which the deck builder imports.
+// Makes the two generated files the app imports (src/generated/, gitignored):
 //
-// The tables stay in the legacy files (gemp-lotr-async/src/main/web/js/gemp-022/...), so adding a card image still
-// means editing only those files; this script runs before every `npm run build`, `npm start`, `npm test` (npm
-// pre-scripts, so also from Maven) and in docker/frontend-watch.sh.
+//   card-images.json  every card's picture on the CDN and its wiki page, built from a snapshot of lotrtcg-card-data
+//                     (scripts/card-data/snapshot.mjs), the card definitions, blueprintMapping.txt and Gemp's own
+//                     pictures (scripts/card-data/gemp-images.mjs); see scripts/card-data/card-images.mjs
+//   card-sides.json   the Shadow cards' blueprint ids, from the card definitions
 //
-// Usage: node scripts/extract-card-data.mjs [--check]
-//   --check  writes nothing; exits with 1 if the JSON is missing or out of date.
+// Run by npm before build, start, watch (which first bring the snapshot up to lotrtcg-card-data's latest data) and
+// before test, lint and typecheck (which use the snapshot there is, fetching one only when there is none); so also
+// from Maven and docker/frontend-watch.sh. A fetch that fails is reported and the snapshot already here is used.
+//
+// Usage: node scripts/extract-card-data.mjs [--no-pull] [--check]
+//   --no-pull  build from the snapshot there is; fetch only when there is none
+//   --check    writes nothing and fetches nothing; exits with 1 if a generated file is missing or out of date
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { buildCardImages, parseMapping } from './card-data/card-images.mjs';
+import { GEMP_IMAGES } from './card-data/gemp-images.mjs';
+import { pullSnapshot, readSnapshot, snapshotVersion } from './card-data/snapshot.mjs';
 
 const FRONTEND_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-/** The legacy client's web root. */
-export const LEGACY_WEB_DIR = resolve(FRONTEND_DIR, '../gemp-lotr-async/src/main/web');
-export const OUTPUT_FILE = resolve(FRONTEND_DIR, 'src/generated/card-data.json');
-/** The server's card definitions (HJSON), where each card's side is written. */
+/** Every card's picture and wiki page. Also copied into the built app (angular.json), where the server reads it. */
+export const IMAGES_FILE = resolve(FRONTEND_DIR, 'src/generated/card-images.json');
+/** The server's card definitions (HJSON), where each card's name and side are written. */
 export const CARD_DEFINITIONS_DIR = resolve(FRONTEND_DIR, '../gemp-lotr-cards/src/main/resources');
 /** The Shadow cards' blueprint ids, which the game's phone layout sorts after the Free Peoples ones. */
 export const SIDES_FILE = resolve(FRONTEND_DIR, 'src/generated/card-sides.json');
-
-/** Each legacy data file (under the web root) and the global table it defines, in the order the pages load them. */
-export const CARD_DATA_FILES = [
-  { file: 'js/gemp-022/cards/CardImages.js', table: 'fixedImages' },
-  { file: 'js/gemp-022/set40.js', table: 'set40' },
-  { file: 'js/gemp-022/hobbit.js', table: 'hobbit' },
-  { file: 'js/gemp-022/PC_Cards.js', table: 'PCCards' },
-  { file: 'js/gemp-022/cards/PackImages.js', table: 'packBlueprints' },
-];
-
-/**
- * Runs a legacy data file in an empty sandbox (no browser globals) and returns the table it defines. Works for both
- * `var` and `const` declarations. Throws unless the table is an object of strings.
- */
-export function evaluateTable(source, table, file = table) {
-  const script = new vm.Script(`${source}\n;typeof ${table} === 'undefined' ? undefined : ${table};`, {
-    filename: file,
-  });
-  const value = script.runInNewContext({}, { timeout: 5000 });
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${file} does not define the table "${table}"`);
-  }
-  const result = {};
-  for (const [key, image] of Object.entries(value)) {
-    if (typeof image !== 'string') {
-      throw new Error(`${file}: ${table}["${key}"] is not a string`);
-    }
-    result[key] = image;
-  }
-  return result;
-}
-
-/** All tables, keyed by their global name. */
-export function extractCardData(webDir = LEGACY_WEB_DIR) {
-  const tables = {};
-  for (const { file, table } of CARD_DATA_FILES) {
-    tables[table] = evaluateTable(readFileSync(resolve(webDir, file), 'utf8'), table, file);
-  }
-  return tables;
-}
 
 /**
  * The cultures and their side, as the server's Culture enum: a card's culture decides its side
@@ -93,15 +60,7 @@ const FREE_CULTURES = new Set(['dwarven', 'elven', 'gandalf', 'gondor', 'rohan',
  * compares the result with the server's.
  */
 export function extractShadowCards(definitionsDir = CARD_DEFINITIONS_DIR) {
-  const walk = (dir) =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-      entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith('.hjson') ? [join(dir, entry.name)] : [],
-    );
-  const files = walk(join(definitionsDir, 'cards')).sort();
-  if (files.length === 0) throw new Error(`No card definitions under ${definitionsDir}/cards`);
-  /** Per card: its culture and its own side, as written. */
-  const cards = new Map();
-  for (const file of files) readCards(readFileSync(file, 'utf8'), cards);
+  const cards = readDefinitions(definitionsDir);
   const shadow = new Set();
   for (const [id, { culture, side }] of cards) {
     const byCulture =
@@ -121,8 +80,21 @@ export function extractShadowCards(definitionsDir = CARD_DEFINITIONS_DIR) {
   return [...shadow].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 
+/** Every card the definitions (HJSON) hold, by blueprint id: its title, subtitle, culture and own side, as written. */
+export function readDefinitions(definitionsDir = CARD_DEFINITIONS_DIR) {
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? walk(join(dir, entry.name)) : entry.name.endsWith('.hjson') ? [join(dir, entry.name)] : [],
+    );
+  const files = walk(join(definitionsDir, 'cards')).sort();
+  if (files.length === 0) throw new Error(`No card definitions under ${definitionsDir}/cards`);
+  const cards = new Map();
+  for (const file of files) readCards(readFileSync(file, 'utf8'), cards);
+  return cards;
+}
+
 /**
- * Reads the cards of one definitions file (HJSON) into `cards`: each card's culture and side, its own fields only
+ * Reads the cards of one definitions file (HJSON) into `cards`: each card's name, culture and side, its own fields only
  * (one level inside it; deeper ones are a filter's or an effect's). Follows the braces rather than the indentation,
  * which differs between files; a quoteless value runs to the end of its line, so braces in a card's text don't count.
  */
@@ -149,12 +121,14 @@ function readCards(source, cards) {
       }
       if (value.startsWith('{') || value.startsWith('[')) {
         if (depth === 1 && value.startsWith('{') && /^[0-9]+_[0-9A-Za-z.]+$/.test(key)) {
-          card = { culture: null, side: null };
+          card = { title: null, subtitle: null, culture: null, side: null };
           cards.set(key, card);
         }
         depth += count(value, '{[') - count(value, '}]');
       } else if (depth === 2 && card !== null && (key === 'culture' || key === 'side')) {
         card[key] = value.replace(/^"|"$/g, '').trim().toLowerCase().replace(/_/g, ' ');
+      } else if (depth === 2 && card !== null && (key === 'title' || key === 'subtitle')) {
+        card[key] = plainText(value) || null;
       }
       continue;
     }
@@ -166,6 +140,13 @@ function readCards(source, cards) {
   }
 }
 
+/** A definition's value as text: without the quotes it may be written in. */
+function plainText(value) {
+  const text = value.trim();
+  const quoted = /^"(.*)"$/.exec(text) ?? /^'(.*)'$/.exec(text);
+  return quoted ? quoted[1].replace(/\\(["'\\])/g, '$1') : text;
+}
+
 function count(text, characters) {
   return [...text].filter((c) => characters.includes(c)).length;
 }
@@ -174,13 +155,55 @@ export function renderCardSides(shadow) {
   return JSON.stringify({ shadow }) + '\n';
 }
 
-export function renderCardData(tables) {
-  return JSON.stringify(tables, null, 1) + '\n';
+export function renderCardImages(table) {
+  return JSON.stringify(table, null, 1) + '\n';
 }
 
-function main(args) {
+/** The card image table from the snapshot there is, and what the build tells about it. */
+export function extractCardImages(snapshotDir, definitionsDir = CARD_DEFINITIONS_DIR) {
+  const { cards } = readSnapshot(snapshotDir);
+  return buildCardImages({
+    cards,
+    definitions: readDefinitions(definitionsDir),
+    copies: parseMapping(readFileSync(join(definitionsDir, 'blueprintMapping.txt'), 'utf8')),
+    gemp: GEMP_IMAGES,
+  });
+}
+
+/** How many cards without a picture the build names before it only counts them. */
+const NAMED_WITHOUT_PICTURE = 30;
+
+function tell(report, version) {
+  const listed = Object.entries({
+    'from lotrtcg-card-data': report.records + report.listedCopies,
+    'named in blueprintMapping.txt': report.namedPictures,
+    "copies with their card's picture": report.cardsPictures,
+    'named by the set': report.conventional,
+  })
+    .map(([what, count]) => `${count} ${what}`)
+    .join(', ');
+  console.log(`Card images (card data built ${version.builtAt}): ${listed}.`);
+  for (const note of report.notes) console.warn(`Card images: ${note}`);
+  if (report.noPicture.length > 0) {
+    const named = report.noPicture.slice(0, NAMED_WITHOUT_PICTURE).join(', ');
+    const more = report.noPicture.length - NAMED_WITHOUT_PICTURE;
+    console.warn(
+      `Card images: ${report.noPicture.length} cards have no picture and are drawn as "no image" cards: ${named}` +
+        (more > 0 ? `, and ${more} more` : ''),
+    );
+  }
+}
+
+async function main(args) {
+  const check = args.includes('--check');
+  if (!check && !(args.includes('--no-pull') && snapshotVersion())) {
+    const pulled = await pullSnapshot();
+    if (pulled.status === 'updated') console.log(`Card data: fetched the data built ${pulled.version.builtAt}.`);
+  }
+  const { table, report } = extractCardImages();
+  let changed = false;
   for (const [file, json] of [
-    [OUTPUT_FILE, renderCardData(extractCardData())],
+    [IMAGES_FILE, renderCardImages(table)],
     [SIDES_FILE, renderCardSides(extractShadowCards())],
   ]) {
     let current = null;
@@ -189,7 +212,7 @@ function main(args) {
     } catch {
       // missing: written below, or reported by --check
     }
-    if (args.includes('--check')) {
+    if (check) {
       if (current !== json) {
         console.error(`${file} is out of date; run: node scripts/extract-card-data.mjs`);
         process.exit(1);
@@ -200,10 +223,15 @@ function main(args) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, json);
       console.log(`Card data written to ${file}`);
+      changed = changed || file === IMAGES_FILE;
     }
   }
+  if (changed) tell(report, snapshotVersion());
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2));
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
 }

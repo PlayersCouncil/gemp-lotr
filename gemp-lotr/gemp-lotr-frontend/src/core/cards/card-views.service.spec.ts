@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { FoilSetting } from '../platform/foil-setting';
 import { CardImageService } from './card-image.service';
 import { CardViews } from './card-views.service';
+import { testPicture } from '../../testing/card-images';
 
 describe('CardViews', () => {
   beforeEach(() =>
@@ -19,7 +20,8 @@ describe('CardViews', () => {
       zone: 'FREE_PEOPLE',
       ref,
       role: 'card',
-      imageUrl: 'https://i.lotrtcgpc.net/decipher/LOTR01002.jpg',
+      imageUrl: testPicture('EN/01/LOTR-EN01S002.0_card.jpg'),
+      name: 'The One Ring, The Ruling Ring',
       horizontal: false,
       errata: false,
       foilImage: null,

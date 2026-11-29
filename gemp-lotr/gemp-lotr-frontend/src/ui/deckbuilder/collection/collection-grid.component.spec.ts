@@ -14,6 +14,7 @@ import { PAGE_QUERY_STRING } from '../../../core/platform/page-location';
 import { provideFakeNotifier } from '../../../testing/fake-notifier';
 import { CollectionGridComponent } from './collection-grid.component';
 import { containing, instanceOf } from '../../../testing/matchers';
+import { testPicture } from '../../../testing/card-images';
 
 describe('CollectionGridComponent', () => {
   let collection: CollectionBrowser;
@@ -58,7 +59,7 @@ describe('CollectionGridComponent', () => {
     expect(cards.map((c) => c.dataset['role'])).toEqual(['pack', 'selection', 'card', 'placeholder']);
     expect(cards.map((c) => c.querySelector('.gd-card__count')!.textContent)).toEqual(['2', '1', '2', '1']);
     expect(cards.map((c) => c.hasAttribute('data-borderless'))).toEqual([true, true, false, false]);
-    expect(cards[2].querySelector('img')!.src).toBe('https://i.lotrtcgpc.net/decipher/LOTR01001.jpg');
+    expect(cards[2].querySelector('img')!.src).toBe(testPicture('EN/01/LOTR-EN01S001.0_card.jpg'));
   });
 
   it("scales the cards by the player's card size in the compact layout only", async () => {

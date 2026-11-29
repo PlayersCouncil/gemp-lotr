@@ -4,6 +4,8 @@ import { CardActions } from '../../../core/cards/card-actions';
 import { CardView } from '../../../core/cards/card-view';
 import { CardHover } from '../../../core/cards/card-hover.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
+import { CardPictures } from '../../../core/cards/card-pictures.service';
+import { NoImageCardComponent } from '../no-image-card/no-image-card.component';
 import { CardGestures } from './card-gestures';
 
 /** How long a touch must be held on a card to show its details. */
@@ -24,13 +26,14 @@ export const DRAG_UP_FOR_INFO = 20;
  * DOM contract: `button.gd-card` with `data-role` (card, pack, selection, placeholder), `data-orientation`
  * (vertical, horizontal), and `data-errata`, `data-foil`, `data-borderless` when they apply, `data-tap-once` on a pack
  * (a double tap opens one: SecondTapGuard); inside,
- * `img.gd-card__image`, then `.gd-card__errata`, `img.gd-card__foil`, `img.gd-card__overlay` and `.gd-card__count`
+ * `img.gd-card__image` (or `gd-no-image-card.gd-card__image` for a card without its picture), then `.gd-card__errata`, `img.gd-card__foil`, `img.gd-card__overlay` and `.gd-card__count`
  * when they apply, then whatever layers its page puts in it (projected content: a game's tokens and numbers). Its group sizes it with `--gd-card-height` (from fitCards); it draws its border and layers.
  */
 @Component({
   // eslint-disable-next-line @angular-eslint/component-selector -- a real <button>, so a card is focusable and clickable
   selector: 'button[gdCard]',
   styleUrl: './card.component.css',
+  imports: [NoImageCardComponent],
   host: {
     type: 'button',
     class: 'gd-card',
@@ -53,7 +56,17 @@ export const DRAG_UP_FOR_INFO = 20;
     '(dragstart)': '$event.preventDefault()',
   },
   template: `
-    <img class="gd-card__image" [src]="card().imageUrl" alt="" draggable="false" />
+    @if (pictures.missing(card().imageUrl)) {
+      <gd-no-image-card class="gd-card__image" [blueprintId]="card().blueprintId" [name]="card().name ?? null" />
+    } @else {
+      <img
+        class="gd-card__image"
+        [src]="card().imageUrl"
+        alt=""
+        draggable="false"
+        (error)="pictures.fail(card().imageUrl)"
+      />
+    }
     @if (card().errata) {
       <span class="gd-card__errata" aria-hidden="true"></span>
     }
@@ -72,6 +85,7 @@ export const DRAG_UP_FOR_INFO = 20;
 export class CardComponent {
   readonly card = input.required<CardView>({ alias: 'gdCard' });
 
+  protected readonly pictures = inject(CardPictures);
   private readonly actions = inject(CardActions);
   private readonly info = inject(CardInfoService);
   private readonly hover = inject(CardHover);
