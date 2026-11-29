@@ -137,6 +137,14 @@ public class LotroServer extends AbstractServer {
         return "Game" + gameId;
     }
 
+    /**
+     * Whether the bot has a deck of its own for this format.  Where it has none, a solo game needs a deck named for
+     * the bot to play.
+     */
+    public boolean botHasOwnDeck(LotroFormat format) {
+        return _botService.hasBotParticipant(format);
+    }
+
     public LotroGameMediator createNewGame(String tournamentName, final LotroGameParticipant[] participants, GameSettings gameSettings, GameExtraInfo extraInfo) {
         _lock.writeLock().lock();
         try {

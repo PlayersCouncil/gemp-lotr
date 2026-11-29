@@ -6,6 +6,7 @@ import com.gempukku.lotro.collection.CollectionsManager;
 import com.gempukku.lotro.db.vo.CollectionType;
 import com.gempukku.lotro.game.*;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
+import com.gempukku.lotro.merchant.MerchantException;
 import com.gempukku.lotro.merchant.MerchantService;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpRequest;
@@ -56,6 +57,12 @@ public class MerchantRequestHandler extends LotroServerRequestHandler implements
         }
     }
 
+    // A refusal the player reads (card not owned, not enough currency, item not tradeable...)
+    private void writeRefusal(HttpRequest request, ResponseWriter responseWriter, MerchantException exp) throws Exception {
+        _log.debug("Merchant refused " + request.uri() + ": " + exp.getMessage());
+        responseWriter.writeXmlResponse(marshalException(exp));
+    }
+
     private void tradeInFoil(HttpRequest request, ResponseWriter responseWriter) throws Exception {
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
         try {
@@ -65,6 +72,8 @@ public class MerchantRequestHandler extends LotroServerRequestHandler implements
             try {
                 _merchantService.tradeForFoil(resourceOwner, blueprintId);
                 responseWriter.writeHtmlResponse("OK");
+            } catch (MerchantException exp) {
+                writeRefusal(request, responseWriter, exp);
             } catch (Exception exp) {
                 _log.error("Error response for " + request.uri(), exp);
                 responseWriter.writeXmlResponse(marshalException(exp));
@@ -89,6 +98,8 @@ public class MerchantRequestHandler extends LotroServerRequestHandler implements
             try {
                 _merchantService.merchantBuysCard(resourceOwner, blueprintId, price);
                 responseWriter.writeHtmlResponse("OK");
+            } catch (MerchantException exp) {
+                writeRefusal(request, responseWriter, exp);
             } catch (Exception exp) {
                 _log.error("Error response for " + request.uri(), exp);
                 responseWriter.writeXmlResponse(marshalException(exp));
@@ -114,6 +125,8 @@ public class MerchantRequestHandler extends LotroServerRequestHandler implements
             try {
                 _merchantService.merchantSellsCard(resourceOwner, blueprintId, price);
                 responseWriter.writeHtmlResponse("OK");
+            } catch (MerchantException exp) {
+                writeRefusal(request, responseWriter, exp);
             } catch (Exception exp) {
                 _log.error("Error response for " + request.uri(), exp);
                 responseWriter.writeXmlResponse(marshalException(exp));
