@@ -201,7 +201,9 @@ public class LotroGameMediator {
     }
 
     public String produceCardInfo(Player player, int cardId) {
-        _readLock.lock();
+        // The write lock: these queries mutate ModifiersLogic (its skip set and its cache), so two of them
+        // must not run concurrently.
+        _writeLock.lock();
         try {
             PhysicalCard card = _lotroGame.getGameState().findCardById(cardId);
             if (card == null || card.getZone() == null)
@@ -342,7 +344,7 @@ public class LotroGameMediator {
                 return null;
             }
         } finally {
-            _readLock.unlock();
+            _writeLock.unlock();
         }
     }
 
