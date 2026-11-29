@@ -475,7 +475,13 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
 
         if (shareCode != null)
         {
-            String code = new String(Base64.getDecoder().decode(shareCode), StandardCharsets.UTF_8);
+            String code;
+            try {
+                code = new String(Base64.getDecoder().decode(shareCode), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                // not a share code this server made (a mistyped or cut-short link)
+                throw new HttpProcessingException(400);
+            }
             String[] fields = code.split("\\|");
             if(fields.length != 2)
                 throw new HttpProcessingException(400);
