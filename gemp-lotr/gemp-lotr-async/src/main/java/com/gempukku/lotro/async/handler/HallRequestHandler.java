@@ -328,7 +328,7 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
             if(!IgnoreError(ex)) {
                 _log.error("Error response for " + request.uri(), ex);
             }
-            responseWriter.writeXmlResponse(marshalException(new HallException("Failed to create table. The bot only supports Fellowship Block format.")));
+            responseWriter.writeXmlResponse(marshalException(new HallException("Failed to create table. Please try again later.")));
         }
         finally {
             postDecoder.destroy();

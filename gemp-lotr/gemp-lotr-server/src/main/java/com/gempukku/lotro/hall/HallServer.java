@@ -375,6 +375,11 @@ public class HallServer extends AbstractServer {
         if (botDeckName != null && !botDeckName.isEmpty()) {
             botDeck = validateUserAndDeck(gameSettings.format(), player, botDeckName, gameSettings.collectionType(), gameSettings.league());
         }
+        else if (!_lotroServer.botHasOwnDeck(gameSettings.format())) {
+            // Refused here, before the table exists: the game could not be created for it
+            throw new HallException("The bot has no deck of its own for " + gameSettings.format().getName()
+                    + ". Choose a Bot Deck for it to play, or a format the bot has decks for.");
+        }
 
         _hallDataAccessLock.writeLock().lock();
         try {
