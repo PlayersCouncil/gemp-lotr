@@ -190,7 +190,7 @@
 		]
 	}
 
-        {
+ 	{
 		name: (S)KSSealed-S1
 		type: selection
 		selectionCount: 1
