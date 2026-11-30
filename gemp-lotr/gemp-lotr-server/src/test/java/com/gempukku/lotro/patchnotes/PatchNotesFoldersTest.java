@@ -1,6 +1,6 @@
 package com.gempukku.lotro.patchnotes;
 
-import com.gempukku.lotro.share.CardImages;
+import com.gempukku.lotro.images.CardImages;
 import com.gempukku.lotro.share.SharePages;
 import org.junit.After;
 import org.junit.Before;

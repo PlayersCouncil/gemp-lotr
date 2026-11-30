@@ -163,6 +163,41 @@ public class TableHolder {
         return result;
     }
 
+    /** Whether this player sits at a table that is waiting to fill, or is in a game that is not over. */
+    public boolean isPlayerSeated(String playerName) {
+        for (GameTable awaitingTable : awaitingTables.values()) {
+            if (awaitingTable.hasPlayer(playerName))
+                return true;
+        }
+        for (GameTable runningTable : runningTables.values()) {
+            LotroGameMediator game = runningTable.getLotroGameMediator();
+            if (game != null && !game.isFinished() && game.getPlayersPlaying().contains(playerName))
+                return true;
+        }
+        return false;
+    }
+
+    /** How many tables still waiting for players this player sits at. */
+    public int waitingTablesOf(String playerName) {
+        int tables = 0;
+        for (GameTable awaitingTable : awaitingTables.values()) {
+            if (awaitingTable.hasPlayer(playerName))
+                tables++;
+        }
+        return tables;
+    }
+
+    /** The games at the hall's tables that this player is playing in and that are not over. */
+    public List<LotroGameMediator> gamesPlayedBy(String playerName) {
+        List<LotroGameMediator> games = new ArrayList<>();
+        for (GameTable runningTable : runningTables.values()) {
+            LotroGameMediator game = runningTable.getLotroGameMediator();
+            if (game != null && !game.isFinished() && game.getPlayersPlaying().contains(playerName))
+                games.add(game);
+        }
+        return games;
+    }
+
     private void verifyNotPlayingLeagueGame(Player player, League league) throws HallException {
         for (GameTable awaitingTable : awaitingTables.values()) {
             if (league.equals(awaitingTable.getGameSettings().league())

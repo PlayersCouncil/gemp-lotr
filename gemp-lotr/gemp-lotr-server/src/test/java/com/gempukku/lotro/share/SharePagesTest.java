@@ -1,6 +1,7 @@
 package com.gempukku.lotro.share;
 
 import com.gempukku.lotro.common.DBDefs;
+import com.gempukku.lotro.images.CardImages;
 import com.gempukku.lotro.game.LotroCardBlueprintLibrary;
 import com.gempukku.lotro.game.LotroFormat;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
@@ -30,10 +31,11 @@ import static org.mockito.Mockito.when;
 
 public class SharePagesTest {
     private static final String ORIGIN = "https://play.lotrtcgpc.net";
-    private static final File WEB = new File("../gemp-lotr-async/src/main/web");
+    private static final String PICTURES = "https://cdn.test/wiki/original/";
 
     private static LotroCardBlueprintLibrary _cards;
     private static Path _notes;
+    private static Path _web;
     private static SharePages _pages;
 
     @BeforeClass
@@ -85,13 +87,26 @@ public class SharePagesTest {
         deck.setTargetFormat("Movie Block (PC)");
         SharePages.DeckSource decks = (owner, name) -> owner.equals("ketura") && name.equals("Elves & <Friends>") ? deck : null;
 
-        _pages = new SharePages(patchNotes, _cards, formats, new CardImages(WEB.isDirectory() ? WEB : null), decks);
+        // The card image table the app's build leaves in the web root: 99_999 is no card, 1_89 has no picture
+        _web = Files.createTempDirectory("share-web");
+        Files.createDirectories(_web.resolve("ng"));
+        Files.writeString(_web.resolve(CardImages.TABLE), """
+                {"cdn": "https://cdn.test/wiki/", "size": "original/", "cards": {
+                  "1_5": {"image": "EN/01/LOTR-EN01S005.0_card.jpg"},
+                  "51_5": {"image": "EN/01/LOTR-EN01S005.1_card.jpg"},
+                  "1_89": {"wiki": "Aragorn,_Ranger_of_the_North_(1R89)"},
+                  "1_290": {"image": "EN/01/LOTR-EN01S290.0_card.jpg"}
+                }, "local": {}, "packs": {}}
+                """, StandardCharsets.UTF_8);
+        _pages = new SharePages(patchNotes, _cards, formats, new CardImages(_web.toFile()), decks);
     }
 
     @AfterClass
     public static void tearDown() throws IOException {
-        try (Stream<Path> paths = Files.walk(_notes)) {
-            paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+        for (Path folder : List.of(_notes, _web)) {
+            try (Stream<Path> paths = Files.walk(folder)) {
+                paths.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+            }
         }
     }
 
@@ -112,7 +127,7 @@ public class SharePagesTest {
         assertEquals("A friendlier Game Hall", page.title());
         assertEquals("2026-09-27: New players can start a game in two clicks.", page.description());
         assertEquals("patchnotes/img/2026-09-27-hall.png", page.image());   // the first screenshot
-        assertEquals("hall.html#patch-notes/2026-09-27-hall-overhaul", page.target());
+        assertEquals("ng/info/patch-notes/2026-09-27-hall-overhaul", page.target());
         assertTrue(page.largeImage());
 
         Document doc = html(page, ORIGIN + "/gemp-lotr/share/patch-notes/2026-09-27-hall-overhaul");
@@ -122,11 +137,11 @@ public class SharePagesTest {
         assertEquals(ORIGIN + "/gemp-lotr/share/patch-notes/2026-09-27-hall-overhaul", meta(doc, "og:url"));
         assertEquals("summary_large_image", meta(doc, "twitter:card"));
         assertEquals("GEMP", meta(doc, "og:site_name"));
-        assertEquals("0; url=/gemp-lotr/hall.html#patch-notes/2026-09-27-hall-overhaul",
+        assertEquals("0; url=/gemp-lotr/ng/info/patch-notes/2026-09-27-hall-overhaul",
                 doc.selectFirst("meta[http-equiv=refresh]").attr("content"));
-        assertEquals("window.location.replace(\"/gemp-lotr/hall.html#patch-notes/2026-09-27-hall-overhaul\");",
+        assertEquals("window.location.replace(\"/gemp-lotr/ng/info/patch-notes/2026-09-27-hall-overhaul\");",
                 doc.selectFirst("script").data());
-        assertEquals("/gemp-lotr/hall.html#patch-notes/2026-09-27-hall-overhaul", doc.selectFirst("body a").attr("href"));
+        assertEquals("/gemp-lotr/ng/info/patch-notes/2026-09-27-hall-overhaul", doc.selectFirst("body a").attr("href"));
     }
 
     @Test
@@ -137,7 +152,7 @@ public class SharePagesTest {
         assertEquals(SharePages.DEFAULT_IMAGE, page.image());
         assertEquals(ORIGIN + "/gemp-lotr/images/splash.jpg", meta(html(page, "u"), "og:image"));
         // names are case-insensitive, like the page's own links
-        assertEquals("hall.html#patch-notes/2023-12-09", _pages.page("patch-notes", "2023-12-09").target());
+        assertEquals("ng/info/patch-notes/2023-12-09", _pages.page("patch-notes", "2023-12-09").target());
     }
 
     @Test
@@ -145,15 +160,15 @@ public class SharePagesTest {
         SharePages.Page page = _pages.page("patch-notes", "Announcement-4");
         assertEquals("GEMP announcement of 2025-05-01", page.title());
         assertEquals("Servers restart tonight. Sorry!", page.description());
-        assertEquals("hall.html#patch-notes/announcement-4", page.target());
+        assertEquals("ng/info/patch-notes/announcement-4", page.target());
     }
 
     @Test
     public void theNewestNotesAndUnknownOnes() {
-        assertEquals("hall.html#patch-notes", _pages.page("patch-notes", "").target());
+        assertEquals("ng/info/patch-notes", _pages.page("patch-notes", "").target());
         SharePages.Page gone = _pages.page("patch-notes", "2001-01-01");
         assertEquals("GEMP patch notes", gone.title());
-        assertEquals("hall.html#patch-notes/2001-01-01", gone.target());   // the page says it is not there
+        assertEquals("ng/info/patch-notes/2001-01-01", gone.target());   // the page says it is not there
         assertNull(_pages.page("patch-notes", "not a slug"));
         assertNull(_pages.page("patch-notes", "../../etc/passwd"));
     }
@@ -185,15 +200,14 @@ public class SharePagesTest {
         assertEquals("PC Errata: Cleaving Blow", page.title());
         assertTrue(page.description(), page.description().startsWith("Errata of Cleaving Blow (1C5), old and new side by side. Now: "));
         assertTrue(page.description(), page.description().length() <= SharePages.DESCRIPTION_LENGTH + 1);
-        assertEquals("hall.html#errata-1_5", page.target());
-        if (WEB.isDirectory())
-            assertEquals("https://i.lotrtcgpc.net/errata/LOTR-EN01E005.1_card.jpg", page.image());   // PC_Cards.js
+        assertEquals("ng/help/errata/1_5", page.target());
+        assertEquals(PICTURES + "EN/01/LOTR-EN01S005.1_card.jpg", page.image());   // the errata's picture
         assertFalse(page.largeImage());
         assertEquals("summary", meta(html(page, "u"), "twitter:card"));
 
         SharePages.Page errata = _pages.page("errata", "51_5");
         assertEquals("PC Errata: Cleaving Blow", errata.title());
-        assertEquals("hall.html#errata-51_5", errata.target());
+        assertEquals("ng/help/errata/51_5", errata.target());
         assertEquals(page.image(), errata.image());
 
         assertEquals("PC Errata", _pages.page("errata", "99_999").title());
@@ -204,9 +218,9 @@ public class SharePagesTest {
     public void formats() {
         SharePages.Page page = _pages.page("format", "pc_movie");
         assertEquals("Movie Block (PC) — Format Definitions", page.title());
-        assertEquals("hall.html#format-pc_movie", page.target());
+        assertEquals("ng/help/formats/pc_movie", page.target());
         assertEquals("Format Definitions", _pages.page("format", "nope").title());
-        assertEquals("hall.html#format-nope", _pages.page("format", "nope").target());
+        assertEquals("ng/help/formats/nope", _pages.page("format", "nope").target());
         assertNull(_pages.page("format", "a b"));
     }
 
@@ -215,10 +229,12 @@ public class SharePagesTest {
         SharePages.Page page = _pages.page("card", "1_5");
         assertEquals("Cleaving Blow", page.title());
         assertTrue(page.description(), page.description().startsWith("1C5. "));
-        assertEquals("https://i.lotrtcgpc.net/decipher/LOTR01005.jpg", page.image());
-        assertEquals("hall.html#card-1_5", page.target());
-        assertEquals("Aragorn, Ranger of the North", _pages.page("card", "1_89").title());
-        // a card with no picture anywhere: the site's
+        assertEquals(PICTURES + "EN/01/LOTR-EN01S005.0_card.jpg", page.image());
+        assertEquals("ng/help?card=1_5", page.target());
+        // a card the table has no picture for: the site's
+        SharePages.Page unpictured = _pages.page("card", "1_89");
+        assertEquals("Aragorn, Ranger of the North", unpictured.title());
+        assertEquals(SharePages.DEFAULT_IMAGE, unpictured.image());
         assertEquals("A GEMP card", _pages.page("card", "99_999").title());
         assertNull(_pages.page("card", "Cleaving Blow"));
         assertNull(_pages.page("nope", "1_5"));
@@ -239,7 +255,7 @@ public class SharePagesTest {
         assertTrue(page.description(), page.description().startsWith("A deck by ketura for Movie Block (PC), with "));
         assertTrue(page.description(), page.description().endsWith(" as Ring-bearer. 2 cards in the draw deck."));
         assertEquals("/gemp-lotr-server/deck/html?id=" + java.net.URLEncoder.encode(code, StandardCharsets.UTF_8), page.target());
-        assertTrue(page.image(), page.image().startsWith("https://i.lotrtcgpc.net/"));
+        assertEquals(PICTURES + "EN/01/LOTR-EN01S290.0_card.jpg", page.image());   // the Ring-bearer's
         Document doc = html(page, "u");
         assertEquals("Elves & <Friends>", meta(doc, "og:title"));
         assertEquals(page.target(), doc.selectFirst("body a").attr("href"));

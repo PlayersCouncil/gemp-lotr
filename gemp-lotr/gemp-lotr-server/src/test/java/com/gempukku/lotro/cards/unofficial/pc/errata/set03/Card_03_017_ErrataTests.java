@@ -22,6 +22,8 @@ public class Card_03_017_ErrataTests
 					put("celeborn", "1_34");    // Celeborn: Elf ally; a fellowship ability used only on purpose
 					put("greenleaf", "1_50");   // Legolas, Greenleaf: Elf companion, vitality 3
 					put("aragorn", "1_89");     // Aragorn, Ranger of the North: Man companion
+					// Asfaloth: [elven] mount, bearer must be an Elf; "Discard Asfaloth when at an underground site."
+					put("asfaloth", "1_31");
 				}},
 				new HashMap<>() {{
 					put("site1", "1_319");      // Bag End
@@ -35,6 +37,7 @@ public class Card_03_017_ErrataTests
 					put("site2F", "1_329");     // Breeland Forest: Fellowship-block forest site 2
 					put("site2T", "4_330");     // Derndingle: Towers-block forest site 2, shadow number 2
 					put("site3F", "1_342");     // Rivendell Waterfall: forest site 3
+					put("site3U", "8_117");     // The Dimholt: King-block underground site 3
 					put("siteX", "11_231");     // Caras Galadhon: Shadows-block forest, no site number
 				}},
 				VirtualTableScenario.FOTRFrodo,
@@ -420,4 +423,75 @@ public class Card_03_017_ErrataTests
 		assertTrue(scn.AwaitingShadowPhaseActions());
 	}
 
+	@Test
+	public void ReplacingAnUndergroundSiteWithAForestBeforeArrivalKeepsAsfalothInPlay() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetFellowshipScenario();
+
+		var galadriel = scn.GetFreepsCard("galadriel");
+		var greenleaf = scn.GetFreepsCard("greenleaf");
+		var asfaloth = scn.GetFreepsCard("asfaloth");
+		var freepsWaterfall = scn.GetFreepsSite("site3F");
+		var shadowDimholt = scn.GetShadowSite("site3U");
+		scn.MoveAlliesToTable(galadriel);
+		scn.MoveCompanionsToTable(greenleaf);
+		scn.AttachCardsTo(greenleaf, asfaloth);
+
+		// The fellowship reaches site 2, and on its next turn the Shadow player lays The Dimholt, an underground
+		// site 3, for it to move to.
+		scn.StartGame();
+		scn.FreepsPass();
+		scn.ShadowChooseCardBPFromSelection(scn.GetShadowSite("site2F"));
+		scn.FreepsDeclineOptionalTrigger();
+		scn.SkipToOtherPlayersTurn();
+		scn.SkipToOtherPlayersTurn();
+		assertTrue(scn.AwaitingFellowshipPhaseActions());
+		assertAttachedTo(asfaloth, greenleaf);
+		scn.FreepsPass();
+		scn.ShadowChooseCardBPFromSelection(shadowDimholt);
+		assertTrue(scn.FreepsHasOptionalTriggerAvailable(galadriel));
+
+		// Rivendell Waterfall is the only forest site 3 in the adventure deck, so no choice is asked.
+		scn.FreepsChooseOptionalTrigger(galadriel);
+		assertEquals(1, scn.GetWoundsOn(galadriel));
+
+		// The Dimholt was replaced before the fellowship arrived: it is at a forest, never at an underground site,
+		// and Asfaloth is still on Legolas.
+		assertEquals(freepsWaterfall, scn.GetCurrentSite());
+		assertInZone(Zone.ADVENTURE_DECK, shadowDimholt);
+		assertAttachedTo(asfaloth, greenleaf);
+		assertTrue(scn.AwaitingShadowPhaseActions());
+	}
+
+	@Test
+	public void DecliningAtAnUndergroundSiteAsfalothIsDiscardedOnArrival() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetFellowshipScenario();
+
+		var galadriel = scn.GetFreepsCard("galadriel");
+		var greenleaf = scn.GetFreepsCard("greenleaf");
+		var asfaloth = scn.GetFreepsCard("asfaloth");
+		var shadowDimholt = scn.GetShadowSite("site3U");
+		scn.MoveAlliesToTable(galadriel);
+		scn.MoveCompanionsToTable(greenleaf);
+		scn.AttachCardsTo(greenleaf, asfaloth);
+
+		// The fellowship reaches site 2, and on its next turn the Shadow player lays The Dimholt, an underground
+		// site 3, for it to move to.
+		scn.StartGame();
+		scn.FreepsPass();
+		scn.ShadowChooseCardBPFromSelection(scn.GetShadowSite("site2F"));
+		scn.FreepsDeclineOptionalTrigger();
+		scn.SkipToOtherPlayersTurn();
+		scn.SkipToOtherPlayersTurn();
+		assertTrue(scn.AwaitingFellowshipPhaseActions());
+		assertAttachedTo(asfaloth, greenleaf);
+		scn.FreepsPass();
+		scn.ShadowChooseCardBPFromSelection(shadowDimholt);
+		assertTrue(scn.FreepsHasOptionalTriggerAvailable(galadriel));
+
+		// The same move with the site left as it was: the fellowship is underground and Asfaloth is gone.
+		scn.FreepsDeclineOptionalTrigger();
+		assertEquals(shadowDimholt, scn.GetCurrentSite());
+		assertInDiscard(asfaloth);
+		assertTrue(scn.AwaitingShadowPhaseActions());
+	}
 }

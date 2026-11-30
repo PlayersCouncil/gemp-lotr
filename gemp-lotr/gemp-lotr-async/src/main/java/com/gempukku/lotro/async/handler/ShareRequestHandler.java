@@ -2,14 +2,14 @@ package com.gempukku.lotro.async.handler;
 
 import com.gempukku.lotro.async.HttpProcessingException;
 import com.gempukku.lotro.async.ResponseWriter;
-import com.gempukku.lotro.common.AppConfig;
+
 import com.gempukku.lotro.db.DeckDAO;
 import com.gempukku.lotro.db.PlayerDAO;
 import com.gempukku.lotro.game.LotroCardBlueprintLibrary;
 import com.gempukku.lotro.game.Player;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
 import com.gempukku.lotro.patchnotes.PatchNotesLibrary;
-import com.gempukku.lotro.share.CardImages;
+import com.gempukku.lotro.images.CardImages;
 import com.gempukku.lotro.share.SharePages;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpMethod;
@@ -18,7 +18,6 @@ import io.netty.handler.codec.http.QueryStringDecoder;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import java.io.File;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -29,12 +28,13 @@ import java.util.regex.Pattern;
 /**
  * Share links (public, GET/HEAD, no login): {@code /gemp-lotr/share/<kind>/<id>} answers with a small HTML page whose
  * Open Graph / Twitter tags make the link preview nicely where it is pasted, and which sends a person on to the real
- * page at once.  The kinds and where they go are {@link SharePages}':
+ * page at once: a route of the Angular hall (under /gemp-lotr/ng/, which replaces hall.html), or the deck page.  The
+ * kinds and where they go are {@link SharePages}':
  * <pre>
- *   /gemp-lotr/share/patch-notes[/&lt;slug&gt;]   -> /gemp-lotr/hall.html#patch-notes[/&lt;slug&gt;]
- *   /gemp-lotr/share/errata/&lt;card id&gt;        -> /gemp-lotr/hall.html#errata-&lt;card id&gt;
- *   /gemp-lotr/share/format/&lt;code&gt;           -> /gemp-lotr/hall.html#format-&lt;code&gt;
- *   /gemp-lotr/share/card/&lt;blueprint id&gt;     -> /gemp-lotr/hall.html#card-&lt;blueprint id&gt;
+ *   /gemp-lotr/share/patch-notes[/&lt;slug&gt;]   -> /gemp-lotr/ng/info/patch-notes[/&lt;slug&gt;]
+ *   /gemp-lotr/share/errata/&lt;card id&gt;        -> /gemp-lotr/ng/help/errata/&lt;card id&gt;
+ *   /gemp-lotr/share/format/&lt;code&gt;           -> /gemp-lotr/ng/help/formats/&lt;code&gt;
+ *   /gemp-lotr/share/card/&lt;blueprint id&gt;     -> /gemp-lotr/ng/help?card=&lt;blueprint id&gt;
  *   /gemp-lotr/share/deck/&lt;share code&gt;       -> /gemp-lotr-server/deck/html?id=&lt;share code&gt;
  *   /gemp-lotr/share/deck?id=&lt;share code&gt;    (the same; the form today's /share/deck?id= links take)
  * </pre>
@@ -70,12 +70,11 @@ public class ShareRequestHandler implements UriRequestHandler {
     private static SharePages pagesFrom(Map<Type, Object> context) {
         DeckDAO deckDao = (DeckDAO) context.get(DeckDAO.class);
         PlayerDAO playerDao = (PlayerDAO) context.get(PlayerDAO.class);
-        String webPath = AppConfig.getWebPath();
         return new SharePages(
                 (PatchNotesLibrary) context.get(PatchNotesLibrary.class),
                 (LotroCardBlueprintLibrary) context.get(LotroCardBlueprintLibrary.class),
                 (LotroFormatLibrary) context.get(LotroFormatLibrary.class),
-                new CardImages(webPath == null ? null : new File(webPath)),
+                CardImages.standard(),
                 deckDao == null || playerDao == null ? null : (owner, deckName) -> {
                     try {
                         Player player = playerDao.getPlayer(owner);

@@ -1,3 +1,6 @@
+# alternate ID,the card it is a copy of[,its own picture]
+# The third value is the wiki's name for the copy's own picture (LOTR-EN01U298.0). It is needed only where
+# lotrtcg-card-data lists no picture under the alternate ID; a copy without one shows its card's picture.
 # Promo cards
 0_1,1_324
 0_2,3_106
@@ -5,7 +8,7 @@
 0_4,1_337
 0_5,3_42
 0_6,1_343
-0_7,3_1
+0_7,3_1,LOTR-EN00S007.1
 0_8,1_351
 0_9,3_24
 0_10,2_51
@@ -72,7 +75,7 @@
 0_82,12_184
 0_83,11_219
 0_84,11_173
-0_85,11_108
+0_85,11_108,LOTR-EN00S085.0
 0_86,11_170
 0_87,11_21
 0_88,11_146
@@ -204,7 +207,7 @@
 15_202,15_185
 15_203,15_186
 # Special Holidays Gandalf
-15_207,15_29
+15_207,15_29,LOTR-EN15J029.0
 # Masterworks in Rise of Saruman
 17_149,17_24
 17_150,17_20
@@ -230,217 +233,217 @@
 gl_theOneRing,1_2
 #Player's Council League Promos
 #Aragorn, Strider
-11_267,11_54
+11_267,11_54,LOTR-EN11U054.0
 #The Witch-king, Captain of the Nine Riders
-11_268,11_226
+11_268,11_226,LOTR-EN11U226.0
 #Hobbit Stealth - 2021/08
-1_366,1_298
+1_366,1_298,LOTR-EN01U298.0
 #Bridge of Khazad-dum - 2021/08
-1_367,1_349
+1_367,1_349,LOTR-EN01U349.0
 #Isildur, Bearer of Heirlooms - 2021/09
-9_53,9_33
+9_53,9_33,LOTR-EN09U033.0
 #Shelob, Her Ladyship - 2021/09
-10_123,10_23
+10_123,10_23,LOTR-EN10U123.0
 #Servant of the Secret Flame - 2021/10
-1_368,1_83
+1_368,1_83,LOTR-EN01U083.0
 #Lurtz, Servant of Isengard - 2021/10
-1_369,1_127
+1_369,1_127,LOTR-EN01U127.0
 #Galadriel, Bearer of Wisdom - 2021/11
-9_54,9_14
+9_54,9_14,LOTR-EN09U014.0
 #Great Hill Troll - 2021/11
-8_123,8_102
+8_123,8_102,LOTR-EN08U102.0
 # Christmas 2021
 #Holiday Boromir, Son of Denethor
-1_370,1_97
+1_370,1_97,LOTR-EN01O097.0
 #Holiday Aragorn, Ranger of the North
-1_371,1_89
+1_371,1_89,LOTR-EN01O089.0
 #Legolas, Greenleaf MW
-1_372,1_50
+1_372,1_50,LOTR-EN01O050.0
 #Goblin Armory MW
-1_373,1_173
+1_373,1_173,LOTR-EN01O173.0
 #Durin III, Dwarven Lord MW
-9_55,9_3
+9_55,9_3,LOTR-EN09O003.0
 #Eowyn, Lady of Ithilien MW
-10_124,10_72
+10_124,10_72,LOTR-EN10O072.0
 #Halbarad, Ranger of the North MW
-14_16,14_9
+14_16,14_9,LOTR-EN14O009.0
 #Gandalf, Leader of the Company MW
-11_269,11_33
+11_269,11_33,LOTR-EN11O033.0
 #Hobbit Sword FA
-1_374,1_299
+1_374,1_299,LOTR-EN01U299.0
 #Anduril, Flame of the West FA
-7_366,7_79
+7_366,7_79,LOTR-EN07U079.0
 #Pavice FA
-11_270,11_94
+11_270,11_94,LOTR-EN11U094.0
 #The Balrog, Demon of Might FA
-19_41,19_18
+19_41,19_18,LOTR-EN19U018.0
 #Aragorn's Bow, Ranger's Longbow MW
-15_208,15_56
+15_208,15_56,LOTR-EN15O056.0
 #Boromir, Redeemed FA (V1_20)
-101_101,101_20
+101_101,101_20,LOTR-ENV1U020.1
 #I See You FA (V1_46)
-101_102,101_46
+101_102,101_46,LOTR-ENV1U046.0
 #Gimli ARB Masterwork
-9_56,9_4
+9_56,9_4,LOTR-EN09O004.0
 #Desert Lord FA
-4_366,4_219
+4_366,4_219,LOTR-EN04U219.0
 #Sam, Bearer of Great Need MW
-13_204,13_156
+13_204,13_156,LOTR-EN13O156.0
 #Gothmog, Morgul Leader FA
-18_150,18_80
+18_150,18_80,LOTR-EN18U080.0
 #Aragorn, King in Exile FA
-1_375,1_365
+1_375,1_365,LOTR-EN01U365.0
 #The Witch-king, Deathless Lord FA
-6_129,6_122
+6_129,6_122,LOTR-EN06U122.0
 #Gandalf, Friend of the Shirefolk FA
-1_376,1_72
+1_376,1_72,LOTR-EN01U072.0
 #Merry, Friend to Sam MW
-1_377,1_302
+1_377,1_302,LOTR-EN01O302.0
 #Faramir, Son of Denethor Promo MW
-0_130,4_117
+0_130,4_117,LOTR-EN00O016.0
 #Eowyn, Lady of Rohan Promo MW
-0_131,4_270
+0_131,4_270,LOTR-EN00O017.0
 #Legolas, Greenleaf Holiday Promo
-1_378,1_50
+1_378,1_50,LOTR-EN01H050.0
 #Arwen, Queen of Elves and Men Holiday Promo
-10_125,10_6
+10_125,10_6,LOTR-EN10H006.0
 #Gimli, Lively Combatant Holiday Promo
-11_271,11_8
+11_271,11_8,LOTR-EN11H008.0
 #Arwen, Daughter of Elrond MW
-1_379,1_30
+1_379,1_30,LOTR-EN01O030.0
 #The Witch-king, Lord of the Nazgul FA
-2_123,2_85
+2_123,2_85,LOTR-EN02U085.0
 #Bilbo, Aged Ring-bearer MW
-13_205,13_142
+13_205,13_142,LOTR-EN13O142.0
 #Pallando, Far-travelling One FA
-13_206,13_37
+13_206,13_37,LOTR-EN13U037.0
 #Gandalf, Leader of Men MW
-8_124,8_15
+8_124,8_15,LOTR-EN08O015.0
 #Ithil Stone FA
-9_57,9_47
+9_57,9_47,LOTR-EN09U047.0
 #Noble Leaders MW
-7_367,7_112
+7_367,7_112,LOTR-EN07O112.0
 #Captured by the Ring FA
-7_368,7_53
+7_368,7_53,LOTR-EN07U053.0
 #Frodo, Reluctant Adventurer MW
-2_124,2_102
+2_124,2_102,LOTR-EN02O102.0
 #The Balrog, Durin's Bane FA
-2_125,2_51
+2_125,2_51,LOTR-EN02U051.0
 #Treebeard, Enraged Shepherd MW
-15_209,15_038
+15_209,15_38,LOTR-EN15O038.0
 #Mount Doom FA
-15_210,15_193
+15_210,15_193,LOTR-EN15U193.0
 #Saruman, Servant of Sauron FA
-17_158,17_38
+17_158,17_38,LOTR-EN17U038.0
 #Gimli, Vengeful Longbeard MW
-101_103,101_3
+101_103,101_3,LOTR-ENV1O003.0
 #Cave Troll of Moria, Scourge of the Black Pit FA
-1_380,1_165
+1_380,1_165,LOTR-EN01U165.0
 #The Tale of the Great Ring MW
-10_126,10_116
+10_126,10_116,LOTR-EN10O116.0
 #Easterling Captain FA
-4_367,4_225
+4_367,4_225,LOTR-EN04U225.0
 #Saruman, Black Traitor FA
-4_368,4_173
+4_368,4_173,LOTR-EN04U173.0
 #Saruman's Staff, Wizard's Device FA
-4_369,4_174
+4_369,4_174,LOTR-EN04U174.0
 #Gandalf, The Grey Pilgrim MW
-2_126,2_122
+2_126,2_122,LOTR-EN02O122.0
 #Blade Tip FA
-1_381,1_209
+1_381,1_209,LOTR-EN01U209.0
 #Morgul Squealer MW
-8_125,8_77
+8_125,8_77,LOTR-EN08O077.0
 #Ent Horde FA
-6_130,6_28
+6_130,6_28,LOTR-EN06U028.0
 #Sirannon Ruins FA
-18_151,18_138
+18_151,18_138,LOTR-EN18U138.0
 #Ulaire Enquea, Lieutenant of Mordor FA
-1_382,1_231
+1_382,1_231,LOTR-EN01U231.0
 #Sapling of the White Tree MW
-9_58,9_35
+9_58,9_35,LOTR-EN09O035.0
 #Gollum, Dark as Darkness FA
-9_59,9_28
+9_59,9_28,LOTR-EN09U028.0
 #2023 WC Top 8 - Goblin Runner FA
-1_383,1_178
+1_383,1_178,LOTR-EN01U178.2
 #2023 WC World Challenger - Goblin Runner FA
-1_384,1_178
+1_384,1_178,LOTR-EN01U178.3
 #2023 WC World Champion- Goblin Runner FA
-1_385,1_178
+1_385,1_178,LOTR-EN01U178.4
 #2023 WC - Goblin Runner FA
-1_386,1_178
+1_386,1_178,LOTR-EN01U178.1
 #Aragorn,Elessar Telcontar FA
-10_127,10_25
+10_127,10_25,LOTR-EN10U025.0
 #Arwen, Queen of Elves and Men FA
-10_128,10_6
+10_128,10_6,LOTR-EN10U006.0
 #Pippin Holiday Promo
-1_387,1_307
+1_387,1_307,LOTR-EN01H307.1
 #Merry, Holiday Promo
-1_388,1_302
+1_388,1_302,LOTR-EN01H302.1
 #Troop of Uruk-hai FA
-1_389,1_143
+1_389,1_143,LOTR-EN01U143.0
 #Gandalf's Staff MW
-2_127,2_22
+2_127,2_22,LOTR-EN02O022.0
 #Freca, Hungry Savage,FA
-9_60,9_2
+9_60,9_2,LOTR-EN09U002.0
 #Sting, Bane of the Eight Legs MW
-8_126,8_113
+8_126,8_113,LOTR-EN08O113.0
 #Dwarven Bracers FA
-2_128,2_3
+2_128,2_3,LOTR-EN02U003.0
 #Ulaire Cantea, Lieutenant of Dol Guldur MW
-1_390,1_230
+1_390,1_230,LOTR-EN01O230.0
 #Theoden, Tall and Proud FA
-8_127,8_92
+8_127,8_92,LOTR-EN08U092.0
 #Evil-smelling Fens FA
-5_129,5_22
+5_129,5_22,LOTR-EN05U022.0
 #Legolas, Greenleaf FA
-1_391,1_50
+1_391,1_50,LOTR-EN01U050.0
 #2023 WC - Non-branded Goblin Runner FA for general consumption
-1_392,1_178
+1_392,1_178,LOTR-EN01U178.5
 #Unbranded - They Are Coming FA
-1_393,1_196
+1_393,1_196,LOTR-EN01U196.0
 #2024 World Championship - They Are Coming FA
-1_394,1_196
+1_394,1_196,LOTR-EN01U196.1
 #2024 WC Top 8 - They Are Coming FA
-1_395,1_196
+1_395,1_196,LOTR-EN01U196.2
 #2024 WC World Challenger - They Are Coming FA
-1_396,1_196
+1_396,1_196,LOTR-EN01U196.3
 #2024 WC World Champion - They Are Coming FA
-1_397,1_196
+1_397,1_196,LOTR-EN01U196.4
 #The Balrog, Flame of Udun, 2024 Playtest Promo
-2_129,2_52
+2_129,2_52,LOTR-EN02O052.0
 #2024 Yuletide Frodo, Reluctant Adventurer
-2_130,2_102
+2_130,2_102,LOTR-EN02H102.0
 #2024 Yuletide Sam, Resolute Halfling
-7_369,7_327
+7_369,7_327,LOTR-EN07H327.0
 #May 2025 WC Circuit: Watcher in the Water
-2_131,2_73
+2_131,2_73,LOTR-EN02U073.0
 #June 2025 WC Circuit: V2 Saruman
-102_100,102_29
+102_100,102_29,LOTR-ENV2U029.0
 #FA Sam, Great Elf Warrior
-10_129,10_122
+10_129,10_122,LOTR-EN10U122.0
 #July 2025 WC Circuit: FA Mumak Commander, GATS
-15_211,15_86
+15_211,15_86,LOTR-EN15U086.0
 #August 2025 WC Circuit: Ringwraith in Twilight
-101_104,101_40
+101_104,101_40,LOTR-ENV1U040.0
 #Unbranded - Rosie Cotton FA - Do not release until 2026 WC has concluded
-1_398,1_309
+1_398,1_309,LOTR-EN01U309.0
 #Rosie Cotton - 2025 WC
-1_399,1_309
+1_399,1_309,LOTR-EN01U309.1
 #Rosie Cotton - 2025 WC Top 8
-1_400,1_309
+1_400,1_309,LOTR-EN01U309.2
 #Rosie Cotton - 2025 WC World Challenger
-1_401,1_309
+1_401,1_309,LOTR-EN01U309.3
 #Rosie Cotton - 2025 WC World Champion
-1_402,1_309
+1_402,1_309,LOTR-EN01U309.4
 #Holiday Gandalf, Friend of the Shirefolk
-1_403,1_72
+1_403,1_72,LOTR-EN01H072.0
 #Holiday Hobbit Stealth
-1_404,1_298
+1_404,1_298,LOTR-EN01H298.0
 #A Promise FA
-2_132,2_112
+2_132,2_112,LOTR-EN02U112.0
 #Host of Moria FA
-9_61,9_41
+9_61,9_41,LOTR-EN09U041.0
 #Eomer, TMOR FA - 2026-06 WC Circuit
-4_370,4_267
+4_370,4_267,LOTR-EN04U267.0
 #Hobbit Party Guest FA - 2026 WC Circuit
-1_405,1_297
+1_405,1_297,LOTR-EN01U297.0

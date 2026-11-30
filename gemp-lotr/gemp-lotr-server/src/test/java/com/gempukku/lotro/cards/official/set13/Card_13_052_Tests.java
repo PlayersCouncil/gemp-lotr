@@ -20,6 +20,7 @@ public class Card_13_052_Tests
 				{{
 					put("snuffler", "13_52");
 					put("gollum", "5_24");      // Gollum, Nasty Treacherous Creature: [gollum] minion, cost 2, site 3; a regroup ability only
+					put("gollum2", "5_24");     // a second copy of the same unique Gollum
 					put("wraithgollum", "103_66"); // Gollum, Half a Wraith Himself: the [wraith] Gollum; abilities on purpose
 					put("shelob", "8_26");      // Shelob, Last Child of Ungoliant: a [gollum] minion who is no Gollum, cost 6, site 8
 					put("runner", "1_178");     // Goblin Runner: a [moria] minion, cost 1
@@ -302,6 +303,41 @@ public class Card_13_052_Tests
 		scn.SetTwilight(4);
 		scn.ShadowRefreshDecision();
 		assertTrue(scn.ShadowPlayAvailable(snuffler));
+		assertTrue(scn.AwaitingShadowPhaseActions());
+	}
+
+	@Test
+	public void InRegion3ItIsNotPlayableWhenTheOnlyGollumMinionInTheDiscardPileIsACopyOfTheUniqueGollumInPlay() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var snuffler = scn.GetShadowCard("snuffler");
+		var gollum = scn.GetShadowCard("gollum");
+		var gollum2 = scn.GetShadowCard("gollum2");
+		var shelob = scn.GetShadowCard("shelob");
+		scn.MoveCardsToHand(snuffler);
+		scn.MoveCardsToDiscard(gollum2);
+
+		scn.StartGame();
+		scn.SkipToSite(6);
+		scn.FreepsPass();
+		assertEquals(7, scn.GetCurrentSiteNumber());
+		scn.MoveMinionsToTable(gollum);
+		scn.SetTwilight(20);
+		scn.ShadowRefreshDecision();
+
+		// Gollum is unique and in play, so the copy in the discard pile cannot be played: nothing for the event to
+		// play, and it is not offered.
+		assertInDiscard(gollum2);
+		assertFalse(scn.ShadowPlayAvailable(snuffler));
+		assertTrue(scn.AwaitingShadowPhaseActions());
+
+		// With a [gollum] minion of another title beside it, the event is offered, and only for that minion.
+		scn.MoveCardsToDiscard(shelob);
+		scn.ShadowRefreshDecision();
+		assertTrue(scn.ShadowPlayAvailable(snuffler));
+		scn.ShadowPlayCard(snuffler);
+		assertInZone(Zone.SHADOW_CHARACTERS, shelob);
+		assertInDiscard(gollum2, snuffler);
 		assertTrue(scn.AwaitingShadowPhaseActions());
 	}
 }

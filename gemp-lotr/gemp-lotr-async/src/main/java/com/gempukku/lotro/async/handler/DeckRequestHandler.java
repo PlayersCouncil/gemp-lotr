@@ -1,5 +1,6 @@
 package com.gempukku.lotro.async.handler;
 
+import com.gempukku.lotro.images.CardTooltips;
 import com.gempukku.lotro.async.HttpProcessingException;
 import com.gempukku.lotro.async.ResponseWriter;
 import com.gempukku.lotro.chat.MarkdownParser;
@@ -161,14 +162,13 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     private void getDeckStats(HttpRequest request, ResponseWriter responseWriter) throws IOException, HttpProcessingException, CardNotFoundException {
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
         try {
-            String participantId = getFormParameterSafely(postDecoder, "participantId");
             String targetFormat = getFormParameterSafely(postDecoder, "targetFormat");
             String collectionName = getFormParameterSafely(postDecoder, "collectionName");
             String contents = getFormParameterSafely(postDecoder, "deckContents");
             String leagueCode = getFormParameterSafely(postDecoder, "leagueCode");
 
             //check for valid access
-            Player player = getResourceOwnerSafely(request, participantId);
+            Player player = getResourceOwnerSafely(request);
 
             LotroDeck deck = _lotroServer.createDeckWithValidate("tempDeck", contents, targetFormat, "");
             if (deck == null)
@@ -384,9 +384,8 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     private void deleteDeck(HttpRequest request, ResponseWriter responseWriter) throws IOException, HttpProcessingException {
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
         try {
-            String participantId = getFormParameterSafely(postDecoder, "participantId");
             String deckName = getFormParameterSafely(postDecoder, "deckName");
-            Player resourceOwner = getResourceOwnerSafely(request, participantId);
+            Player resourceOwner = getResourceOwnerSafely(request);
 
             _deckDao.deleteDeckForPlayer(resourceOwner, deckName);
 
@@ -399,11 +398,10 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     private void renameDeck(HttpRequest request, ResponseWriter responseWriter) throws IOException, HttpProcessingException, ParserConfigurationException {
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
         try {
-            String participantId = getFormParameterSafely(postDecoder, "participantId");
             String deckName = getFormParameterSafely(postDecoder, "deckName");
             String oldDeckName = getFormParameterSafely(postDecoder, "oldDeckName");
 
-            Player resourceOwner = getResourceOwnerSafely(request, participantId);
+            Player resourceOwner = getResourceOwnerSafely(request);
 
             LotroDeck deck = _deckDao.renameDeck(resourceOwner, oldDeckName, deckName);
             if (deck == null)
@@ -418,13 +416,12 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     private void saveDeck(HttpRequest request, ResponseWriter responseWriter) throws IOException, HttpProcessingException, ParserConfigurationException {
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
         try {
-            String participantId = getFormParameterSafely(postDecoder, "participantId");
             String deckName = getFormParameterSafely(postDecoder, "deckName");
             String targetFormat = getFormParameterSafely(postDecoder, "targetFormat");
             String notes = getFormParameterSafely(postDecoder, "notes");
             String contents = getFormParameterSafely(postDecoder, "deckContents");
 
-            Player resourceOwner = getResourceOwnerSafely(request, participantId);
+            Player resourceOwner = getResourceOwnerSafely(request);
 
             LotroFormat validatedFormat = validateFormat(targetFormat);
 
@@ -455,9 +452,8 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
 
     private void shareDeck(HttpRequest request, ResponseWriter responseWriter) throws HttpProcessingException, CardNotFoundException {
         QueryStringDecoder queryDecoder = new QueryStringDecoder(request.uri());
-        String participantId = getQueryParameterSafely(queryDecoder, "participantId");
         String deckName = getQueryParameterSafely(queryDecoder, "deckName");
-        Player resourceOwner = getResourceOwnerSafely(request, participantId);
+        Player resourceOwner = getResourceOwnerSafely(request);
 
         var result = LotroDeck.GenerateDeckSharingURL(deckName, resourceOwner.getName());
 
@@ -466,7 +462,6 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
 
     private void getDeckInHtml(HttpRequest request, ResponseWriter responseWriter) throws HttpProcessingException, CardNotFoundException {
         QueryStringDecoder queryDecoder = new QueryStringDecoder(request.uri());
-        String participantId = getQueryParameterSafely(queryDecoder, "participantId");
         String deckName = getQueryParameterSafely(queryDecoder, "deckName");
         String shareCode = getQueryParameterSafely(queryDecoder, "id");
 
@@ -475,7 +470,13 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
 
         if (shareCode != null)
         {
-            String code = new String(Base64.getDecoder().decode(shareCode), StandardCharsets.UTF_8);
+            String code;
+            try {
+                code = new String(Base64.getDecoder().decode(shareCode), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ex) {
+                // not a share code this server made (a mistyped or cut-short link)
+                throw new HttpProcessingException(400);
+            }
             String[] fields = code.split("\\|");
             if(fields.length != 2)
                 throw new HttpProcessingException(400);
@@ -487,7 +488,7 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
             deck = _deckDao.getDeckForPlayer(resourceOwner, deckName2);
         }
         else {
-            resourceOwner = getResourceOwnerSafely(request, participantId);
+            resourceOwner = getResourceOwnerSafely(request);
             deck = _deckDao.getDeckForPlayer(resourceOwner, deckName);
         }
 
@@ -618,42 +619,14 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     }
 
     private String generateCardTooltip(LotroCardBlueprint bp, String bpid) throws CardNotFoundException {
-        String[] parts = bpid.split("_");
-        int setnum = Integer.parseInt(parts[0]);
-        String set = String.format("%02d", setnum);
-        String subset = "S";
-        int version = 0;
-        if(setnum >= 50 && setnum <= 69) {
-            setnum -= 50;
-            set = String.format("%02d", setnum);
-            subset = "E";
-            version = 1;
-        }
-        else if(setnum >= 70 && setnum <= 89) {
-            setnum -= 70;
-            set = String.format("%02d", setnum);
-            subset = "E";
-            version = 1;
-        }
-        else if(setnum >= 100 && setnum <= 149) {
-            setnum -= 100;
-            set = "V" + setnum;
-        }
-        int cardnum = Integer.parseInt(parts[1].replace("*", "").replace("T", ""));
-
-        String id = "LOTR-EN" + set + subset + String.format("%03d", cardnum) + "." + String.format("%01d", version);
-        String result = "<span class=\"tooltip\">" + GameUtils.getFullName(bp)
-                + "<span><img class=\"ttimage\" src=\"https://wiki.lotrtcgpc.net/images/" + id + "_card.jpg\" ></span></span>";
-
-        return result;
+        return CardTooltips.html(GameUtils.getFullName(bp), bpid);
     }
 
     private void getDeck(HttpRequest request, ResponseWriter responseWriter) throws HttpProcessingException, ParserConfigurationException {
         QueryStringDecoder queryDecoder = new QueryStringDecoder(request.uri());
-        String participantId = getQueryParameterSafely(queryDecoder, "participantId");
         String deckName = getQueryParameterSafely(queryDecoder, "deckName");
 
-        Player resourceOwner = getResourceOwnerSafely(request, participantId);
+        Player resourceOwner = getResourceOwnerSafely(request);
 
         responseWriter.writeXmlResponse(serializeDeck(resourceOwner, deckName));
     }
@@ -661,8 +634,7 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     private void convertErrata(HttpRequest request, ResponseWriter responseWriter) throws IOException, HttpProcessingException, ParserConfigurationException {
         HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
         try {
-            String participantId = getFormParameterSafely(postDecoder, "participantId");
-            Player resourceOwner = getResourceOwnerSafely(request, participantId);
+            Player resourceOwner = getResourceOwnerSafely(request);
 
             String targetFormat = getFormParameterSafely(postDecoder, "targetFormat");
             String contents = getFormParameterSafely(postDecoder, "deckContents");
@@ -686,10 +658,7 @@ public class DeckRequestHandler extends LotroServerRequestHandler implements Uri
     private record DeckEntry(LotroFormat format, String displayFormat, String deckName, boolean isRtmd) {}
 
     private void listDecks(HttpRequest request, ResponseWriter responseWriter) throws HttpProcessingException, ParserConfigurationException {
-        QueryStringDecoder queryDecoder = new QueryStringDecoder(request.uri());
-        String participantId = getQueryParameterSafely(queryDecoder, "participantId");
-
-        Player resourceOwner = getResourceOwnerSafely(request, participantId);
+        Player resourceOwner = getResourceOwnerSafely(request);
 
         List<DeckEntry> decks = GetDeckNamesAndFormats(resourceOwner);
         SortDecks(decks);

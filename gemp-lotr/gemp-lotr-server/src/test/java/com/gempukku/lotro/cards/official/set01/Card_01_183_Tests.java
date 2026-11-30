@@ -31,6 +31,7 @@ public class Card_01_183_Tests
 					put("axe", "1_190");        // Moria Axe: [moria] hand weapon, strength +2, damage +1, on a [moria] Orc
 					put("aragorn", "1_89");     // Aragorn, Ranger of the North: strength 8, vitality 4; a maneuver ability only
 					put("gimli", "1_13");       // Gimli, Son of Glóin: strength 6, vitality 3; a skirmish ability only
+					put("bounder", "1_286");    // Bounder: Hobbit ally, home site 2, strength 2, vitality 2; a skirmish ability only
 				}},
 				VirtualTableScenario.FellowshipSites,
 				VirtualTableScenario.FOTRFrodo,
@@ -300,5 +301,54 @@ public class Card_01_183_Tests
 		assertInZone(Zone.SHADOW_CHARACTERS, runner);
 		assertInZone(Zone.STACKED, troop);
 		assertTrue(scn.AwaitingShadowPhaseActions());
+	}
+
+	@Test
+	public void WithTwoCopiesTwoMoriaOrcsThatBeatAnAllyTogetherMayEachBeStackedOnACopy() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var swarms = scn.GetShadowCard("swarms");
+		var swarms2 = scn.GetShadowCard("swarms2");
+		var troop = scn.GetShadowCard("troop");
+		var scout = scn.GetShadowCard("scout");
+		var bounder = scn.GetFreepsCard("bounder");
+		scn.MoveAlliesToTable(bounder);
+		scn.MoveCardsToSupportArea(swarms, swarms2);
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(troop, scout);
+
+		// The fellowship moves to site 2, the Bounder's home, where he may be assigned.  He takes the Troop and
+		// is given the Scout as well.
+		scn.SkipToAssignments();
+		assertEquals(2, scn.GetCurrentSiteNumber());
+		scn.FreepsAssignToMinions(bounder, troop);
+		scn.ShadowAssignToMinions(bounder, scout);
+		scn.FreepsResolveSkirmish(bounder);
+		scn.PassSkirmishActions();
+
+		// 2 against 13 + 6: the ally is overwhelmed.  Each copy offers its response once for each Orc that won.
+		assertInZone(Zone.DEAD, bounder);
+		assertTrue(scn.ShadowHasOptionalTriggerAvailable(swarms, "Goblin Patrol Troop"));
+		assertTrue(scn.ShadowHasOptionalTriggerAvailable(swarms, "Moria Scout"));
+		assertTrue(scn.ShadowHasOptionalTriggerAvailable(swarms2, "Goblin Patrol Troop"));
+		assertTrue(scn.ShadowHasOptionalTriggerAvailable(swarms2, "Moria Scout"));
+
+		// The Troop goes onto the first copy.  Only the Scout is left to stack, so each copy now has a single
+		// offer, which needs no Orc's name on it.
+		scn.ShadowChooseOptionalTrigger(swarms, "Goblin Patrol Troop");
+		assertTrue(scn.GetStackedCards(swarms).contains(troop));
+		assertInZone(Zone.SHADOW_CHARACTERS, scout);
+		assertTrue(scn.ShadowHasOptionalTriggerAvailable(swarms));
+		assertTrue(scn.ShadowHasOptionalTriggerAvailable(swarms2));
+		assertFalse(scn.ShadowHasOptionalTriggerAvailable(swarms, "Goblin Patrol Troop"));
+		assertFalse(scn.ShadowHasOptionalTriggerAvailable(swarms2, "Goblin Patrol Troop"));
+
+		// The Scout goes onto the second copy: both winners are stacked, one on each, and nothing more is offered.
+		scn.ShadowChooseOptionalTrigger(swarms2);
+		assertEquals(1, scn.GetStackedCards(swarms).size());
+		assertEquals(1, scn.GetStackedCards(swarms2).size());
+		assertTrue(scn.GetStackedCards(swarms2).contains(scout));
+		assertTrue(scn.AwaitingFreepsRegroupPhaseActions());
 	}
 }

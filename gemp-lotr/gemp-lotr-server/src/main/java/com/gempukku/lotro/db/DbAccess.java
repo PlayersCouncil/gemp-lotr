@@ -19,6 +19,7 @@ import java.util.Properties;
 
 public class DbAccess {
     private final DataSource _dataSource;
+    private final Sql2o _sql2o;
 
     public DbAccess() {
         this(AppConfig.getProperty("db.connection.url"), AppConfig.getProperty("db.connection.username"), AppConfig.getProperty("db.connection.password"), false);
@@ -32,6 +33,13 @@ public class DbAccess {
         }
 
         _dataSource = setupDataSource(url, user, pass, batch);
+
+        // One Sql2o for the life of this DbAccess.  sql2o keeps the mapping it works out for each mapped query in a
+        // static cache keyed in part on the quirks object, and never drops an entry; a Sql2o (and quirks object)
+        // made per call gives every mapped query a key of its own, so the cache grows by one entry per query until
+        // the heap is full.  Sql2o is thread-safe and holds no connection: each open() or beginTransaction() takes
+        // one from the pool.
+        _sql2o = new Sql2o(_dataSource, new NoQuirks(CustomMappers));
     }
 
     public static final Map<Class, Converter> CustomMappers = new HashMap<>() {{
@@ -39,7 +47,7 @@ public class DbAccess {
     }};
 
     public Sql2o openDB() {
-        return new Sql2o(_dataSource, new NoQuirks(CustomMappers));
+        return _sql2o;
     }
 
     public DataSource getDataSource() {

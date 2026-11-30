@@ -1,0 +1,27 @@
+@import './phone-sheet-parts.css';
+
+/* A card's details: only its picture, as big as the sheet lets it be */
+.gd-phone-detail__image {
+  justify-self: center;
+  width: min(100%, 300px);
+  max-height: 60vh;
+  object-fit: contain;
+  border-radius: 5%;
+  box-shadow: 0 2px 8px var(--theme-game-phone-shade);
+  /* No menu of the phone's on a long press (iOS; Android: ModalSheetDirective) */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.gd-phone-detail__image[data-horizontal] {
+  width: min(100%, 420px);
+}
+
+/* A card without its picture has no size of its own: a card's shape */
+gd-no-image-card.gd-phone-detail__image {
+  aspect-ratio: 357 / 497;
+}
+
+gd-no-image-card.gd-phone-detail__image[data-horizontal] {
+  aspect-ratio: 497 / 357;
+}

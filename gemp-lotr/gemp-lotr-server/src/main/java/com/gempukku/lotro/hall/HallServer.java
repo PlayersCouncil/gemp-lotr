@@ -20,6 +20,7 @@ import com.gempukku.lotro.game.state.GameExtraInfo;
 import com.gempukku.lotro.league.LeagueSerieInfo;
 import com.gempukku.lotro.league.LeagueScheduleService;
 import com.gempukku.lotro.league.LeagueService;
+import com.gempukku.lotro.logic.GameSeed;
 import com.gempukku.lotro.logic.GameUtils;
 import com.gempukku.lotro.logic.timing.GameResultListener;
 import com.gempukku.lotro.logic.vo.LotroDeck;
@@ -375,6 +376,11 @@ public class HallServer extends AbstractServer {
         if (botDeckName != null && !botDeckName.isEmpty()) {
             botDeck = validateUserAndDeck(gameSettings.format(), player, botDeckName, gameSettings.collectionType(), gameSettings.league());
         }
+        else if (!_lotroServer.botHasOwnDeck(gameSettings.format())) {
+            // Refused here, before the table exists: the game could not be created for it
+            throw new HallException("The bot has no deck of its own for " + gameSettings.format().getName()
+                    + ". Choose a Bot Deck for it to play, or a format the bot has decks for.");
+        }
 
         _hallDataAccessLock.writeLock().lock();
         try {
@@ -398,6 +404,11 @@ public class HallServer extends AbstractServer {
         CollectionType collectionType = _defaultCollectionType;
         LotroFormat format = _formatLibrary.getHallFormats().get(type);
         GameTimer gameTimer = GameTimer.ResolveTimer(timer);
+
+        // Seeded test servers (GameRandom) also play the formats the hall doesn't offer, such as Debug, whose small
+        // decks let a test start with exactly the cards it needs
+        if (format == null && GameSeed.isSeeded())
+            format = _formatLibrary.getFormat(type);
 
         if (format == null) {
             // Maybe it's a league format?
@@ -574,6 +585,37 @@ public class HallServer extends AbstractServer {
         }
     }
 
+    /**
+     * Admin: sets the stage of one started tournament (see {@link TournamentService#setTournamentStageByAdmin}).
+     * @return false when there is no started tournament with this id
+     */
+    public boolean setTournamentStageByAdmin(String tournamentId, Tournament.Stage stage) {
+        _hallDataAccessLock.writeLock().lock();
+        try {
+            boolean done = _tournamentService.setTournamentStageByAdmin(tournamentId, stage);
+            if (done)
+                hallChanged();
+            return done;
+        } finally {
+            _hallDataAccessLock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Admin: removes a player from a running tournament or a queue (see {@link TournamentService#removePlayerByAdmin}).
+     * @throws IllegalStateException with a message for the admin when the player was not removed
+     */
+    public String removeTournamentPlayerByAdmin(String tournamentId, String playerName) {
+        _hallDataAccessLock.writeLock().lock();
+        try {
+            String result = _tournamentService.removePlayerByAdmin(tournamentId, playerName);
+            hallChanged();
+            return result;
+        } finally {
+            _hallDataAccessLock.writeLock().unlock();
+        }
+    }
+
     public void confirmReadyCheck(String queueId, Player player) throws SQLException, IOException {
         _hallDataAccessLock.writeLock().lock();
         try {
@@ -586,6 +628,99 @@ public class HallServer extends AbstractServer {
 
                 hallChanged();
             }
+        } finally {
+            _hallDataAccessLock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Whether this player is in the middle of something: sits at a waiting table, is signed up in a queue, is still
+     * in a running tournament, or is in a game that is not over. Being in a league is not counted, a league game
+     * under way is. While one alias of a PC account is busy its other aliases cannot be entered (PC-ACCOUNT.md).
+     */
+    public boolean isPlayerBusy(String playerName) {
+        _hallDataAccessLock.readLock().lock();
+        try {
+            if (tableHolder.isPlayerSeated(playerName))
+                return true;
+            for (TournamentQueue tournamentQueue : _tournamentService.getAllTournamentQueues()) {
+                if (tournamentQueue.isPlayerSignedUp(playerName))
+                    return true;
+            }
+            for (Tournament tournament : _tournamentService.getLiveTournaments()) {
+                if (tournament.isPlayerInCompetition(playerName))
+                    return true;
+            }
+            return false;
+        } finally {
+            _hallDataAccessLock.readLock().unlock();
+        }
+    }
+
+    /** What logging out would end for a player (see {@link #playerLoggedOut}): how many of each. */
+    public record LogOutEnds(int tables, int queues, int games) {
+        public boolean nothing() {
+            return tables == 0 && queues == 0 && games == 0;
+        }
+    }
+
+    /** What {@link #playerLoggedOut} would end for this player right now, for asking whether that is meant. */
+    public LogOutEnds whatLoggingOutEnds(String playerName) {
+        _hallDataAccessLock.readLock().lock();
+        try {
+            int queues = 0;
+            for (TournamentQueue tournamentQueue : _tournamentService.getAllTournamentQueues()) {
+                if (tournamentQueue.isPlayerSignedUp(playerName))
+                    queues++;
+            }
+            return new LogOutEnds(tableHolder.waitingTablesOf(playerName), queues, tableHolder.gamesPlayedBy(playerName).size());
+        } finally {
+            _hallDataAccessLock.readLock().unlock();
+        }
+    }
+
+    /**
+     * The player has logged out, which is leaving on purpose: off every table still waiting for players, out of
+     * every queue, and every game being played at a table is conceded, so that nobody is left sitting across from
+     * an empty seat. A running tournament keeps the player: the game in hand is lost, and the rounds to come are
+     * there to log back in for. Games played alone (a scenario, a puzzle, the sandbox, a draft being written) are
+     * not at the hall's tables and are left as they are.
+     */
+    public void playerLoggedOut(Player player) throws SQLException, IOException {
+        List<LotroGameMediator> playing;
+        _hallDataAccessLock.writeLock().lock();
+        try {
+            boolean left = tableHolder.leaveAwaitingTablesForPlayer(player);
+            left |= leaveQueuesForLeavingPlayer(player);
+            playing = tableHolder.gamesPlayedBy(player.getName());
+            if (left)
+                hallChanged();
+        } finally {
+            _hallDataAccessLock.writeLock().unlock();
+        }
+        // Outside the hall's lock: a game that ends reports to the hall and to its tournament from inside its own.
+        for (LotroGameMediator game : playing)
+            game.concede(player);
+    }
+
+    /**
+     * The player is not coming back (the PC account it belongs to has been switched off or erased): as
+     * {@link #playerLoggedOut}, and dropped from every running tournament as well, so that no later round is
+     * paired against an empty seat.
+     */
+    public void playerShutOut(Player player) throws SQLException, IOException {
+        playerLoggedOut(player);
+        _hallDataAccessLock.writeLock().lock();
+        try {
+            boolean dropped = false;
+            for (Tournament tournament : _tournamentService.getLiveTournaments()) {
+                if (tournament.isPlayerInCompetition(player.getName())) {
+                    tournament.dropPlayer(player.getName());
+                    dropped = true;
+                }
+            }
+            if (dropped)
+                hallChanged();
         } finally {
             _hallDataAccessLock.writeLock().unlock();
         }
@@ -918,6 +1053,10 @@ public class HallServer extends AbstractServer {
             players.add(new LotroGameParticipant(BotService.GENERAL_BOT_NAME, botDeck));
         }
         LotroGameParticipant[] participants = players.toArray(new LotroGameParticipant[0]);
+        if (GameSeed.isSeeded()) {
+            // Seeded test servers: the same players give the same game, so their order can't depend on object hashes
+            Arrays.sort(participants, Comparator.comparing(LotroGameParticipant::getPlayerId));
+        }
         final League league = gameTable.getGameSettings().league();
         final LeagueSerieInfo leagueSerie = gameTable.getGameSettings().leagueSerie();
 

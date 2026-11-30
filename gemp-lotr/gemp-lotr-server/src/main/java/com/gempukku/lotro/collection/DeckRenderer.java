@@ -1,5 +1,6 @@
 package com.gempukku.lotro.collection;
 
+import com.gempukku.lotro.images.CardTooltips;
 import com.gempukku.lotro.common.Names;
 import com.gempukku.lotro.game.*;
 import com.gempukku.lotro.game.formats.LotroFormatLibrary;
@@ -259,37 +260,20 @@ public class DeckRenderer {
     }
 
     private String generateCardTooltip(LotroCardBlueprint bp, String bpid) throws CardNotFoundException {
-        String[] parts = bpid.split("_");
-        int setnum = Integer.parseInt(parts[0]);
-        String set = String.format("%02d", setnum);
-        String subset = "S";
-        int version = 0;
-        if(setnum >= 50 && setnum <= 69) {
-            setnum -= 50;
-            set = String.format("%02d", setnum);
-            subset = "E";
-            version = 1;
-        }
-        else if(setnum >= 70 && setnum <= 89) {
-            setnum -= 70;
-            set = String.format("%02d", setnum);
-            subset = "E";
-            version = 1;
-        }
-        else if(setnum >= 100 && setnum <= 149) {
-            setnum -= 100;
-            set = "V" + setnum;
-        }
-        int cardnum = Integer.parseInt(parts[1].replace("*", "").replace("T", ""));
-
-        String id = "LOTR-EN" + set + subset + String.format("%03d", cardnum) + "." + String.format("%01d", version);
         String displayName = Names.SanitizeDisplayName(GameUtils.getFullName(bp));
-        if(subset.equals("E")) {
+        if (isErrata(bpid)) {
             displayName += " (Errata)";
         }
-        String result = "<span class=\"tooltip\">" + displayName
-                + "<span><img class=\"ttimage\" src=\"https://wiki.lotrtcgpc.net/images/" + id + "_card.jpg\" ></span></span>";
+        return CardTooltips.html(displayName, bpid);
+    }
 
-        return result;
+    /** A PC erratum or playtest erratum: a blueprint of sets 50 to 89. */
+    private static boolean isErrata(String bpid) {
+        try {
+            int set = Integer.parseInt(bpid.split("_")[0]);
+            return set >= 50 && set <= 89;
+        } catch (NumberFormatException exp) {
+            return false;
+        }
     }
 }
