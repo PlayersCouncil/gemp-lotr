@@ -1206,4 +1206,24 @@
 		]
 		hall: false
 	}
+	{
+		name: Limited - Alternate Ring-bearer Only
+		code: limited_nofrodorb
+		sites: SHADOWS
+		cancelRingBearerSkirmish: false
+		maximumSameName: 100
+		banned: [
+			"0_27", "0_67", "1_289", "1_290", "2_102", "4_301", "4_302", "5_111", "7_317", "7_318", "10_121", "11_164", "15_144", "19_28"
+		]
+		sets: [
+			0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
+		]
+		blocks: [
+			war_block
+			hunter_block
+			Additional Sets|Expanded Middle-earth:14,The Wraith Collection:16,Age's End:19
+			Movie Block|Promotional:0,The Fellowship of the Ring:1,Mines of Moria:2,Realms of the Elf-lords:3,The Two Towers:4,Battle of Helm's Deep:5,Ents of Fangorn:6,The Return of the King:7,Siege of Gondor:8,Reflections:9,Mount Doom:10
+		]
+		hall: false
+	}
 ]

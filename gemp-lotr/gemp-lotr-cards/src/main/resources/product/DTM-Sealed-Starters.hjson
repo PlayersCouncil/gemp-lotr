@@ -1,0 +1,561 @@
+[
+	{
+		name: DTMSealedD1
+		type: pack
+		items: [
+			#Destroy It!
+			#Ring-bearer 9R+33 Isildur, Bearer of Heirlooms
+			1x9_33
+			#The One Ring 1R1 The One Ring, Isildur's Bane
+			1x1_1
+
+			#Adventure Deck
+			#13U188 Courtyard Parapet
+			#15S189 City Gates
+			#11S254 Pelennor Flat
+			#18U139 Steward's Tomb
+			#13S191 Fords of Isen
+			#11S252 Osgiliath Reclaimed
+			#11S265 Window on the West
+			#13U187 City of Kings
+			#15R193 Mount Doom
+			1x13_188
+			1x15_189
+			1x11_254
+			1x18_139
+			1x13_191
+			1x11_252
+			1x11_265
+			1x13_187
+			1x15_193
+
+			#Free Peoples Draw Deck
+
+			#1x 9R+32 Elendil, The Tall
+			1x9_32
+			#1x 7C96 Gondorian Captain
+			1x7_96
+			#1x 13U67 Guard of the White Tree
+			1x13_67
+			#1x 5C36 Knight of Gondor
+			1x5_36
+			#1x 7R127 Vorondil
+			1x7_127
+			#1x 11U55 Armor of the Citadel
+			1x11_55
+			#1x 18C39 Armor of the White City
+			1x18_39
+			#1x 1C101 Coat of Mail
+			1x1_101
+			#1x 7C108 Knight's Spear
+			1x7_108
+			#1x 18R41 Crown of Gondor
+			1x18_41
+			#1x 9R+34 Narsil, Blade of the Faithful
+			1x9_34
+			#1x 9R36 Scroll of Isildur
+			1x9_36
+			#2x 7C83 City of Men
+			2x7_83
+			#1x 1C103 Elendil's Valor
+			1x1_103
+			#1x 7C99 Great Gate
+			1x7_99
+			#1x 13U70 Hope Renewed
+			1x13_70
+			#1x 7C121 Stout Resistance
+			1x7_121
+			#1x 1R115 Strength of Kings
+			1x1_115
+			#1x 1C287 Extraordinary Resilience
+			1x1_287
+			#1x 3R40 Citadel of Minas Tirith
+			1x3_40
+			#1x 5C32 Citadel of the Stars
+			1x5_32
+			#1x 5C33 City Wall
+			1x5_33
+			#1x 1U105 Foes of Mordor
+			1x1_105
+			#1x 7R95 Gondor Still Stands
+			1x7_95
+			#1x 7R101 Guarded
+			1x7_101
+			#1x 7R103 Hearts Raised
+			1x7_103
+			#1x 17U34 Spirit of the White Tree
+			1x17_34
+			#1x 1R114 The Saga of Elendil
+			1x1_114
+			#1x 18R47 Elendil's Army
+			1x18_47
+			#Free Peoples Total 30
+
+			#Shadow Draw Deck
+
+			#1x 7U264 Army of Udûn
+			1x7_264
+			#1x 8C101 Gorgoroth Stormer
+			1x8_101
+			#1x 5R100 Grishnákh, Orc Captain
+			1x5_100
+			#1x 7U282 Host of Udûn
+			1x7_282
+			#1x 7R284 Mordor Assassin
+			1x7_284
+			#1x 7C288 Mordor Regular
+			1x7_288
+			#1x 7U289 Mordor Savage
+			1x7_289
+			#1x 7U293 Mordor Warrior
+			1x7_293
+			#1x 7U295 Orc Assault Band
+			1x7_295
+			#1x 7C298 Orc Chaser
+			1x7_298
+			#1x 7U301 Orc Marauder
+			1x7_301
+			#2x 7U302 Orc Officer
+			2x7_302
+			#1x 3U96 Orc Pillager
+			1x3_96
+			#1x 7C304 Orc Rager
+			1x7_304
+			#1x 10R94 Orc Ravager
+			1x10_94
+			#1x 7U305 Orc Savage
+			1x7_305
+			#1x 10R95 Orc Slaughterer
+			1x10_95
+			#1x 7U307 Orc Stalker
+			1x7_307
+			#2x 6C108 Wisp of Pale Sheen
+			2x6_108
+			#1x 5R96 Eye of Barad-Dûr
+			1x5_96
+			#2x 3U89 Gleaming in the Snow
+			2x3_89
+			#2x 10U97 The Ring is Mine!
+			2x10_97
+			#2x 1R244 Desperate Defense of the Ring
+			2x1_244
+			#1x 10C85 Flames Within
+			1x10_85
+			#1x 1U249 Gleaming Spires Will Crumble
+			1x1_249
+			#Shadow Total 30
+
+		]
+	}
+	{
+		name: DTMSealedD2
+		type: pack
+		items: [
+			#It is a Gift
+			#Ring-bearer 9R+31 Boromir, Bearer of Council
+			1x9_31
+
+			#The One Ring 9R+1 The One Ring, The Binding Ring
+			1x9_1
+
+			#Adventure Deck
+			#11U227 Anduin Banks
+			#15U187 Anduin River
+			#12S187 Emyn Muil
+			#13S191 Fords of Isen
+			#11S265 Window on the West
+			#12U194 Wold Battlefield
+			#13U187 City of Kings
+			#17U146 Falls of Rauros
+			#17U147 Imladris
+			1x11_227
+			1x15_187
+			1x12_187
+			1x13_191
+			1x11_265
+			1x12_194
+			1x13_187
+			1x17_146
+			1x17_147
+
+			#Free Peoples Draw Deck
+
+			#1x 13R59 Aragorn, Isildur's Heir
+			1x13_59
+			#1x 7C86 Denethor, Wizened Steward
+			1x7_86
+			#1x 12R47 Faramir, Dúnadan of Gondor
+			1x12_47
+			#1x 11C168 Merry, Loyal Companion
+			1x11_168
+			#1x 11R170 Pippin, Brave Decoy
+			1x11_170
+			#1x 9R18 Merry's Dagger
+			1x9_18
+			#1x 1U94 Athelas
+			1x1_94
+			#1x 12R42 Blade of Gondor, Sword of Boromir
+			1x12_42
+			#1x 1U98 Boromir's Cloak
+			1x1_98
+			#1x 4C112 Boromir's Gauntlets
+			1x4_112
+			#1x 11U58 Bow of Minas Tirith
+			1x11_58
+			#1x 11U59 Gondorian Blade
+			1x11_59
+			#1x 18R53 Horn of Boromir, The Great Horn
+			1x18_53
+			#1x 7R114 Pippin's Sword
+			1x7_114
+			#1x 2R38 Shield of Boromir
+			1x2_38
+			#1x 1C106 Gondor's Vengeance
+			1x1_106
+			#2x 1C116 Swordarm of the White Tower
+			2x1_116
+			#1x 4C135 War and Valor
+			1x4_135
+			#1x 1C312 Sorry About Everything
+			1x1_312
+			#1x 12C123 Hope is Kindled
+			1x12_123
+			#1x 11C169 The More, The Merrier
+			1x11_169
+			#1x 4R111 Boromir, My Brother
+			1x4_111
+			#1x 18U46 Disarmed
+			1x18_46
+			#1x 12U50 Guardian
+			1x12_50
+			#1x 7R112 Noble Leaders
+			1x7_112
+			#1x 13U75 Stewards' Legacy
+			1x13_75
+			#1x 13R76 Storied Homestead
+			1x13_76
+			#1x 18C49 Faramir's Company
+			1x18_49
+			#1x 18R52 Gondorian Servant, Denethor's Handman
+			1x18_52
+			#Free Peoples Total 30
+
+			#Shadow Draw Deck
+
+			#1x 3R66 Orthanc Berserker
+			1x3_66
+			#1x 1R143 Troop of Uruk-hai
+			1x1_143
+			#1x 1C145 Uruk Brood
+			1x1_145
+			#1x 1C146 Uruk Fighter
+			1x1_146
+			#2x 1R148 Uruk Lieutenant
+			2x1_148
+			#2x 1C152 Uruk Shaman
+			2x1_152
+			#2x 1U153 Uruk Slayer
+			2x1_153
+			#2x 1C158 Uruk-hai Raiding Party
+			2x1_158
+			#2x 11R179 Brawling Uruk
+			2x11_179
+			#2x 18R118 Lurtz, Halfling Hunter
+			2x18_118
+			#2x 11U197 Overpowering Uruk
+			2x11_197
+			#1x 11C200 Ruthless Uruk
+			1x11_200
+			#1x 12C153 Uruk Pikeman
+			1x12_153
+			#1x 18R119 Lurtz's Bow, Black-fletch Bow
+			1x18_119
+			#1x 15R163 Lurtz's Sword, Mighty Longsword
+			1x15_163
+			#1x 4R140 Beyond All Hope
+			1x4_140
+			#3x 1R124 Cruel Caradhras
+			3x1_124
+			#1x 4C151 Ferocity
+			1x4_151
+			#1x 12U138 Broken Heirloom
+			1x12_138
+			#1x 1R125 Greed
+			1x1_125
+			#1x 1U162 Worry
+			1x1_162
+			#Shadow Total 30
+
+		]
+	}
+	{
+		name: DTMSealedD3
+		type: pack
+		items: [
+			#It's Mine, My Own
+			#Ring-bearer 9R+49 Bilbo, Bearer of Things Burgled
+			1x9_49
+
+			#The One Ring 7R2 The One Ring, Such a Weight to Carry
+			1x7_2
+
+			#Adventure Deck
+			#13U185 Abandoned Mine Shaft
+			#13U190 Doors of Durin
+			#13S192 The Great Gates
+			#11S229 Barazinbar
+			#11S248 Moria Stairway
+			#11S263 West Gate of Moria
+			#11S247 Moria Guardroom
+			#11S260 Trollshaw Forest
+			#18U138 Sirannon Ruins
+			1x13_185
+			1x13_190
+			1x13_192
+			1x11_229
+			1x11_248
+			1x11_263
+			1x11_247
+			1x11_260
+			1x18_138
+
+			#Free Peoples Draw Deck
+
+			#1x 14R1 Dáin Ironfoot, King Under the Mountain
+			1x14_1
+			#1x 1C11 Farin, Dwarven Emissary
+			1x1_11
+			#1x 15R6 Glóin, Son of Gróin
+			1x15_6
+			#1x 12U15 Thrarin, Smith of Erebor
+			1x12_15
+			#1x 17R17 Gandalf, Returned
+			1x17_17
+			#1x 2C10 Hand Axe
+			1x2_10
+			#1x 15U7 Heavy Axe
+			1x15_7
+			#1x 15R9 Well-crafted Armor
+			1x15_9
+			#1x 17R18 Glamdring, Orc Beater
+			1x17_18
+			#1x 18R113 Sting, Elven Long Knife
+			1x18_113
+			#1x 9R6 Ring of Accretion
+			1x9_6
+			#1x 17R4 Ring of Artifice
+			1x17_4
+			#1x 9R9 Ring of Retribution
+			1x9_9
+			#1x 13R153 Mithril-coat, Dwarf-mail
+			1x13_153
+			#1x 13C2 Awkward Moment
+			1x13_2
+			#1x 1C4 Battle Fury
+			1x1_4
+			#1x 1C6 Delving
+			1x1_6
+			#1x 12C4 Durability
+			1x12_4
+			#1x 11U6 Fallen Lord
+			1x11_6
+			#1x 1C19 Here Lies Balin, Son of Fundin
+			1x1_19
+			#1x 15U4 The Fortunes of Balin's Folk
+			1x15_4
+			#1x 12U29 Introspection
+			1x12_29
+			#1x 1C287 Extraordinary Resilience
+			1x1_287
+			#1x 17R2 Balin Avenged
+			1x17_2
+			#1x 2R1 Beneath the Mountains
+			1x2_1
+			#1x 15U3 Chamber of Records
+			1x15_3
+			#1x 11U12 Mountain Homestead
+			1x11_12
+			#1x 13R8 Subterranean Homestead
+			1x13_8
+			#1x 18C3 Thorin's Harp
+			1x18_3
+			#1x 2C14 Till Durin Wakes Again
+			1x2_14
+			#Free Peoples Total 30
+
+			#Shadow Draw Deck
+
+			#1x 11S115 Denizen of Khazad-dûm
+			1x11_115
+			#1x 11S116 Denizen of Moria
+			1x11_116
+			#1x 11S117 Denizen of the Black Pit
+			1x11_117
+			#1x 11C122 Frenzied Orc
+			1x11_122
+			#1x 11C125 Isengard Underling
+			1x11_125
+			#1x 11C127 Mocking Goblin
+			1x11_127
+			#1x 12U90 Morgul Tormentor
+			1x12_90
+			#1x 15U111 Moria Menace
+			1x15_111
+			#1x 11C129 Mountain Orc
+			1x11_129
+			#1x 13R112 Orc Crusher
+			1x13_112
+			#2x 11C131 Orc Miscreant
+			2x11_131
+			#1x 12C98 Orc Tormentor
+			1x12_98
+			#3x 12C102 Scavenging Goblins
+			3x12_102
+			#1x 11S138 Skulking Goblin
+			1x11_138
+			#1x 19P23 Troll of the Deep, Cave Troll
+			1x19_23
+			#1x 11S142 Unyielding Goblin
+			1x11_142
+			#2x 12C106 Vile Goblin
+			2x12_106
+			#3x 18C84 Orkish Ax
+			3x18_84
+			#2x 11U110 Bound to its Fate
+			2x11_110
+			#1x 11S112 Conquered Halls
+			1x11_112
+			#1x 12C88 Great Cost
+			1x12_88
+			#2x 12R101 Retribution
+			2x12_101
+			#Shadow Total 30
+
+		]
+	}
+	{
+		name: DTMSealedD4
+		type: pack
+		items: [
+			#My Precious!
+			#Ring-bearer 9R+30 Sméagol, Bearer of Great Secrets
+			1x9_30
+
+			#The One Ring 15R1 The One Ring, The Ring of Doom
+			1x15_1
+
+			#Adventure Deck
+			#13U185 Abandoned Mine Shaft
+			#11S234 Crags of Emyn Muil
+			#18U134 Doorway to Doom
+			#11S238 Expanding Marshland
+			#18U135 Foot of Mount Doom
+			#11U246 Mere of Dead Faces
+			#13S189 Crossroads of the Fallen Kings
+			#11U235 Dammed Gate-stream
+			#11S242 Green Dragon Inn
+			1x13_185
+			1x11_234
+			1x18_134
+			1x11_238
+			1x18_135
+			1x11_246
+			1x13_189
+			1x11_235
+			1x11_242
+
+			#Free Peoples Draw Deck
+
+			#1x 13R142 Bilbo, Aged Ring-bearer
+			1x13_142
+			#1x 13R149 Frodo, Frenzied Fighter
+			1x13_149
+			#1x 5U115 Sam, Nice Sensible Hobbit
+			1x5_115
+			#1x 13R48 Fishing Boat
+			1x13_48
+			#1x 1C299 Hobbit Sword
+			1x1_299
+			#1x 10C113 Orc Armor
+			1x10_113
+			#1x 5R116 Sting, Baggins Heirloom
+			1x5_116
+			#1x 6C38 Don't Follow the Lights
+			1x6_38
+			#2x 13U53 Naked Waste
+			2x13_53
+			#2x 7U64 Nasty
+			2x7_64
+			#1x 6C43 Not Listening
+			1x6_43
+			#1x 15C48 Release Them
+			1x15_48
+			#3x 15U52 Swear by the Precious
+			3x15_52
+			#1x 15C150 No Visitors
+			1x15_150
+			#1x 15R40 Connected By Fate
+			1x15_40
+			#1x 6R39 Don't Look at Them
+			1x6_39
+			#1x 5U23 Follow Sméagol
+			1x5_23
+			#1x 13R49 Gladden Homestead
+			1x13_49
+			#1x 15U44 Herbs and Stewed Rabbit
+			1x15_44
+			#1x 15C46 Nice Fish
+			1x15_46
+			#1x 5C27 Poor Wretch
+			1x5_27
+			#2x 12C40 There's Another Way
+			2x12_40
+			#1x 12U132 Sudden Fury
+			1x12_132
+			#1x 13R46 Déagol, Fateful Finder
+			1x13_46
+			#1x 13U144 Daddy Twofoot, Next-door Neighbor
+			1x13_144
+			#Free Peoples Total 30
+
+			#Shadow Draw Deck
+
+			#3x 10R21 Gollum, Mad Thing
+			3x10_21
+			#2x 8C26 Shelob, Last Child of Ungoliant
+			2x8_26
+			#3x 16R2 Candle Corpses
+			3x16_2
+			#3x 16R3 Covetous Wisp
+			3x16_3
+			#2x 16R4 Dead Faces
+			2x16_4
+			#1x 10R19 A Dark Shape Sprang
+			1x10_19
+			#1x 7R61 Hobbitses Are Dead
+			1x7_61
+			#2x 6C42 Nasty, Foul Hobbitses
+			2x6_42
+			#1x 13R57 Trap Is Sprung
+			1x13_57
+			#4x 5C30 We Must Have It
+			4x5_30
+			#1x 13R44 Chasm's Edge
+			1x13_44
+			#2x 5U22 Evil-smelling Fens
+			2x5_22
+			#1x 10U20 Final Strike
+			1x10_20
+			#1x 8C22 Hidden Even From Her
+			1x8_22
+			#1x 11R44 Incited
+			1x11_44
+			#1x 18R32 Not Easily Avoided
+			1x18_32
+			#1x 9R+29 Slippery as Fishes
+			1x9_29
+			#Shadow Total 30
+
+		]
+	}
+]
