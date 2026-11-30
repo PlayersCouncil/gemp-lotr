@@ -190,7 +190,7 @@
 		]
 	}
 
-    {
+        {
 		name: (S)KSSealed-S1
 		type: selection
 		selectionCount: 1
@@ -431,4 +431,17 @@
 			1xSHELBI - Treebeard Starter
 		]
 	}
+
+	{
+		name: (S)DTM - Starter
+		type: selection
+		selectionCount: 1
+		items: [
+			1xDTMSealedD1
+			1xDTMSealedD2
+			1xDTMSealedD3
+			1xDTMSealedD4
+		]
+	}
+
 ]
