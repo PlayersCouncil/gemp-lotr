@@ -46,7 +46,7 @@ const script = <T>(name: string): Promise<T> =>
 
 const CDN = 'https://cdn.example/wiki/';
 const WIKI = 'https://wiki.example/wiki/';
-const picture = (path: string) => ({ '1x': `${CDN}original/${path}` });
+const picture = (path: string) => ({ '1x': `${CDN}1X/${path}` });
 const GEMP = {
   cardBack: 'LOTR-EN00S000.0',
   decipherSets: [[0, 19]],
@@ -133,7 +133,7 @@ describe('the card image table', () => {
   it('says where the pictures and the wiki are, and the card back', () => {
     expect(built.table).toMatchObject({
       cdn: CDN,
-      size: 'original/',
+      size: '1X/',
       wiki: WIKI,
       back: 'EN/00/LOTR-EN00S000.0_card.jpg',
       local: GEMP.local,
@@ -217,10 +217,38 @@ describe('the card image table', () => {
   });
 
   it('refuses a picture outside the tree the others are in', () => {
-    const elsewhere = { ...UNPICTURED, images: { '1x': 'https://other.example/wiki/original/EN/01/x_card.jpg' } };
+    const elsewhere = { ...UNPICTURED, images: { '1x': 'https://other.example/wiki/1X/EN/01/x_card.jpg' } };
     expect(() =>
       builder.buildCardImages({ cards: [GIMLI, elsewhere], definitions: new Map(), copies: [], gemp: GEMP }),
     ).toThrow('is not under https://cdn.example/wiki/');
+  });
+
+  it("learns the standard-size folder's name from the card data", () => {
+    const renamed = {
+      ...GIMLI,
+      images: { '1x': `${CDN}standard/EN/01/LOTR-EN01S012.1_card.jpg` },
+      versions: [],
+      translations: [],
+      alts: [],
+    };
+    const { table } = builder.buildCardImages({ cards: [renamed], definitions: new Map(), copies: [], gemp: GEMP });
+    expect(table).toMatchObject({ cdn: CDN, size: 'standard/' });
+    expect(table.cards['1_12'].image).toBe('EN/01/LOTR-EN01S012.1_card.jpg');
+  });
+
+  it('refuses a picture in another folder of the tree, and an address that is no picture of a tree', () => {
+    const build = (url: string) => () =>
+      builder.buildCardImages({
+        cards: [GIMLI, { ...UNPICTURED, images: { '1x': url } }],
+        definitions: new Map(),
+        copies: [],
+        gemp: GEMP,
+      });
+    expect(build(`${CDN}4X/EN/01/x_card.jpg`)).toThrow(
+      'is not in the standard-size folder (https://cdn.example/wiki/1X/)',
+    );
+    expect(build('https://cdn.example/EN/01/x_card.jpg')).toThrow('is not a picture in a tree');
+    expect(build(`${CDN}1X/EN//x_card.jpg`)).toThrow('is not a picture in a tree');
   });
 });
 

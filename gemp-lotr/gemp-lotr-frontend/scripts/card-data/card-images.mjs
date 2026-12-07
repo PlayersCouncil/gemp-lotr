@@ -12,8 +12,11 @@
 
 /** LOTR-EN01S012.1, HDG-EN30S043.0, LOTR-ENV1U040.0: game, language, set, subset, number, revision. */
 const WIKI_ID = /^([A-Z]+)-([A-Z]{2})([0-9A-Z]{2})([A-Z])(\d{3})\.(\d+)$/;
-/** The standard-size pictures of the CDN's tree: <tree>original/<language>/<set>/<wiki ID>_card.jpg */
-const STANDARD_SIZE = 'original/';
+/**
+ * The standard-size pictures of the CDN's tree: <tree><standard-size folder>/<language>/<set>/<wiki ID>_card.jpg.
+ * A picture sits this many folders deep in the standard-size folder, its file counted.
+ */
+const PICTURE_DEPTH = 3;
 const CARD_FILE_SUFFIX = '_card.jpg';
 const TENGWAR = 'TW';
 
@@ -96,19 +99,28 @@ function fullName(definition) {
  */
 export function buildCardImages({ cards, definitions, copies, gemp }) {
   let tree = null;
+  let size = null;
   let wiki = null;
-  /** A CDN address as a path under the tree's standard-size folder; the tree is learnt from the first one. */
+  /**
+   * A CDN address as a path under the tree's standard-size folder. The tree and that folder's name are learnt from
+   * the first address: the card data says where the pictures are, so renaming the folder there needs no change here.
+   */
   const picture = (url, what) => {
-    const at = url.indexOf(`/${STANDARD_SIZE}`);
-    if (at < 0) {
-      throw new Error(`${what}: ${url} is not in a standard-size folder (${STANDARD_SIZE})`);
+    const parts = url.split('/');
+    const urlTree = `${parts.slice(0, -PICTURE_DEPTH - 1).join('/')}/`;
+    const urlSize = `${parts.at(-PICTURE_DEPTH - 1)}/`;
+    if (!/^[a-z][a-z0-9+.-]*:\/\/[^/]+\//i.test(urlTree) || parts.slice(-PICTURE_DEPTH - 1).includes('')) {
+      throw new Error(`${what}: ${url} is not a picture in a tree (<tree>/<size>/<language>/<set>/<file>)`);
     }
-    const urlTree = url.slice(0, at + 1);
     tree ??= urlTree;
+    size ??= urlSize;
     if (urlTree !== tree) {
       throw new Error(`${what}: ${url} is not under ${tree}`);
     }
-    return url.slice(at + 1 + STANDARD_SIZE.length);
+    if (urlSize !== size) {
+      throw new Error(`${what}: ${url} is not in the standard-size folder (${tree}${size})`);
+    }
+    return parts.slice(-PICTURE_DEPTH).join('/');
   };
   /** A wiki page address as the page's name in it; the wiki is learnt from the first one. */
   const page = (url, what) => {
@@ -260,7 +272,7 @@ export function buildCardImages({ cards, definitions, copies, gemp }) {
   return {
     table: {
       cdn: tree,
-      size: STANDARD_SIZE,
+      size,
       wiki,
       back: picturePath(gemp.cardBack),
       cards: table,

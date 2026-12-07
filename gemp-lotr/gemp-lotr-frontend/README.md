@@ -114,7 +114,7 @@ the card image table, `src/generated/card-images.json` (gitignored), which `scri
 (`npm run card-data`) builds from four things:
 
 - **lotrtcg-card-data** (github.com/PlayersCouncil/lotrtcg-card-data): every card's picture on the CDN
-  (`cdn.lotrtcgpc.net/wiki/original/...`), its earlier versions' pictures, its tengwar printing's, and its wiki page.
+  (`cdn.lotrtcgpc.net/wiki/1X/...`), its earlier versions' pictures, its tengwar printing's, and its wiki page.
   That data is built from the wiki, so **a card's picture is changed on the wiki**, never here.
 - **`blueprintMapping.txt`** (the card definitions' folder): a promo or other copy of a card shows the picture
   lotrtcg-card-data lists under the copy's own ID, or its card's. A copy the wiki has no card for names its picture

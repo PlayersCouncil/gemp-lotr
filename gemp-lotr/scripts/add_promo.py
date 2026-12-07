@@ -37,7 +37,7 @@ import sys
 import unicodedata
 
 # Where the CDN serves a picture the wiki holds: <CDN_PICTURES><language>/<set>/<picture>_card.jpg
-CDN_PICTURES = "https://cdn.lotrtcgpc.net/wiki/original/"
+CDN_PICTURES = "https://cdn.lotrtcgpc.net/wiki/1X/"
 PICTURE_RE = re.compile(r"^[A-Z]+-([A-Z]{2})([0-9A-Z]{2})[A-Z]\d{3}\.\d+$")
 DEFAULT_PACKS = ["(S)PC Promo Art Selection", "Random PC Full Art"]
 

@@ -16,7 +16,7 @@ const CARD: CardView = {
   zone: 'COLLECTION',
   ref: { pageOwn: 'whatever the page put here' },
   role: 'card',
-  imageUrl: 'https://cdn.test/wiki/original/EN/01/LOTR-EN01S002.0_card.jpg',
+  imageUrl: 'https://cdn.test/wiki/1X/EN/01/LOTR-EN01S002.0_card.jpg',
   horizontal: false,
   errata: false,
   foilImage: null,

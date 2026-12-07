@@ -18,9 +18,9 @@ import static org.junit.Assert.assertNull;
 
 /** The server's card pictures: read from the card image table the Angular app's build leaves in the web root. */
 public class CardImagesTest {
-    private static final String PICTURES = "https://cdn.test/wiki/original/";
+    private static final String PICTURES = "https://cdn.test/wiki/1X/";
     private static final String TABLE = """
-            {"cdn": "https://cdn.test/wiki/", "size": "original/", "wiki": "https://wiki.test/wiki/",
+            {"cdn": "https://cdn.test/wiki/", "size": "1X/", "wiki": "https://wiki.test/wiki/",
              "back": "EN/00/LOTR-EN00S000.0_card.jpg",
              "cards": {
                "1_2": {"image": "EN/01/LOTR-EN01S002.0_card.jpg", "tengwar": "TW/01/LOTR-TW01S002.0_card.jpg"},

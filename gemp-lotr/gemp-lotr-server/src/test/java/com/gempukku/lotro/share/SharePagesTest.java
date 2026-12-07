@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 
 public class SharePagesTest {
     private static final String ORIGIN = "https://play.lotrtcgpc.net";
-    private static final String PICTURES = "https://cdn.test/wiki/original/";
+    private static final String PICTURES = "https://cdn.test/wiki/1X/";
 
     private static LotroCardBlueprintLibrary _cards;
     private static Path _notes;
@@ -91,7 +91,7 @@ public class SharePagesTest {
         _web = Files.createTempDirectory("share-web");
         Files.createDirectories(_web.resolve("ng"));
         Files.writeString(_web.resolve(CardImages.TABLE), """
-                {"cdn": "https://cdn.test/wiki/", "size": "original/", "cards": {
+                {"cdn": "https://cdn.test/wiki/", "size": "1X/", "cards": {
                   "1_5": {"image": "EN/01/LOTR-EN01S005.0_card.jpg"},
                   "51_5": {"image": "EN/01/LOTR-EN01S005.1_card.jpg"},
                   "1_89": {"wiki": "Aragorn,_Ranger_of_the_North_(1R89)"},

@@ -6,7 +6,7 @@ export const TEST_WIKI = 'https://wiki.test/wiki/';
 
 /** The address the test table gives a picture path. */
 export function testPicture(path: string): string {
-  return `${TEST_CDN}original/${path}`;
+  return `${TEST_CDN}1X/${path}`;
 }
 
 /**
@@ -21,7 +21,7 @@ export function testPicture(path: string): string {
  */
 export const TEST_CARD_IMAGES: CardImageTable = {
   cdn: TEST_CDN,
-  size: 'original/',
+  size: '1X/',
   wiki: TEST_WIKI,
   back: 'EN/00/LOTR-EN00S000.0_card.jpg',
   cards: {
