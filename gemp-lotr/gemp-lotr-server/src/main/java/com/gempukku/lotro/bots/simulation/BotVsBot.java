@@ -147,6 +147,20 @@ public class BotVsBot {
                     searchCopier, n -> bot("general@" + policy, n, ctx),
                     ctx.models(Path.of(root)).getBoardNet2() == null);
         }
+        if (kind.startsWith("council@")) {
+            // CouncilBot: the shipped bot's answers, tried against the others on copies and judged by the council
+            // in that file; -Dcouncil.inner / -Dcouncil.policy name other bots to answer first and to play copies out
+            if (searchCopier == null)
+                synchronized (BotVsBot.class) {
+                    if (searchCopier == null)
+                        searchCopier = new GameCopier(ctx.library(), ctx.formats());
+                }
+            var judge = (com.gempukku.lotro.bots.council.CouncilJudge) ctx.cache().computeIfAbsent(kind,
+                    k -> com.gempukku.lotro.bots.council.CouncilJudge.load(Path.of(kind.substring("council@".length()))));
+            String policy = System.getProperty("council.policy", "fotr");
+            return new com.gempukku.lotro.bots.council.CouncilBot(bot(System.getProperty("council.inner", "fotr"), name, ctx),
+                    judge, searchCopier, n -> bot(policy, n, ctx));
+        }
         int at = kind.indexOf('@');
         if (at > 0) {
             BotPlayer bot = new FotrStarterBot(new FotrStartersRLGameStateFeatures(), name,
@@ -166,7 +180,8 @@ public class BotVsBot {
     static boolean knownKind(String kind) {
         int at = kind.indexOf('@');
         if (at > 0)
-            return List.of("fotr", "general", "safe", "careful", "search").contains(kind.substring(0, at))
+            return kind.startsWith("council@") ? Files.isRegularFile(Path.of(kind.substring(at + 1)))
+                    : List.of("fotr", "general", "safe", "careful", "search").contains(kind.substring(0, at))
                     && Files.isDirectory(Path.of(kind.substring(at + 1)));
         return KINDS.containsKey(kind);
     }
@@ -349,6 +364,13 @@ public class BotVsBot {
         summarise(all, matchups, opts, unknown, (System.nanoTime() - t0) / 1e9);
         CardUse.report(System.out);
         standings(all, matchups);
+        var council = com.gempukku.lotro.bots.council.CouncilBot.considered;
+        if (council.get() > 0)
+            System.out.printf("council: %d decisions thought over, %d answers changed, %.1f ms each, %d play-outs, %d failed%n",
+                    council.get(), com.gempukku.lotro.bots.council.CouncilBot.changed.get(),
+                    com.gempukku.lotro.bots.council.CouncilBot.nanos.get() / 1e6 / council.get(),
+                    com.gempukku.lotro.bots.council.CouncilBot.playOuts.get(),
+                    com.gempukku.lotro.bots.council.CouncilBot.failed.get());
         if (Searching.searched.get() > 0)
             System.out.printf("search: %d decisions searched, %d answered differently from the bot; %.1f s a search, "
                             + "%d play-outs, %.0f steps each, %d judged, %d stopped after the first round%n",
@@ -402,6 +424,9 @@ public class BotVsBot {
 
     private static final java.io.PrintWriter BOARDS = Recording.open(System.getProperty("bvb.boards")),
             OUTCOMES = Recording.open(System.getProperty("bvb.outcomes"));
+    /** -Dcouncil.positions=&lt;file&gt;: both bots' boards as the council reads them (CouncilRecorder); with -Dbvb.outcomes. */
+    private static final java.io.PrintWriter COUNCIL_POSITIONS = Recording.open(System.getProperty("council.positions"));
+    private static final double COUNCIL_RATE = Double.parseDouble(System.getProperty("council.rate", "0.1"));
     private static final String BOARDS_SEAT = System.getProperty("bvb.boardsSeat", "A");
     private static final double BOARDS_RATE = Double.parseDouble(System.getProperty("bvb.boardsRate", "1.0"));
 
@@ -437,7 +462,7 @@ public class BotVsBot {
         BotPlayer a = CardUse.wrap(bot(opts.kindA(), aName, ctx), "A");
         BotPlayer b = CardUse.wrap(bot(opts.kindB(), bName, ctx), "B");
         String gameId = null;
-        if (BOARDS != null || OUTCOMES != null) {
+        if (BOARDS != null || OUTCOMES != null || COUNCIL_POSITIONS != null) {
             gameId = "bvb-" + Long.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextLong()) + "-" + matchup
                     + "-" + game;
             BoardDump.GAME.set(gameId);
@@ -446,6 +471,10 @@ public class BotVsBot {
             a = new Recording(a, BOARDS, BOARDS_RATE);
         if (BOARDS != null && (BOARDS_SEAT.equals("B") || BOARDS_SEAT.equals("both")))
             b = new Recording(b, BOARDS, BOARDS_RATE);
+        if (COUNCIL_POSITIONS != null) {
+            a = new com.gempukku.lotro.bots.council.CouncilRecorder(a, COUNCIL_POSITIONS, COUNCIL_RATE, BoardDump.GAME::get);
+            b = new com.gempukku.lotro.bots.council.CouncilRecorder(b, COUNCIL_POSITIONS, COUNCIL_RATE, BoardDump.GAME::get);
+        }
         a = ReplayLog.wrap(a);
         b = ReplayLog.wrap(b);
         Map<String, LotroDeck> decks = new HashMap<>();
