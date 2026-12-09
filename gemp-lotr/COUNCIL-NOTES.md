@@ -57,11 +57,19 @@ Seeded, on decks neither the judge nor the usual-cards file has seen. `+-` is tw
 | against the shipped bot | starters, test half | 400 | 80.1% +- 3.6 | 2.5 |
 | against the shipped bot, knowing the decklist | Red Book, test decks | 378 | 87.6% +- 3.1 | 2.2 |
 | against the shipped bot, supposing the hidden cards | Red Book, test decks | 378 | 87.6% +- 3.2 | 1.8 |
+| against the shipped bot, supposing the hidden cards | GEMP, test decks | 502 | 86.1% +- 2.9 | 2.8 |
+| the same with random play in place of the shipped bot, inside and out | Red Book, test decks | 378 | 61.9% +- 5.2 | 1.6 |
 | supposing against knowing, council against council | Red Book, test decks | 376 | 47.9% +- 4.1 | 7.5 |
 
 **Not peeking costs nothing that shows.** josnun's notes end with the search set aside because a play-out deals
 the opponent's hand from their exact remaining cards. Here the copies are dealt from a guess, and the bot is as
 strong against the shipped bot either way, and within noise of the peeking one head to head.
+
+**How much is wertigo's models.** The council wraps the shipped bot twice: its answer is the one to beat, and it
+plays both sides in the copies. With a bot that answers at random in both places (`inner=random&policy=random`)
+the council still beats the shipped bot, 61.9%, but that is a long way under 87.6%. A better bot inside should
+lift it again; josnun's model sets are the obvious thing to try once they are to hand (`-Dbot.models` on the
+server, `inner=general@<dir>&policy=general@<dir>` in the harness).
 
 A decision thought over takes about 50 to 100 ms on one core here; in the test at a mediator the longest was one
 second.
@@ -92,6 +100,23 @@ What the council does to the shipped bot's answers, over 42 games: in the Fellow
 "pass" over the card the shipped bot wanted) 142 times and starts one 12 times; in skirmishes 152 against 20; in
 the maneuver phase 88 against 18. It is mostly a brake on a bot that plays whatever is offered. It also refuses
 most burdens the shipped bot would take for an effect.
+
+## Moving again, and a judge for where it is asked
+
+Self-play in which each bot moved again a quarter of the times it would have stayed (`dare=0.25`, 1,162 games on
+Red Book training decks): a player's turn with a second move was won 33.5% +- 2.5 of the time, a turn without
+49.4% +- 1.4; on a player's first turn, 34.0% against 53.2%. For this bot, against itself, staying is right.
+
+Every copy is judged as a turn opens, and the judge in `bot-models/council.json` was fitted on boards from all
+through a turn. One fitted on turn-opening boards alone, from those 1,162 games, with the driver's law and six
+"cliff" numbers (a Ring-bearer near corruption or death, a fellowship down to its last companions), reads such
+boards better: log loss 0.609 against 0.649 on held-out decks. It does not play better: 45.8% +- 4.3 against the
+old judge over 371 games. Not adopted; the code for the law and the cliffs stays, unused by the shipped file.
+josnun's notes have the same result for his value model ("Refitting the value model on search games (no)").
+
+Assigning minions is where the council overrules the shipped bot most (46% of the time). A second look around
+the best plan found (`refine=6&assignments=10`: six plans one step from it, three more random ones) is level
+with the plain council: 50.4% +- 3.8 over 375 games. Off by default.
 
 ## Ketura's rule for the driver, tested
 
