@@ -128,7 +128,48 @@ public class BotVsBot {
     /** Game copies for search@ bots' play-outs: one per run, shared by the game threads. */
     private static volatile GameCopier searchCopier;
 
+    /** The bracketed parts of a kind: "split[fotr][council@x.json?worlds=2]" gives the two kinds inside. */
+    static List<String> bracketed(String kind) {
+        List<String> parts = new ArrayList<>();
+        int depth = 0, from = -1;
+        for (int i = 0; i < kind.length(); i++) {
+            char c = kind.charAt(i);
+            if (c == '[' && depth++ == 0)
+                from = i + 1;
+            else if (c == ']' && --depth == 0)
+                parts.add(kind.substring(from, i));
+        }
+        return parts;
+    }
+
+    /** What follows the last bracket of a kind after a "?": "eager[fotr]?veto=six" gives {veto=six}. */
+    static Map<String, String> trailingOptions(String kind) {
+        Map<String, String> opts = new HashMap<>();
+        String tail = kind.substring(kind.lastIndexOf(']') + 1);
+        if (tail.startsWith("?"))
+            for (String pair : tail.substring(1).split("&"))
+                if (pair.contains("="))
+                    opts.put(pair.substring(0, pair.indexOf('=')), pair.substring(pair.indexOf('=') + 1));
+        return opts;
+    }
+
     static BotPlayer bot(String kind, String name, Context ctx) {
+        if (kind.startsWith("split[")) {
+            // split[free peoples kind][shadow kind] or split[..][..][driver kind]: see shape.RoleSplit
+            List<String> parts = bracketed(kind);
+            return new com.gempukku.lotro.bots.shape.RoleSplit(bot(parts.get(0), name, ctx), bot(parts.get(1), name, ctx),
+                    parts.size() > 2 ? bot(parts.get(2), name, ctx) : null);
+        }
+        if (kind.startsWith("dare[")) {
+            // dare[kind]?rate=0.25: that bot, moving again that often where it would have stayed (council.Daring), for
+            // games in which the site a fellowship is at and the turns it has had come apart
+            return new com.gempukku.lotro.bots.council.Daring(bot(bracketed(kind).get(0), name, ctx),
+                    Double.parseDouble(trailingOptions(kind).getOrDefault("rate", "0.25")));
+        }
+        if (kind.startsWith("eager[")) {
+            // eager[kind] or eager[kind]?veto=six&pool=8: see shape.EagerFellowship
+            return new com.gempukku.lotro.bots.shape.EagerFellowship(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
         if (kind.startsWith("search@")) {
             // the general bot on that directory, searching where it is unsure (Searching; search.* properties)
             String dir = kind.substring("search@".length());
@@ -193,6 +234,10 @@ public class BotVsBot {
     }
 
     static boolean knownKind(String kind) {
+        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[")) {
+            List<String> parts = bracketed(kind);
+            return !parts.isEmpty() && (!kind.startsWith("split[") || parts.size() >= 2) && parts.stream().allMatch(BotVsBot::knownKind);
+        }
         int at = kind.indexOf('@');
         if (at > 0)
             return kind.startsWith("council@") ? Files.isRegularFile(Path.of(kind.substring(at + 1).replaceFirst("\\?.*", "")))
@@ -379,6 +424,8 @@ public class BotVsBot {
         summarise(all, matchups, opts, unknown, (System.nanoTime() - t0) / 1e9);
         CardUse.report(System.out);
         standings(all, matchups);
+        if (com.gempukku.lotro.bots.shape.EagerFellowship.asked.get() > 0)
+            System.out.println(com.gempukku.lotro.bots.shape.EagerFellowship.tally());
         var council = com.gempukku.lotro.bots.council.CouncilBot.considered;
         if (council.get() > 0)
             System.out.printf("council: %d decisions thought over, %d answers changed, %.1f ms each, %d play-outs, %d failed%n",
@@ -861,6 +908,16 @@ public class BotVsBot {
     static com.gempukku.lotro.bots.council.Belief councilBelief(Context ctx, String which) {
         if ("deck".equals(which))
             return com.gempukku.lotro.bots.council.Belief.KNOWS_DECK;
+        if (which.startsWith("decks:")) {
+            // decks:<folder> or decks:<folder>~<suite file>: real decklists, weighed by what has been shown
+            // (shape.DeckBelief); the decks the suite file names are left out, so a test deck's own list is not held
+            return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief:" + which, k -> {
+                String[] parts = which.substring(6).split("~");
+                return new com.gempukku.lotro.bots.shape.DeckBelief(ctx.library(), Path.of(parts[0]),
+                        parts.length > 1 ? com.gempukku.lotro.bots.shape.DeckBelief.decksOf(Path.of(parts[1])) : Set.of(),
+                        councilBelief(ctx, "seen"));
+            });
+        }
         if (which.startsWith("file:")) // seen, with the usual cards from a file (DeckSuite's usual-cards.json)
             return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief:" + which,
                     k -> com.gempukku.lotro.bots.council.Belief.Seen.fromFile(ctx.library(), Path.of(which.substring(5))));

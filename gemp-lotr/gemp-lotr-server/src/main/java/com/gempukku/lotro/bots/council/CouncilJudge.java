@@ -16,6 +16,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -173,7 +174,118 @@ public final class CouncilJudge {
     /** What each advocate makes of the dangers in {@link #cliffs}, where the file has them. */
     private final double[] fpCliffs, shadowCliffs;
 
+    /** The race, where the file has one (and then it, not the advocates and the driver, gives the chance of winning). */
+    private final Race race;
+
+    /**
+     * A chance of winning worked out, not fitted to who won (scripts/race_fit.py). Each fellowship is lost in a turn
+     * with a chance that goes by the site it moves to, the turns it has had and how it stands as the turn opens (the
+     * hazard), and stands a turn later as the attrition says; the two are carried turn by turn to site 9 and the
+     * chances multiplied out. What is fitted is local, a turn at a time, with the rules' signs held on the hazard.
+     */
+    static final class Race {
+        /** How many numbers say how a fellowship stands: both briefs give them after the site, in this order. */
+        static final int STAND = 11;
+        final double[] siteBias, weights, mean, scale, attMean, low, high, extraWeights, extraMean, extraScale;
+        final double turnSlope;
+        final double[][] siteOffset, turnOffset, matrix;
+
+        Race(JSONObject o) {
+            JSONObject h = o.getJSONObject("hazard"), a = o.getJSONObject("attrition");
+            siteBias = doubles(h.getJSONArray("siteBias"));
+            weights = doubles(h.getJSONArray("weights"));
+            mean = doubles(h.getJSONArray("mean"));
+            scale = doubles(h.getJSONArray("scale"));
+            turnSlope = h.getDoubleValue("turnSlope");
+            extraWeights = h.containsKey("extraWeights") ? doubles(h.getJSONArray("extraWeights")) : new double[0];
+            extraMean = h.containsKey("extraMean") ? doubles(h.getJSONArray("extraMean")) : new double[0];
+            extraScale = h.containsKey("extraScale") ? doubles(h.getJSONArray("extraScale")) : new double[0];
+            siteOffset = rows(a.getJSONArray("siteOffset"));
+            turnOffset = rows(a.getJSONArray("turnOffset"));
+            matrix = rows(a.getJSONArray("matrix"));
+            attMean = doubles(a.getJSONArray("mean"));
+            low = doubles(a.getJSONArray("low"));
+            high = doubles(a.getJSONArray("high"));
+            if (weights.length != STAND || siteBias.length != 8 || matrix.length != STAND)
+                throw new IllegalArgumentException("race does not fit this build's briefs");
+        }
+
+        private static double[][] rows(JSONArray a) {
+            double[][] out = new double[a.size()][];
+            for (int i = 0; i < out.length; i++)
+                out[i] = doubles(a.getJSONArray(i));
+            return out;
+        }
+
+        /** Which of its own turns a player is on at a game turn: the first player's are 1, 3, 5 ..., the second's 2, 4 ... */
+        static int ownTurn(int turn) {
+            return (turn + 1) / 2;
+        }
+
+        /** {@code extra}: what is known to be in hand for that turn (race_fit.py's EXTRA; NaN where not known), or null. */
+        double hazard(int site, int k, double[] stand, double[] extra) {
+            double z = siteBias[Math.min(Math.max(site + 1, 2), 9) - 2] + turnSlope * (Math.min(k, 9) - 4) / 2.0;
+            for (int i = 0; i < STAND; i++)
+                z += weights[i] * (stand[i] - mean[i]) / scale[i];
+            if (extra != null)
+                for (int i = 0; i < extraWeights.length; i++)
+                    if (!Double.isNaN(extra[i]))
+                        z += extraWeights[i] * (extra[i] - extraMean[i]) / extraScale[i];
+            return 1 / (1 + Math.exp(-z));
+        }
+
+        double[] carry(int site, int k, double[] stand) {
+            double[] s = siteOffset[Math.min(Math.max(site + 1, 2), 9) - 2], t = turnOffset[Math.min(Math.max(k, 1), 8) - 1];
+            double[] next = new double[STAND];
+            for (int i = 0; i < STAND; i++) {
+                double v = s[i] + t[i];
+                for (int j = 0; j < STAND; j++)
+                    v += matrix[i][j] * (stand[j] - attMean[j]);
+                next[i] = Math.min(Math.max(v, low[i]), high[i]);
+            }
+            return next;
+        }
+
+        /** {the chance this player wins, the chance its fellowship comes through every turn played, the same for the opponent's}. */
+        double[] run(double[] read) {
+            int fp = CONTEXT.length, sh = fp + FREE_PEOPLES.length;
+            int[] site = {(int) read[fp], (int) read[sh]};
+            double[][] stand = {Arrays.copyOfRange(read, fp + 1, fp + 1 + STAND), Arrays.copyOfRange(read, sh + 1, sh + 1 + STAND)};
+            int mover = read[0] == 1 ? 0 : 1, turn = (int) read[1];
+            int[] k = new int[2];
+            k[mover] = ownTurn(turn);
+            k[1 - mover] = ownTurn(turn + 1);
+            double alive = 1, win = 0;
+            double[] through = {1, 1};
+            // What this player knows to be in hand for each fellowship's next turn: its own Free Peoples cards for its
+            // own, its Shadow cards for the opponent's, and the Shadow cards each has in play. Not after that turn.
+            double nan = Double.NaN;
+            double[][] extra = {{read[fp + 12], read[fp + 13], nan, nan, read[fp + 16]},
+                    {nan, nan, read[sh + 13], read[sh + 14], read[sh + 17]}};
+            for (int step = 0; step < 18 && alive > 0; step++) {
+                double h = hazard(site[mover], k[mover], stand[mover], extra[mover]);
+                extra[mover] = null;
+                if (mover == 1)
+                    win += alive * h;
+                alive *= 1 - h;
+                through[mover] *= 1 - h;
+                if (site[mover] + 1 >= 9) {
+                    if (mover == 0)
+                        win += alive;
+                    alive = 0;
+                    break;
+                }
+                stand[mover] = carry(site[mover], k[mover], stand[mover]);
+                site[mover]++;
+                k[mover]++;
+                mover = 1 - mover;
+            }
+            return new double[]{win + 0.5 * alive, through[0], through[1]};
+        }
+    }
+
     private CouncilJudge(JSONObject file) {
+        race = file.containsKey("race") ? new Race(file.getJSONObject("race")) : null;
         fpWeights = doubles(file.getJSONArray("freePeoples"));
         shadowWeights = doubles(file.getJSONArray("shadow"));
         mean = doubles(file.getJSONArray("mean"));
@@ -221,6 +333,11 @@ public final class CouncilJudge {
 
     /** The council's opinion of the board {@link #read} read: the chance this player wins from here, and why. */
     public Opinion opinion(double[] read) {
+        if (race != null) {
+            // the race: as "advocates", the chance each fellowship comes through, this player's and (against) the other's
+            double[] r = race.run(read);
+            return new Opinion(r[1], 1 - r[2], 1, 1, r[0]);
+        }
         int fp = CONTEXT.length, sh = fp + FREE_PEOPLES.length;
         double a = fpBias, b = shadowBias;
         for (int i = 0; i < fpWeights.length; i++)
