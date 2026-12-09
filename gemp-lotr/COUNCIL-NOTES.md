@@ -235,6 +235,50 @@ change to a board, in points of winning: a companion lost -12.5 to -15 (r6: -7);
 (r6: -1.6); a burden -1 to -3; a site of its own progress +3 to +5 (r6: 0); the opponent a site further on +5 to
 +7 (still: in bot games the later sites are that much deadlier).
 
+### The runner
+
+Ketura's wisdom: always double from site 1; double again from 3 or from 4; the late game turns on doubling from
+6. And: guess in the Fellowship phase if you like, but decide in the regroup phase, on the board as it stands.
+
+**What a second move costs these bots, by experiment.** The other instance's `trial[...]` answers "another move?"
+with yes by a coin a quarter of the time, so asks answered yes and no differ by the coin alone. On the notes bot
+(53,872 asks, 9,256 games): a yes costs **19.5 +- 0.9 points** of winning; standing at site 2, 18.1; at 3 to 6,
+19 to 23; at 7, 11.7; at 8, 3.5 +- 6.6. With no minion on the table 9.5, one 21.5, two 29.9, three or more 35.8.
+With five companions 10.0, six or more 7.1. A policy fitted to it says yes at 4.9% of asks.
+
+**Why.** In 300 recorded games of that trial, a site played as a turn's second move lost the fellowship 25.4% of
+the time; as its first, 7.1%. The fellowship arriving is 2.9 companions (17.6 strength); 0.77 minions are still
+on the table from the first site, and with a fresh Shadow hand it faces 1.90 minions (18.6 strength) where a
+first move faces 1.15 (10.9). People lose 2.6% of their second moves (2.3% of first): they arrive with four
+companions, having killed what was on the table.
+
+**Three runners**, each a council with the notes bot inside, against its twin that never moves twice:
+
+| | wins | moved | site-9 wins / losses |
+|---|---|---|---|
+| `run=price&veto=0`: move where the regroup check finds it costs nothing | 53.6% +- 5.0 | 76 of 1,225 asks | 49 / 7 |
+| `run=rules&runFrom=1&plan=1&veto=0.1`: double from site 1, the turn planned for it, the check allowing 10 points | 47.4% +- 5.1 | 107 of 242 site-1 turns | 42 / 13 |
+| (the morning, old judge, shipped bot inside) rule sites with no check | 16.4% +- 3.2 | 939 of 1,077 | |
+| (the morning) rule sites with the check allowing 10 points | 45.6% +- 5.1 | 146 of 681 | 23 / 7 |
+
+The regroup check (`CouncilBot.moveAgain`: both answers played on six copies of the board as it stands) priced a
+second move from site 2 at a median 16.6 points in the first of those, where the coin says 18.1. In the morning,
+with the shipped bot playing the copies, it said 21, and part of that was the shipped bot's own play. What
+predicts the price is what Ketura said would: minions still on the table (none 9, one 24, two 21, three or more
+33 points at the median) and the size of the fellowship; twilight left in the pool predicts nothing.
+
+So the check is right and the rule is not yet affordable: `run=price&veto=0` is what I would run. It runs when
+running is free and wins the race when it does. `veto` takes a price by site (`1:0.3/3:0.15/*:0`) for when a
+fellowship can pay Ketura's rule; the place to look for that is fellowship size, which the judge with people's
+worth of a companion has moved (companions as own turns 1 to 4 open: shipped bot 2.4, 2.8, 3.1, 3.4; that council
+3.2, 3.7, 3.8, 3.7; people 2.8, 3.8, 4.0, 4.0).
+
+**Among people a fellowship is lost by site, not by turn** (site +0.49, turn +0.03 with both in the fit), so a
+double does not dodge anything: its whole worth is the race, and the race is worth what the fellowships' chances
+of living make it. With people's chances (2 to 4% a site) it is nearly everything; with these bots' (9% a turn),
+little. The race judge works that out from its own survival models, which is the driver choosing between running
+and hiding.
+
 ## How its games end, against people's
 
 People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games
