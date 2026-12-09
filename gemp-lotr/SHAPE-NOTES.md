@@ -113,6 +113,9 @@ and asks answered no then differ by the toss alone, so the difference in games w
 - `stay[fotr]` (never move again) against `fotr`: **57.8% +- 1.6**. `stay[fotr]?when=clear` (the bot's yes stands
   with no minion in play): 55.3% +- 1.4.
 - The same trial on the bot with the rules of section 4: a yes costs 19.9 +- 1.2; with no minion in play 11.5.
+  One kind of board in it comes out the other way: at site 8 with no minion on the table, a yes is worth
+  +25 +- 11 (70 yeses). Into a sanctuary with the table clear and four companions, where people most often say
+  yes: still -9 +- 5.
 
 So the dangers a judge must weigh at "another move?" are real, and for these fellowships they outweigh a site
 everywhere. People's second moves are as safe as their first because their fellowships are a companion larger, better defended, and
@@ -206,10 +209,23 @@ them, and people at a quarter of them win 58% from it. A bot should work its sea
 
 - **The seat adds to search as it adds to the shipped bot.** A council leaves its opening to the bot inside it,
   so it too went first three times in four when the choice was its own.
-- **The other rules add nothing to this council against `fotr`.** Search already finds most of what they give, and
-  at 94% there is little left to find against this opponent. Whether they pay against a council is in "Still
-  running".
+- **The other rules add nothing to this council**, around it or inside its play-outs. Against `fotr`, search
+  already finds most of what they give. Head to head, the council with the rules' bot playing its copies against
+  the same council with `fotr` playing them: 51.7% +- 6.4 (234 games). The other instance's notes bot inside did
+  better (56.6% +- 6.0): what a council's copies want is a bot that plays the turn better, and these rules are
+  about the opening.
 - So, against `fotr`: the rules alone 70%, search alone 89%, search with the one rule it cannot reach 94%.
+
+**The five rules' bot as the opponent** (the same decks and seed; it costs nothing to run and does not lose its
+own fellowship on second moves):
+
+| council | wins against the five rules' bot | against `fotr` |
+|---|---|---|
+| `council@bot-models/race3.json` | 78.3% +- 4.3 | 88.6% |
+| with the seat, mulligan and start rules around it | 83.9% +- 3.8 (+5.6 +- 5.2) | 93.1% |
+
+Ten points harder than `fotr` for either council, and the opening rules are worth the same five points against
+it. It is the opponent to measure against from here.
 
 ## 5. An audit of a policy's habits, by experiment
 
@@ -328,11 +344,8 @@ four cards on (Movie block: 3 to 4 times). Whether it changes play is not measur
   to race. Halve the dangers (bigger fellowships, better defence) and the race judge's arithmetic says the second
   move and the first seat come back by themselves. That is the order to work in.
 
-## Still running, and not known
+## Not known
 
-- Councils against the five rules' bot (a yardstick that does not destroy itself and costs nothing to run), and
-  the council with the rules' bot in its play-outs against the same council with `fotr` in them. Against
-  `stay[fotr]` the race council wins 82.8% on 308 games, 5.8 +- 2.6 points fewer than against `fotr`.
 - What closes the last half companion on a fellowship's first two turns.
 - The seat worked out from the bot's own hazard instead of fixed.
 - The audit at a finer grain, and on a council.
