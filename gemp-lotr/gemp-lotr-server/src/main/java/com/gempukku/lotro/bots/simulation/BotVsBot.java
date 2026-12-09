@@ -179,11 +179,15 @@ public class BotVsBot {
             // stay[kind] or stay[kind]?when=clear: that bot, never moving again (or only with no minion in play): shape.Staying
             return new com.gempukku.lotro.bots.shape.Staying(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
         }
+        if (kind.startsWith("seat[")) {
+            // seat[kind]?go=second&bid=0: the bid and the seat by rule: shape.Seat
+            return new com.gempukku.lotro.bots.shape.Seat(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
         if (kind.startsWith("mull[")) {
             // mull[kind] or mull[kind]?fp=2&shadow=1 or mull[kind]?never=1: the mulligan as people take it: shape.Mulligan
             return new com.gempukku.lotro.bots.shape.Mulligan(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
         }
-        if (kind.startsWith("audit[")) {
+        if (kind.startsWith("audit[") || kind.startsWith("patch[")) {
             // audit[kind]?classes=<file>&rate=0.1: each class of action forced, forbidden or left alone by a toss a game: shape.Audit
             return new com.gempukku.lotro.bots.shape.Audit(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind), BoardDump.GAME::get);
         }
@@ -272,7 +276,7 @@ public class BotVsBot {
     }
 
     static boolean knownKind(String kind) {
-        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[")) {
+        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[") || kind.startsWith("seat[") || kind.startsWith("patch[")) {
             List<String> parts = bracketed(kind);
             return !parts.isEmpty() && (!kind.startsWith("split[") || parts.size() >= 2) && parts.stream().allMatch(BotVsBot::knownKind);
         }
@@ -465,6 +469,11 @@ public class BotVsBot {
         if (com.gempukku.lotro.bots.shape.Staying.asked.get() > 0)
             System.out.println("stay: asked to move again " + com.gempukku.lotro.bots.shape.Staying.asked.get()
                     + " times, the wrapped bot's yes refused " + com.gempukku.lotro.bots.shape.Staying.refused.get());
+        if (com.gempukku.lotro.bots.shape.Seat.bids.get() > 0)
+            System.out.println("seat: " + com.gempukku.lotro.bots.shape.Seat.bids.get() + " bids, the wrapped bot's summing to "
+                    + com.gempukku.lotro.bots.shape.Seat.innerBid.get() + "; given the choice of seat "
+                    + com.gempukku.lotro.bots.shape.Seat.chose.get() + " times, the wrapped bot would have gone first "
+                    + com.gempukku.lotro.bots.shape.Seat.innerFirst.get());
         if (com.gempukku.lotro.bots.shape.Mulligan.asked.get() > 0)
             System.out.println("mull: " + com.gempukku.lotro.bots.shape.Mulligan.asked.get() + " hands, sent back "
                     + com.gempukku.lotro.bots.shape.Mulligan.sent.get() + "; the wrapped bot would have sent back "
