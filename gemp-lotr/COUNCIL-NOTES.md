@@ -119,6 +119,9 @@ and five: 50.3% +- 3.7 over 368 games, at 2.3 times the cost. One world and four
 (`worlds=1&answers=4&assignments=5`): 42.6% +- 4.3 over 378, at two thirds of the cost. The default sits at the
 knee.
 
+A second hearing before overruling and a longer look for pre-game and regroup decisions, together
+(`confirm=3&opening=1&late=1`): 50.1% +- 4.1 over 377 games. Off by default.
+
 Assigning minions is where the council overrules the shipped bot most (46% of the time). A second look around
 the best plan found (`refine=6&assignments=10`: six plans one step from it, three more random ones) is level
 with the plain council: 50.4% +- 3.8 over 375 games. Off by default.
