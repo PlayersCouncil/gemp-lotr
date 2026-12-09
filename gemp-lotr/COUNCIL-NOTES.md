@@ -116,10 +116,11 @@ In the harness (kinds as in BOT-NOTES.md, plus `council@<judge file>`):
 After a `?`, options for that bot alone: `belief=seen|deck|file:<usual-cards.json>`, `worlds=3`, `answers=5`,
 `assignments=7`, `margin=0.02`, `perGame=400`, `millis=0`, `inner=fotr`, `policy=fotr`.
 
-On the server, off unless asked for:
+On the server, off unless asked for. In `docker/docker-compose.yml` (or an override file), the app's command
+gains two properties, and the transcript lands in the logs folder:
 
 ```
--Dbot.council=bot-models/council.json
+java -jar -Dbot.council=bot-models/council.json -Dcouncil.transcript=/logs/council.txt ... web.jar
 ```
 
 Every bot the server seats is then a council around the bot it would have seated. It reads

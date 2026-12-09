@@ -279,7 +279,6 @@ public final class GameCopier {
      * are dropped.
      */
     public DefaultLotroGame copy(DefaultLotroGame game) {
-        sharePackOpener(game);
         if (anyNewlyInitialised()) {
             frozenLock.writeLock().lock();
             try {
@@ -306,6 +305,19 @@ public final class GameCopier {
                     s.seed(shuffler, null);
                 // whoever watches the decisions (at a table, the mediator, and through it every open connection) and
                 // whoever holds them back (a scenario) belong to the game being copied: the copy is watched by nobody
+                // The server gives every game a pack opener that reaches back into its mediator (which tells the
+                // journal a pack was opened) and on to the ProductLibrary, whose Semaphore nothing copies; and a
+                // scenario's table hooks into passing. Neither is the copy's: it opens no packs and passes as the
+                // rules say. (The opener used to be shared with the copy, when it was the ProductLibrary's alone:
+                // shared now, everything it reaches would be, the played game included.)
+                Object packs = field(game, DefaultLotroGame.class, "_packOpener");
+                if (packs != null)
+                    s.seed(packs, NO_PACKS);
+                for (String hook : List.of("_askToPass", "_autoPassed")) {
+                    Object table = field(game, DefaultLotroGame.class, hook);
+                    if (table != null)
+                        s.seed(table, null);
+                }
                 DefaultUserFeedback players = playersFeedback(game);
                 if (players != null) {
                     s.seed(field(players, DefaultUserFeedback.class, "_observers"), new java.util.ArrayList<>());
@@ -330,26 +342,6 @@ public final class GameCopier {
         } finally {
             frozenLock.readLock().unlock();
         }
-    }
-
-    /**
-     * The server hands every game the one pack opener over its ProductLibrary, which the harness never sets. It is
-     * shared like the card library, not copied: the ProductLibrary holds a Semaphore, which nothing copies, so every
-     * copy of a server game failed on it and EffectProbe, which takes a failed copy as "cannot tell", gave every
-     * option zeros. Frozen the first time a game brings it, as the decks are.
-     */
-    private void sharePackOpener(DefaultLotroGame game) {
-        Object opener = game.getPackOpener();
-        if (opener == null)
-            return;
-        frozenLock.readLock().lock();
-        try {
-            if (frozen.contains(opener))
-                return;
-        } finally {
-            frozenLock.readLock().unlock();
-        }
-        share(opener);
     }
 
     private static GameState state(DefaultLotroGame game) {
@@ -388,6 +380,19 @@ public final class GameCopier {
             throw new ExceptionInInitializerError(e);
         }
     }
+
+    /** What a copy of a game has for a pack opener: there are no packs to open. */
+    private static final com.gempukku.lotro.packs.PackOpener NO_PACKS = new com.gempukku.lotro.packs.PackOpener() {
+        @Override
+        public List<String> getAvailablePackIds() {
+            return List.of();
+        }
+
+        @Override
+        public List<String> openPack(String packId) {
+            return List.of();
+        }
+    };
 
     private static Object field(Object o, Class<?> c, String name) throws ReflectiveOperationException {
         Field f = c.getDeclaredField(name);
