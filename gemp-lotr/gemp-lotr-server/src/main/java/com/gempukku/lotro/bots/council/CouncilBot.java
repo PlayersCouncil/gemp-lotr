@@ -39,15 +39,17 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * {@code late}: turns more for a decision in the regroup phase that does not end the turn, where the turn is
      * nearly over and what is being chosen (what to keep in hand) shows only in the turn after. {@code confirm}: worlds more in which an
      * answer that looks better than the wrapped bot's is tried against it before it is taken (0: taken at once).
+     * {@code refine}: ways of assigning minions one step from the best found that are then tried too (0: none).
      */
     public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis,
-                          int opening, int late, int confirm) {
+                          int opening, int late, int confirm, int refine) {
         /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
                 Double.parseDouble(System.getProperty("council.margin", "0.02")), Integer.getInteger("council.perGame", 400),
                 Integer.getInteger("council.millis", 0), Integer.getInteger("council.opening", 0),
-                Integer.getInteger("council.late", 0), Integer.getInteger("council.confirm", 0));
+                Integer.getInteger("council.late", 0), Integer.getInteger("council.confirm", 0),
+                Integer.getInteger("council.refine", 0));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
         public Options with(java.util.Map<String, String> text) {
@@ -59,7 +61,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     Integer.parseInt(text.getOrDefault("millis", "" + millis)),
                     Integer.parseInt(text.getOrDefault("opening", "" + opening)),
                     Integer.parseInt(text.getOrDefault("late", "" + late)),
-                    Integer.parseInt(text.getOrDefault("confirm", "" + confirm)));
+                    Integer.parseInt(text.getOrDefault("confirm", "" + confirm)),
+                    Integer.parseInt(text.getOrDefault("refine", "" + refine)));
         }
     }
 
@@ -121,7 +124,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         if (own == null || !gs.isInit() || gs.getCurrentPhase() == null || used >= options.perGame()
                 || !(gs.getGame() instanceof DefaultLotroGame) || GameCopier.isCopy(gs.getGame()))
             return own;
-        List<String> answers = d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS
+        boolean assigning = d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS;
+        List<String> answers = assigning
                 ? (options.assignments() > 1 ? AssignmentIdeas.of(gs.getGame(), getName(), d, own, options.assignments(), BotRandom.current()) : List.of(own))
                 : answers(d, own, options.answers());
         if (answers.size() < 2)
@@ -144,11 +148,29 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             int[] all = new int[answers.size()];
             for (int i = 0; i < all.length; i++)
                 all[i] = i;
-            tryOut(base, answers, all, luck.longs(options.worlds()).toArray(), horizon, deadline, sum, n, fp, shadow, judged);
-            int ownAt = answers.indexOf(own), bestAt = -1;
-            for (int i = 0; i < n.length; i++)
-                if (n[i] > 0 && (bestAt < 0 || sum[i] / n[i] > sum[bestAt] / n[bestAt]))
-                    bestAt = i;
+            long[] worlds = luck.longs(options.worlds()).toArray();
+            tryOut(base, answers, all, worlds, horizon, deadline, sum, n, fp, shadow, judged);
+            int ownAt = answers.indexOf(own), bestAt = best(sum, n);
+            if (assigning && options.refine() > 0 && bestAt >= 0) {
+                // a second look, around the best way of assigning found: the ways one step from it, in the same worlds
+                List<String> near = AssignmentIdeas.near(gs.getGame(), getName(), d, answers.get(bestAt), options.refine(),
+                        BotRandom.current());
+                near.removeAll(answers);
+                if (!near.isEmpty()) {
+                    int[] added = new int[near.size()];
+                    for (int i = 0; i < added.length; i++)
+                        added[i] = answers.size() + i;
+                    answers = new ArrayList<>(answers);
+                    answers.addAll(near);
+                    sum = Arrays.copyOf(sum, answers.size());
+                    fp = Arrays.copyOf(fp, answers.size());
+                    shadow = Arrays.copyOf(shadow, answers.size());
+                    n = Arrays.copyOf(n, answers.size());
+                    judged = Arrays.copyOf(judged, answers.size());
+                    tryOut(base, answers, added, worlds, horizon, deadline, sum, n, fp, shadow, judged);
+                    bestAt = best(sum, n);
+                }
+            }
             String taken = own;
             if (bestAt >= 0 && bestAt != ownAt) {
                 if (n[ownAt] == 0)
@@ -269,6 +291,15 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     }
                 }
         }
+    }
+
+    /** The answer with the best average so far, or -1 if none has been played out. */
+    private static int best(double[] sum, int[] n) {
+        int bestAt = -1;
+        for (int i = 0; i < n.length; i++)
+            if (n[i] > 0 && (bestAt < 0 || sum[i] / n[i] > sum[bestAt] / n[bestAt]))
+                bestAt = i;
+        return bestAt;
     }
 
     private double[] judged(DefaultLotroGame copy, String me) {

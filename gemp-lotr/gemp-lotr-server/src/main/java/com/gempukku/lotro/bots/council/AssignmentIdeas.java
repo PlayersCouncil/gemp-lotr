@@ -103,7 +103,7 @@ final class AssignmentIdeas {
             }
             plans.add(spread);
         }
-        for (int i = 0; i < 3; i++) { // and a few at random
+        for (int i = 0; i < 3 + Math.max(0, most - 7); i++) { // and a few at random: three, and more where more are asked for
             List<String> cs = new ArrayList<>(List.of(chars)), ms = new ArrayList<>(List.of(minions));
             Collections.shuffle(cs, random);
             Collections.shuffle(ms, random);
@@ -123,6 +123,67 @@ final class AssignmentIdeas {
         List<String> list = new ArrayList<>(out);
         list.set(0, own); // the wrapped bot's answer as it gave it
         return list;
+    }
+
+    /**
+     * Assignments one step away from {@code plan}: one minion moved to another character, taken off (for the Free
+     * Peoples player, who may leave a minion for the Shadow player to place) or put on, or two minions changing
+     * places. For looking around the best plan found so far. At most {@code most}, in no particular order.
+     */
+    static List<String> near(LotroGame game, String me, AwaitingDecision d, String plan, int most, Random random) {
+        Map<String, String[]> p = d.getDecisionParameters();
+        String[] chars = p.get("freeCharacters"), minions = p.get("minions");
+        if (chars == null || minions == null || chars.length == 0 || minions.length == 0)
+            return List.of();
+        AssignmentLegality legality = new AssignmentLegality(game);
+        Side side = AssignmentLegality.assigningSide(game.getGameState(), me);
+        Map<String, List<String>> from;
+        try {
+            from = AssignmentLegality.parse(plan);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+        Map<String, String> where = new HashMap<>();
+        from.forEach((c, ms) -> ms.forEach(m -> where.put(m, c)));
+        List<Map<String, String>> steps = new ArrayList<>();
+        for (String m : minions) {
+            for (String c : chars)
+                if (!c.equals(where.get(m))) { // moved, or put on
+                    Map<String, String> next = new HashMap<>(where);
+                    if (side == Side.FREE_PEOPLE)
+                        next.values().removeIf(c::equals); // one minion a character: whoever was there is left free
+                    next.put(m, c);
+                    steps.add(next);
+                }
+            if (side == Side.FREE_PEOPLE && where.containsKey(m)) { // taken off
+                Map<String, String> next = new HashMap<>(where);
+                next.remove(m);
+                steps.add(next);
+            }
+            for (String other : minions) // changing places
+                if (m.compareTo(other) < 0 && where.containsKey(m) && where.containsKey(other)
+                        && !where.get(m).equals(where.get(other))) {
+                    Map<String, String> next = new HashMap<>(where);
+                    next.put(m, where.get(other));
+                    next.put(other, where.get(m));
+                    steps.add(next);
+                }
+        }
+        Collections.shuffle(steps, random);
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        String same = canonical(plan);
+        for (Map<String, String> step : steps) {
+            if (out.size() >= most)
+                break;
+            Map<String, List<String>> next = new LinkedHashMap<>();
+            for (String m : minions)
+                if (step.containsKey(m))
+                    next.computeIfAbsent(step.get(m), k -> new ArrayList<>()).add(m);
+            String answer = canonical(AssignmentLegality.format(legality.keepLegal(side, chars, minions, next)));
+            if (!answer.equals(same))
+                out.add(answer);
+        }
+        return new ArrayList<>(out);
     }
 
     private static Map<String, List<String>> pile(String on, List<String> minions) {
