@@ -20,6 +20,15 @@ final class AssignmentIdeas {
     }
 
     static List<String> of(LotroGame game, String me, AwaitingDecision d, String own, int most, Random random) {
+        return of(game, me, d, own, most, random, false);
+    }
+
+    /**
+     * {@code sound}: the Free Peoples player's plans leave no minion for the Shadow player to place while a
+     * character could still take one ({@link #sound}), and "assign nobody" and "only the fights that are won" are
+     * not among them.
+     */
+    static List<String> of(LotroGame game, String me, AwaitingDecision d, String own, int most, Random random, boolean sound) {
         Map<String, String[]> p = d.getDecisionParameters();
         String[] chars = p.get("freeCharacters"), minions = p.get("minions");
         LinkedHashSet<String> out = new LinkedHashSet<>();
@@ -48,7 +57,8 @@ final class AssignmentIdeas {
         fighters.sort(Comparator.comparingInt((String id) -> id.equals(rb) ? 1 : 0).thenComparingInt(id -> -strength.get(id)));
         List<Map<String, List<String>>> plans = new ArrayList<>();
         if (side == Side.FREE_PEOPLE) {
-            plans.add(new LinkedHashMap<>()); // assign nobody: the Shadow player places them all
+            if (!sound)
+                plans.add(new LinkedHashMap<>()); // assign nobody: the Shadow player places them all
             // the strongest against the strongest, down the line
             Map<String, List<String>> line = new LinkedHashMap<>();
             for (int i = 0; i < Math.min(fighters.size(), strongMinions.size()); i++)
@@ -85,7 +95,20 @@ final class AssignmentIdeas {
                 if (strength.get(c) > strength.get(minion))
                     safe.put(c, new ArrayList<>(List.of(minion)));
             }
-            plans.add(safe);
+            if (!sound)
+                plans.add(safe);
+            // one who can take several (defender, most of it first) takes the strongest it may, to die in the others' place
+            String shield = null;
+            int room = 1;
+            for (String c : fighters) {
+                int takes = 1 + q.getKeywordCount(game, gs.findCardById(Integer.parseInt(c)), com.gempukku.lotro.common.Keyword.DEFENDER);
+                if (!c.equals(rb) && takes > room) {
+                    shield = c;
+                    room = takes;
+                }
+            }
+            if (shield != null)
+                plans.add(pile(shield, strongMinions.subList(0, Math.min(room, strongMinions.size()))));
         } else {
             // all on the Ring-bearer; all on whoever has least vitality left; each where it does most to win a fight
             if (rb != null)
@@ -118,11 +141,102 @@ final class AssignmentIdeas {
         for (Map<String, List<String>> plan : plans) {
             if (out.size() >= most)
                 break;
-            out.add(canonical(AssignmentLegality.format(legality.keepLegal(side, chars, minions, plan))));
+            Map<String, List<String>> legal = legality.keepLegal(side, chars, minions, plan);
+            if (sound && side == Side.FREE_PEOPLE)
+                legal = complete(legality, chars, minions, legal, fighters, strongMinions, rb);
+            out.add(canonical(AssignmentLegality.format(legal)));
         }
         List<String> list = new ArrayList<>(out);
         list.set(0, own); // the wrapped bot's answer as it gave it
         return list;
+    }
+
+    /**
+     * {@code answer} made sound, as Ketura has it. For the Free Peoples player: no minion is left for the Shadow
+     * player to place while a character could still take one (it is very seldom right to let the opponent choose
+     * who fights what), the Ring-bearer taking one only when everyone else has, and then the weakest. For the
+     * Shadow player placing what was left: all of it on the Ring-bearer, which is seldom wrong. The answer comes
+     * back as it was if it cannot be read or nothing can be done.
+     */
+    static String sound(LotroGame game, String me, AwaitingDecision d, String answer) {
+        Map<String, String[]> p = d.getDecisionParameters();
+        String[] chars = p.get("freeCharacters"), minions = p.get("minions");
+        if (chars == null || minions == null || chars.length == 0 || minions.length == 0)
+            return answer;
+        try {
+            GameState gs = game.getGameState();
+            ModifiersQuerying q = game.getModifiersQuerying();
+            AssignmentLegality legality = new AssignmentLegality(game);
+            Side side = AssignmentLegality.assigningSide(gs, me);
+            Map<String, Integer> strength = new HashMap<>();
+            String ringBearer = null;
+            for (String id : chars) {
+                PhysicalCard c = gs.findCardById(Integer.parseInt(id));
+                strength.put(id, q.getStrength(game, c));
+                if (c == gs.getRingBearer(c.getOwner()))
+                    ringBearer = id;
+            }
+            for (String id : minions)
+                strength.put(id, q.getStrength(game, gs.findCardById(Integer.parseInt(id))));
+            List<String> strongMinions = new ArrayList<>(List.of(minions));
+            strongMinions.sort(Comparator.comparingInt((String id) -> -strength.get(id)));
+            String rb = ringBearer;
+            if (side != Side.FREE_PEOPLE) {
+                if (rb == null)
+                    return answer;
+                Map<String, List<String>> all = legality.keepLegal(side, chars, minions, pile(rb, strongMinions));
+                return all.isEmpty() ? answer : AssignmentLegality.format(all);
+            }
+            List<String> fighters = new ArrayList<>(List.of(chars));
+            fighters.sort(Comparator.comparingInt((String id) -> id.equals(rb) ? 1 : 0).thenComparingInt(id -> -strength.get(id)));
+            Map<String, List<String>> given = legality.keepLegal(side, chars, minions, AssignmentLegality.parse(answer == null ? "" : answer));
+            return AssignmentLegality.format(complete(legality, chars, minions, given, fighters, strongMinions, rb));
+        } catch (RuntimeException e) {
+            return answer;
+        }
+    }
+
+    /**
+     * {@code plan} with every minion it leaves given to someone, as far as the rules allow: the strongest first, to
+     * the strongest character who has none (the Ring-bearer apart); then to whoever may take another (a defender);
+     * and last the weakest still left to the Ring-bearer, if nothing is on him.
+     */
+    private static Map<String, List<String>> complete(AssignmentLegality legality, String[] chars, String[] minions,
+                                                      Map<String, List<String>> plan, List<String> fighters,
+                                                      List<String> strongMinions, String rb) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        plan.forEach((c, ms) -> out.put(c, new ArrayList<>(ms)));
+        List<String> left = new ArrayList<>(strongMinions);
+        out.values().forEach(left::removeAll);
+        for (int pass = 0; pass < 2 && !left.isEmpty(); pass++)
+            for (Iterator<String> it = left.iterator(); it.hasNext(); ) {
+                String minion = it.next();
+                for (String c : fighters) {
+                    if (c.equals(rb) || (pass == 0 && out.containsKey(c)))
+                        continue;
+                    if (put(legality, chars, minions, out, c, minion)) {
+                        it.remove();
+                        break;
+                    }
+                }
+            }
+        if (rb != null && !out.containsKey(rb))
+            for (int i = left.size() - 1; i >= 0; i--)
+                if (put(legality, chars, minions, out, rb, left.get(i)))
+                    break;
+        return out;
+    }
+
+    private static boolean put(AssignmentLegality legality, String[] chars, String[] minions, Map<String, List<String>> plan,
+                               String on, String minion) {
+        List<String> there = plan.computeIfAbsent(on, k -> new ArrayList<>());
+        there.add(minion);
+        if (legality.isLegal(Side.FREE_PEOPLE, chars, minions, plan))
+            return true;
+        there.remove(there.size() - 1);
+        if (there.isEmpty())
+            plan.remove(on);
+        return false;
     }
 
     /**

@@ -40,6 +40,23 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * nearly over and what is being chosen (what to keep in hand) shows only in the turn after. {@code confirm}: worlds more in which an
      * answer that looks better than the wrapped bot's is tried against it before it is taken (0: taken at once).
      * {@code refine}: ways of assigning minions one step from the best found that are then tried too (0: none).
+     * {@code reply}: when this bot assigns as the Free Peoples player and minions are left for the Shadow player to
+     * place, that many ways of placing them are tried in each copy (the policy bot's, all on the Ring-bearer, all on
+     * whoever has least vitality, spread to win fights: {@link AssignmentIdeas}) and the assignment is worth what
+     * the worst of them leaves. Everyone at the table can see the whole of that choice, so there is nothing to
+     * guess: a player who leaves a minion free must expect it where it hurts most. 0 or 1: the policy bot's alone.
+     * {@code replyIn}: phases ("SKIRMISH,MANEUVER", or "all") in which every answer of this bot's is tried that way:
+     * if the next thing asked in the phase is asked of the opponent, up to {@code reply} of the opponent's answers
+     * are tried (from the hand that copy deals it) and the bot's answer is worth what the worst leaves. The policy
+     * bot plays a skirmish worse than the opponent at the table will, and an answer that only works against it
+     * (piling minions on a Ring-bearer who is then saved) otherwise looks better than it is.
+     *
+     * {@code sound}: 1 holds every assigning, at the table and in the copies, to two rules of Ketura's
+     * ({@link AssignmentIdeas#sound}): the Free Peoples player leaves no minion free that someone could take, and
+     * the Shadow player's first thought is everything on the Ring-bearer. The wrapped bot and the policy bot do
+     * neither, and a copy in which the opponent places loose minions gently makes leaving them loose look safe.
+     * {@code side}: "fp" or "shadow" has the council think on this player's own turns alone, or on the opponent's
+     * alone, and leave the other to the wrapped bot: for finding out which half of the game its thinking wins.
      *
      * <p>Moving again ({@link MoveAgain}). {@code run}: how "another move?" is answered. "search": like any other
      * question. "never". "random:0.25": yes that often. "rules": yes from the sites in {@code runFrom} (the site
@@ -68,7 +85,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      */
     public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis,
                           int opening, int late, int confirm, int refine, String run, String runFrom, double veto,
-                          int checkWorlds, int plan, String skip, String bid, String seat, String marginal) {
+                          int checkWorlds, int plan, String skip, String bid, String seat, String marginal, int reply,
+                          String replyIn, int sound, String side) {
         /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
@@ -79,7 +97,9 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 System.getProperty("council.runFrom", "rule"), Double.parseDouble(System.getProperty("council.veto", "-1")),
                 Integer.getInteger("council.checkWorlds", 6), Integer.getInteger("council.plan", 0),
                 System.getProperty("council.skip", ""), System.getProperty("council.bid", "inner"),
-                System.getProperty("council.seat", "inner"), System.getProperty("council.marginal", ""));
+                System.getProperty("council.seat", "inner"), System.getProperty("council.marginal", ""),
+                Integer.getInteger("council.reply", 0), System.getProperty("council.replyIn", ""),
+                Integer.getInteger("council.sound", 0), System.getProperty("council.side", ""));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
         public Options with(java.util.Map<String, String> text) {
@@ -97,7 +117,9 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     Double.parseDouble(text.getOrDefault("veto", "" + veto)),
                     Integer.parseInt(text.getOrDefault("checkWorlds", "" + checkWorlds)),
                     Integer.parseInt(text.getOrDefault("plan", "" + plan)), text.getOrDefault("skip", skip),
-                    text.getOrDefault("bid", bid), text.getOrDefault("seat", seat), text.getOrDefault("marginal", marginal));
+                    text.getOrDefault("bid", bid), text.getOrDefault("seat", seat), text.getOrDefault("marginal", marginal),
+                    Integer.parseInt(text.getOrDefault("reply", "" + reply)), text.getOrDefault("replyIn", replyIn),
+                    Integer.parseInt(text.getOrDefault("sound", "" + sound)), text.getOrDefault("side", side));
         }
     }
 
@@ -105,6 +127,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
 
     public static final AtomicLong considered = new AtomicLong(), changed = new AtomicLong(), playOuts = new AtomicLong(),
             failed = new AtomicLong(), nanos = new AtomicLong();
+    /** Answers tried against more than one reply ({@link Options#reply}), and those a reply other than the policy bot's made worse. */
+    public static final AtomicLong replied = new AtomicLong(), repliedWorse = new AtomicLong();
     /** The longest any decision has been thought over, in nanoseconds. */
     public static final AtomicLong longest = new AtomicLong();
 
@@ -172,12 +196,18 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             if (answer != null)
                 return answer;
         }
+        boolean mine = getName().equals(gs.getCurrentPlayerId());
+        if (options.sound() > 0 && d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS)
+            own = AssignmentIdeas.sound(gs.getGame(), getName(), d, own);
+        if ((options.side().equalsIgnoreCase("fp") && !mine) || (options.side().equalsIgnoreCase("shadow") && mine))
+            return own;
         if (used >= options.perGame() || (!options.skip().isEmpty()
                 && java.util.Arrays.asList(options.skip().toUpperCase().split("[,.]")).contains(gs.getCurrentPhase().name())))
             return own;
         boolean assigning = d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS;
         List<String> answers = assigning
-                ? (options.assignments() > 1 ? AssignmentIdeas.of(gs.getGame(), getName(), d, own, options.assignments(), BotRandom.current()) : List.of(own))
+                ? (options.assignments() > 1 ? AssignmentIdeas.of(gs.getGame(), getName(), d, own, options.assignments(), BotRandom.current(),
+                options.sound() > 0) : List.of(own))
                 : answers(d, own, options.answers());
         if (answers.size() < 2)
             return own;
@@ -200,7 +230,11 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             for (int i = 0; i < all.length; i++)
                 all[i] = i;
             long[] worlds = luck.longs(options.worlds()).toArray();
-            tryOut(base, answers, all, worlds, horizon, deadline, sum, n, fp, shadow, judged);
+            int replies = options.reply() > 1 && ((assigning && com.gempukku.lotro.bots.AssignmentLegality.assigningSide(gs, getName())
+                    == com.gempukku.lotro.common.Side.FREE_PEOPLE) || options.replyIn().equals("all")
+                    || Arrays.asList(options.replyIn().toUpperCase().split("[,.]")).contains(gs.getCurrentPhase().name()))
+                    ? options.reply() : 0;
+            tryOut(base, answers, all, worlds, horizon, deadline, sum, n, fp, shadow, judged, replies);
             int ownAt = answers.indexOf(own), bestAt = best(sum, n);
             if (assigning && options.refine() > 0 && bestAt >= 0) {
                 // a second look, around the best way of assigning found: the ways one step from it, in the same worlds
@@ -218,7 +252,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     shadow = Arrays.copyOf(shadow, answers.size());
                     n = Arrays.copyOf(n, answers.size());
                     judged = Arrays.copyOf(judged, answers.size());
-                    tryOut(base, answers, added, worlds, horizon, deadline, sum, n, fp, shadow, judged);
+                    tryOut(base, answers, added, worlds, horizon, deadline, sum, n, fp, shadow, judged, replies);
                     bestAt = best(sum, n);
                 }
             }
@@ -232,7 +266,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     // is as often luck as not
                     if (options.confirm() > 0)
                         tryOut(base, answers, new int[]{ownAt, bestAt}, luck.longs(options.confirm()).toArray(), horizon,
-                                deadline, sum, n, fp, shadow, judged);
+                                deadline, sum, n, fp, shadow, judged, replies);
                     if (sum[bestAt] / n[bestAt] >= sum[ownAt] / n[ownAt] + options.margin()) {
                         taken = answers.get(bestAt);
                         changed.incrementAndGet();
@@ -320,7 +354,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 long t0 = System.nanoTime();
                 long deadline = options.millis() > 0 ? t0 + options.millis() * 1_000_000L : Long.MAX_VALUE;
                 tryOut(base, answers, new int[]{0, 1}, new SplittableRandom(BotRandom.current().nextLong())
-                        .longs(options.checkWorlds()).toArray(), new int[]{gs.getTurnNumber(), 0, 0}, deadline, sum, n, fp, shadow, judged);
+                        .longs(options.checkWorlds()).toArray(), new int[]{gs.getTurnNumber(), 0, 0}, deadline, sum, n, fp, shadow, judged, 0);
                 nanos.addAndGet(System.nanoTime() - t0);
                 if (n[0] > 0 && n[1] > 0 && sum[0] / n[0] - sum[1] / n[1] > options.veto())
                     taken = no;
@@ -435,16 +469,33 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
 
     /**
      * Tries the answers at {@code which} in each of {@code worlds}, a world at a time, so that when time runs out
-     * every one of them has been tried on the same luck; adds what came of it to the tallies.
+     * every one of them has been tried on the same luck; adds what came of it to the tallies. With {@code replies}
+     * ({@link Options#reply}) an answer is worth the least it comes to over that many replies of the opponent's.
      */
     private void tryOut(DefaultLotroGame base, List<String> answers, int[] which, long[] worlds, int[] horizon, long deadline,
-                        double[] sum, int[] n, double[] fp, double[] shadow, int[] judged) {
+                        double[] sum, int[] n, double[] fp, double[] shadow, int[] judged, int replies) {
         for (long world : worlds) {
             double[][] v = new double[which.length][];
             for (int k = 0; k < which.length; k++) {
                 if (System.nanoTime() > deadline)
                     return;
-                v[k] = playOut(base, answers.get(which[k]), world, horizon);
+                boolean[] asked = new boolean[1];
+                v[k] = playOut(base, answers.get(which[k]), world, horizon, replies > 1 ? 0 : -1, asked);
+                boolean worse = false;
+                for (int r = 1; r < replies && v[k] != null && asked[0] && System.nanoTime() <= deadline; r++) {
+                    double[] other = playOut(base, answers.get(which[k]), world, horizon, r, new boolean[1]);
+                    if (other == null)
+                        break; // no such reply: fewer ways of placing them than were asked for
+                    if (other[0] < v[k][0]) {
+                        v[k] = other;
+                        worse = true;
+                    }
+                }
+                if (asked[0] && replies > 1) {
+                    replied.incrementAndGet();
+                    if (worse)
+                        repliedWorse.incrementAndGet();
+                }
             }
             for (int k = 0; k < which.length; k++)
                 if (v[k] != null) {
@@ -495,9 +546,12 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * {@code answer} tried in one world: the chance of winning the council gives the board a turn on ({@code horizon}:
      * the turn the decision is made in, {@link Options#opening} if that is before the first, {@link Options#late} if it
      * is in the regroup phase) (followed by the two advocates' scores of it), or 1 or 0 alone if the game ends first. Null if the copy
-     * could not be played.
+     * could not be played. {@code reply}: which of its answers the opponent gives if the next thing asked of anyone
+     * in this phase is asked of the opponent (0: the policy bot's; -1: not looked for; for assigning, the answers
+     * are {@link AssignmentIdeas}); {@code replied} is set if that was asked, and null comes back if there is no
+     * such answer.
      */
-    private double[] playOut(DefaultLotroGame base, String answer, long world, int[] horizon) {
+    private double[] playOut(DefaultLotroGame base, String answer, long world, int[] horizon, int reply, boolean[] replied) {
         String me = getName();
         Random previous = BotRandom.use(new Random(world ^ 0x5DEECE66DL));
         try {
@@ -554,6 +608,23 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 String a = onItsOwn && who.equals(me)
                         && next.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.CARD_ACTION_CHOICE
                         ? "" : bots.get(who).chooseAction(gs, next);
+                if (options.sound() > 0 && next.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS)
+                    a = AssignmentIdeas.sound(copy, who, next, a);
+                if (reply >= 0) {
+                    boolean theirs = step == 0 && !who.equals(me) && gs.getCurrentPhase() == alone && gs.getTurnNumber() == aloneTurn;
+                    if (theirs) {
+                        List<String> ideas = next.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS
+                                ? AssignmentIdeas.of(copy, who, next, a, options.reply(), new Random(world), options.sound() > 0)
+                                : answers(next, a, options.reply());
+                        replied[0] = ideas.size() > 1;
+                        if (reply > 0) {
+                            if (reply >= ideas.size())
+                                return null;
+                            a = ideas.get(reply);
+                        }
+                    }
+                    reply = -1; // only the very next thing asked
+                }
                 feedback.participantDecided(who);
                 BotDecisionFallback.decide(copy, who, next, a);
                 copy.carryOutPendingActionsUntilDecisionNeeded();

@@ -58,8 +58,8 @@ SIGNS_SHADOW = dict(oppSite=-1, oppRbVitality=-1, oppRbResistance=-1, oppCompani
 class Signed:
     """A logistic regression whose weights keep the signs they are given (0: the number is left out)."""
 
-    def __init__(self, signs, C=1.0):
-        self.signs, self.C = np.array(signs, dtype=float), C
+    def __init__(self, signs, C=1.0, pins=None):
+        self.signs, self.C, self.pins = np.array(signs, dtype=float), C, pins or {}
 
     def fit(self, X, y):
         from scipy.optimize import minimize
@@ -73,7 +73,11 @@ class Signed:
             return value, g
 
         bounds = [(0, None) if s > 0 else (None, 0) if s < 0 else (0, 0) if s == 0 else (None, None) for s in self.signs] + [(None, None)]
-        r = minimize(f, np.zeros(k + 1), jac=True, method="L-BFGS-B", bounds=bounds, options={"maxiter": 2000})
+        start = np.zeros(k + 1)
+        for i, v in self.pins.items():  # a weight held where it is put (measured, not fitted)
+            bounds[i] = (v, v)
+            start[i] = v
+        r = minimize(f, start, jac=True, method="L-BFGS-B", bounds=bounds, options={"maxiter": 2000})
         self.coef_, self.intercept_ = r.x[None, :k], r.x[k:]
         return self
 
@@ -96,6 +100,9 @@ def main():
                     help="hold every weight to the sign the rules give it (SIGNS_FP, SIGNS_SHADOW; the cliffs are dangers)")
     ap.add_argument("--harm", action="store_true",
                     help="the advocates also read the wounds taken (CouncilJudge.HARM); boards written without them are left out")
+    ap.add_argument("--pin", nargs="*", default=[], metavar="NAME=WEIGHT",
+                    help="weights held at a value, each per one of the thing (a wound, a burden), where the value has been "
+                         "measured (Worth) and the games cannot be trusted to give it: rbWounds=-0.3 oppRbWounds=0.3 (with --signs)")
     ap.add_argument("--drop", nargs="*", default=[], help="numbers the advocates are not to read (with --signs)")
     ap.add_argument("--hold-out", choices=["matchup", "game"], default="matchup",
                     help="hold out whole stretches of the suite (the same decks play many games), or games at random")
@@ -165,8 +172,17 @@ def main():
         names = CouncilNames()
         signs_fp = [0 if n in a.drop else SIGNS_FP[n] for n in names[0]] + [-1] * n_cliffs + [-1] * H_fp.shape[1]
         signs_sh = [0 if n in a.drop else SIGNS_SHADOW[n] for n in names[1]] + [1] * n_cliffs + [1] * H_sh.shape[1]
-        fp = Signed(signs_fp).fit(F_fp[~test], y[~test])
-        sh = Signed(signs_sh).fit(F_sh[~test], y[~test])
+        pin = {k: float(v) for k, v in (x.split("=") for x in a.pin)}
+        cliff_names = "resistanceUnder4 resistance2orLess vitalityUnder3 vitality1orLess companionsUnder3 companions1orLess".split()
+        all_fp = names[0] + (cliff_names if n_cliffs else []) + (["rbWounds", "wounds"] if a.harm else [])
+        all_sh = names[1] + (["opp" + n[0].upper() + n[1:] for n in cliff_names] if n_cliffs else []) + (["oppRbWounds", "oppWounds"] if a.harm else [])
+        sd_fp = np.concatenate([scale[:FP], cs_fp, hs_fp])
+        sd_sh = np.concatenate([scale[FP:], cs_sh, hs_sh])
+        unknown = set(pin) - set(all_fp) - set(all_sh)
+        if unknown:
+            raise SystemExit(f"--pin: no such number: {sorted(unknown)}")
+        fp = Signed(signs_fp, pins={i: pin[n] * sd_fp[i] for i, n in enumerate(all_fp) if n in pin}).fit(F_fp[~test], y[~test])
+        sh = Signed(signs_sh, pins={i: pin[n] * sd_sh[i] for i, n in enumerate(all_sh) if n in pin}).fit(F_sh[~test], y[~test])
     else:
         fp = LogisticRegression(C=1.0, max_iter=3000).fit(F_fp[~test], y[~test])
         sh = LogisticRegression(C=1.0, max_iter=3000).fit(F_sh[~test], y[~test])

@@ -16,6 +16,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -196,7 +197,17 @@ public final class CouncilJudge {
     /** What each advocate makes of its two numbers of {@link #HARM}, each wound counting this much; or null. */
     private final double[] fpHarm, shadowHarm;
 
+    /** The race judge, where the file is one ({@link Race}); the advocates and the driver above are then not used. */
+    private final Race race;
+
     private CouncilJudge(JSONObject file) {
+        race = file.containsKey("race") ? new Race(file.getJSONObject("race")) : null;
+        if (race != null) {
+            fpWeights = shadowWeights = mean = scale = fpCliffs = shadowCliffs = fpHarm = shadowHarm = null;
+            fpBias = shadowBias = 0;
+            driver = law = null;
+            return;
+        }
         fpWeights = doubles(file.getJSONArray("freePeoples"));
         shadowWeights = doubles(file.getJSONArray("shadow"));
         mean = doubles(file.getJSONArray("mean"));
@@ -248,6 +259,8 @@ public final class CouncilJudge {
 
     /** The council's opinion of the board {@link #read} read: the chance this player wins from here, and why. */
     public Opinion opinion(double[] read) {
+        if (race != null)
+            return race.opinion(read);
         int fp = CONTEXT.length, sh = fp + FREE_PEOPLES.length;
         double a = fpBias, b = shadowBias;
         for (int i = 0; i < fpWeights.length; i++)
@@ -279,6 +292,99 @@ public final class CouncilJudge {
     public static double[] cliffs(double rbVitality, double rbResistance, double companions) {
         return new double[]{Math.max(0, 4 - rbResistance), rbResistance <= 2 ? 1 : 0, Math.max(0, 3 - rbVitality),
                 rbVitality <= 1 ? 1 : 0, Math.max(0, 3 - companions), companions <= 1 ? 1 : 0};
+    }
+
+    /**
+     * A judge that is not fitted to who won. Four small models say what happens to a fellowship at one site, each
+     * from a board as a turn opens: whether this player's fellowship dies in the turn now opening, if it is this
+     * player's ("fellowshipNow"), or in this player's next, if it is the opponent's ("fellowshipNext"); and the same
+     * of the opponent's fellowship ("opponentNow", "opponentNext"). Each is a weight for every number it reads
+     * (per one of the thing, with a bias): the Free Peoples brief, the twilight, the opponent's hand and this
+     * player's wounds and {@link #cliffs} for a player's own fellowship; the Shadow brief, the twilight and the
+     * opponent's wounds and cliffs for the opponent's. Death at a site happens a dozen times a game and follows
+     * from the board, where who won happens once and follows from the decks (scripts/council_race.py fits them).
+     *
+     * <p>Who wins is then arithmetic: turn about, each fellowship moves on ("pace" and "opponentPace" sites a turn)
+     * and lives or does not, each site after the first a little worse ("siteSlope", "opponentSiteSlope", "drift"),
+     * and the first to site 9 alive wins. So a site of progress is worth what the race makes it worth, and a
+     * wound is worth what it does to the chance of living through the sites that are left.
+     */
+    static final class Race {
+        private final double[] fellowshipNow, fellowshipNext, opponentNow, opponentNext;
+        private final double siteSlope, opponentSiteSlope;
+        private final int pace, opponentPace;
+        private static final int FELLOWSHIP_READS = FREE_PEOPLES.length + 4 + CLIFFS, OPPONENT_READS = SHADOW.length + 3 + CLIFFS;
+
+        Race(JSONObject file) {
+            fellowshipNow = model(file.getJSONObject("fellowshipNow"), FELLOWSHIP_READS);
+            fellowshipNext = model(file.getJSONObject("fellowshipNext"), FELLOWSHIP_READS);
+            opponentNow = model(file.getJSONObject("opponentNow"), OPPONENT_READS);
+            opponentNext = model(file.getJSONObject("opponentNext"), OPPONENT_READS);
+            double drift = file.getDoubleValue("drift");
+            siteSlope = file.getDoubleValue("siteSlope") + drift;
+            opponentSiteSlope = file.getDoubleValue("opponentSiteSlope") + drift;
+            pace = Math.max(1, file.getIntValue("pace"));
+            opponentPace = Math.max(1, file.getIntValue("opponentPace"));
+        }
+
+        /** A model as its weights with the bias after them. */
+        private static double[] model(JSONObject m, int reads) {
+            double[] w = doubles(m.getJSONArray("weights"));
+            if (w.length != reads)
+                throw new IllegalArgumentException("council file does not fit this build's briefs");
+            double[] out = Arrays.copyOf(w, reads + 1);
+            out[reads] = m.getDoubleValue("bias");
+            return out;
+        }
+
+        Opinion opinion(double[] read) {
+            int fp = CONTEXT.length, sh = fp + FREE_PEOPLES.length, harm = sh + SHADOW.length;
+            if (read.length < harm + HARM.length)
+                throw new IllegalArgumentException("the race judge reads the wounds (CouncilJudge.HARM)");
+            boolean myTurn = read[0] == 1;
+            double[] mine = myTurn ? fellowshipNow : fellowshipNext, theirs = myTurn ? opponentNext : opponentNow;
+            int i = 0;
+            double lm = mine[FELLOWSHIP_READS], lo = theirs[OPPONENT_READS];
+            for (int k = 0; k < FREE_PEOPLES.length; k++)
+                lm += mine[i++] * read[fp + k];
+            lm += mine[i++] * read[2] + mine[i++] * read[7] + mine[i++] * read[harm] + mine[i++] * read[harm + 1];
+            for (double c : cliffs(read[fp + 1], read[fp + 2], read[fp + 3]))
+                lm += mine[i++] * c;
+            i = 0;
+            for (int k = 0; k < SHADOW.length; k++)
+                lo += theirs[i++] * read[sh + k];
+            lo += theirs[i++] * read[2] + theirs[i++] * read[harm + 2] + theirs[i++] * read[harm + 3];
+            for (double c : cliffs(read[sh + 1], read[sh + 2], read[sh + 3]))
+                lo += theirs[i++] * c;
+            return new Opinion(-lm, lo, 1, 1, run((int) read[3], (int) read[4], myTurn, lm, lo));
+        }
+
+        /**
+         * The chance this player wins from sites {@code a} (its own) and {@code b}, where {@code lm} and {@code lo}
+         * are the log-odds of this player's fellowship and of the opponent's dying at the next site each comes to.
+         */
+        double run(int a, int b, boolean myTurn, double lm, double lo) {
+            double alive = 1, win = 0;
+            int km = 0, ko = 0;
+            for (int turn = 0; turn < 40; turn++, myTurn = !myTurn) {
+                if (myTurn) {
+                    for (int move = 0; move < pace; move++) {
+                        alive *= 1 - 1 / (1 + Math.exp(-(lm + siteSlope * km++)));
+                        if (++a >= 9)
+                            return win + alive;
+                    }
+                } else {
+                    for (int move = 0; move < opponentPace; move++) {
+                        double dies = 1 / (1 + Math.exp(-(lo + opponentSiteSlope * ko++)));
+                        win += alive * dies;
+                        alive *= 1 - dies;
+                        if (++b >= 9)
+                            return win;
+                    }
+                }
+            }
+            return win;
+        }
     }
 
     /** How many numbers {@link #lawTerms} gives. */

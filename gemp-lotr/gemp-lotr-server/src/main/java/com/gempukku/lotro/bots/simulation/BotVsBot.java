@@ -395,6 +395,9 @@ public class BotVsBot {
                     com.gempukku.lotro.bots.council.CouncilBot.nanos.get() / 1e6 / council.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.playOuts.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.failed.get());
+        if (com.gempukku.lotro.bots.council.CouncilBot.replied.get() > 0)
+            System.out.printf("council, reply: %d answers tried against more than one reply of the opponent's, %d of them worth less for it%n",
+                    com.gempukku.lotro.bots.council.CouncilBot.replied.get(), com.gempukku.lotro.bots.council.CouncilBot.repliedWorse.get());
         if (com.gempukku.lotro.bots.council.NotesBot.asked.get() > 0)
             System.out.printf("notes: asked %d times, had an answer %d times, which differed from the wrapped bot's %d times%n",
                     com.gempukku.lotro.bots.council.NotesBot.asked.get(), com.gempukku.lotro.bots.council.NotesBot.answered.get(),
