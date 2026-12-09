@@ -32,8 +32,9 @@ import java.util.List;
  *     path, and by how much), how far the game has gone, and whose turn it is. Far behind, the Shadow advocate is
  *     listened to even on this player's own turn; far ahead, the Free Peoples advocate even on the opponent's.</li>
  * </ul>
- * Each advocate is a weighted sum of what it reads off the board; the driver's weights are a table by race, stage
- * and turn. All of it is fitted to finished games (scripts/council_fit.py) and read from a file, so the numbers can
+ * Each advocate is a weighted sum of what it reads off the board; the driver's weights follow a law in the lead,
+ * the turn and how far along the game is (or, in older files, a table by race, stage and turn). All of it is fitted
+ * to finished games (scripts/council_fit.py) and read from a file, so the numbers can
  * be looked at, argued with and changed by hand.
  * <p>
  * Only what this player could see at a table is read: the board, the piles' sizes, this player's own hand. The
@@ -164,6 +165,13 @@ public final class CouncilJudge {
     private final double fpBias, shadowBias;
     /** The driver's table: [bucket][how much the Free Peoples advocate counts, how much the Shadow one, offset]. */
     private final double[][] driver;
+    /**
+     * The driver's law, where the file has one (and then the table is not used): how much the Free Peoples advocate
+     * counts, how much the Shadow one, and the offset, each as a weight on every one of {@link #lawTerms}.
+     */
+    private final double[][] law;
+    /** What each advocate makes of the dangers in {@link #cliffs}, where the file has them. */
+    private final double[] fpCliffs, shadowCliffs;
 
     private CouncilJudge(JSONObject file) {
         fpWeights = doubles(file.getJSONArray("freePeoples"));
@@ -176,8 +184,15 @@ public final class CouncilJudge {
         driver = new double[rows.size()][];
         for (int i = 0; i < driver.length; i++)
             driver[i] = doubles(rows.getJSONArray(i));
+        JSONArray lawRows = file.getJSONArray("driverLaw");
+        law = lawRows == null ? null : new double[][]{doubles(lawRows.getJSONArray(0)), doubles(lawRows.getJSONArray(1)),
+                doubles(lawRows.getJSONArray(2))};
+        fpCliffs = file.containsKey("freePeoplesCliffs") ? doubles(file.getJSONArray("freePeoplesCliffs")) : null;
+        shadowCliffs = file.containsKey("shadowCliffs") ? doubles(file.getJSONArray("shadowCliffs")) : null;
         if (fpWeights.length != FREE_PEOPLES.length || shadowWeights.length != SHADOW.length
-                || driver.length != BUCKETS || mean.length != FREE_PEOPLES.length + SHADOW.length)
+                || driver.length != BUCKETS || mean.length != FREE_PEOPLES.length + SHADOW.length
+                || (law != null && (law[0].length != LAW_TERMS || law[1].length != LAW_TERMS || law[2].length != LAW_TERMS))
+                || (fpCliffs != null && fpCliffs.length != CLIFFS) || (shadowCliffs != null && shadowCliffs.length != CLIFFS))
             throw new IllegalArgumentException("council file does not fit this build's briefs");
     }
 
@@ -212,8 +227,51 @@ public final class CouncilJudge {
             a += fpWeights[i] * (read[fp + i] - mean[i]) / scale[i];
         for (int i = 0; i < shadowWeights.length; i++)
             b += shadowWeights[i] * (read[sh + i] - mean[fpWeights.length + i]) / scale[fpWeights.length + i];
-        double[] d = driver[bucket(read)];
+        if (fpCliffs != null)
+            a += dot(fpCliffs, cliffs(read[fp + 1], read[fp + 2], read[fp + 3]));
+        if (shadowCliffs != null)
+            b += dot(shadowCliffs, cliffs(read[sh + 1], read[sh + 2], read[sh + 3]));
+        double[] d = law == null ? driver[bucket(read)] : driven(read);
         return new Opinion(a, b, d[0], d[1], 1 / (1 + Math.exp(-(d[0] * a + d[1] * b + d[2]))));
+    }
+
+    /** How many numbers {@link #cliffs} gives. */
+    public static final int CLIFFS = 6;
+
+    /**
+     * A fellowship's dangers that do not grow evenly: a Ring-bearer near corruption or near death, and a fellowship
+     * down to its last companions. From the Ring-bearer's vitality and resistance and the number of companions: how
+     * far resistance is under 4, whether it is 2 or less, how far vitality is under 3, whether it is 1 or less, how
+     * far the companions are under 3, whether there is one or none.
+     */
+    public static double[] cliffs(double rbVitality, double rbResistance, double companions) {
+        return new double[]{Math.max(0, 4 - rbResistance), rbResistance <= 2 ? 1 : 0, Math.max(0, 3 - rbVitality),
+                rbVitality <= 1 ? 1 : 0, Math.max(0, 3 - companions), companions <= 1 ? 1 : 0};
+    }
+
+    /** How many numbers {@link #lawTerms} gives. */
+    public static final int LAW_TERMS = 6;
+
+    /**
+     * What the driver's law goes by: 1, this player's lead on the site path (no more than three either way), whether
+     * it is this player's own turn, how far along the path the leader is (-1 at site 1, +1 at site 9), and the lead
+     * and the distance again on this player's own turn alone (so each turn has its own slopes).
+     */
+    public static double[] lawTerms(double[] read) {
+        double lead = Math.max(-3, Math.min(3, read[3] - read[4])), far = (Math.max(read[3], read[4]) - 5) / 4;
+        return new double[]{1, lead, read[0], far, lead * read[0], far * read[0]};
+    }
+
+    private double[] driven(double[] read) {
+        double[] t = lawTerms(read);
+        return new double[]{dot(law[0], t), dot(law[1], t), dot(law[2], t)};
+    }
+
+    private static double dot(double[] a, double[] b) {
+        double sum = 0;
+        for (int i = 0; i < a.length; i++)
+            sum += a[i] * b[i];
+        return sum;
     }
 
     public double value(LotroGame game, String me) {
@@ -225,6 +283,25 @@ public final class CouncilJudge {
         for (int i = 0; i < out.length; i++)
             out[i] = a.getDoubleValue(i);
         return out;
+    }
+
+    /**
+     * The council's opinion of recorded boards: {@code CouncilJudge <council file> < positions.tsv} prints, for each
+     * line CouncilRecorder wrote, the game, the player, the phase, both advocates' scores and the chance of winning.
+     */
+    public static void main(String[] args) throws IOException {
+        CouncilJudge judge = load(Path.of(args[0]));
+        java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in));
+        for (String line; (line = in.readLine()) != null; ) {
+            String[] f = line.split("\t");
+            if (f.length != 3 + CONTEXT.length + FREE_PEOPLES.length + SHADOW.length)
+                continue;
+            double[] read = new double[f.length - 3];
+            for (int i = 0; i < read.length; i++)
+                read[i] = Double.parseDouble(f[i + 3]);
+            Opinion o = judge.opinion(read);
+            System.out.printf(java.util.Locale.ROOT, "%s\t%s\t%s\t%.5f\t%.5f\t%.5f%n", f[0], f[1], f[2], o.freePeoples(), o.shadow(), o.value());
+        }
     }
 
     public static List<String> names() {
