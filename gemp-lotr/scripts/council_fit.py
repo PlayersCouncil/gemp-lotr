@@ -40,6 +40,9 @@ def main():
     ap.add_argument("--outcomes", nargs="+", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--prior", type=float, default=300, help="boards' worth of the all-games driver in every bucket")
+    ap.add_argument("--phase", nargs="+", help="only boards written in these phases (START: as a turn opens, "
+                                               "which is where a council bot's copies are judged)")
+    ap.add_argument("--compare", help="a council file to score on the same held-out boards")
     a = ap.parse_args()
 
     winner = {}
@@ -51,7 +54,7 @@ def main():
     for path in a.positions:
         for line in open(path):
             f = line.rstrip("\n").split("\t")
-            if f[0] not in winner or len(f) != 3 + CONTEXT + FP + SHADOW:
+            if f[0] not in winner or len(f) != 3 + CONTEXT + FP + SHADOW or (a.phase and f[2] not in a.phase):
                 continue
             games.append(f[0])
             rows.append([float(v) for v in f[3:]])
@@ -102,6 +105,15 @@ def main():
           f"  Shadow advocate alone {loss(1 / (1 + np.exp(-s_sh[test])), y[test]):.4f}"
           f"  one driver {loss(value(test, np.tile(g, (BUCKETS, 1))), y[test]):.4f}"
           f"  the driver's table {loss(value(test, driver), y[test]):.4f}")
+    if a.compare:
+        old = json.load(open(a.compare))
+        zo = (briefs - np.array(old["mean"])) / np.array(old["scale"])
+        o_fp = zo[:, :FP] @ np.array(old["freePeoples"]) + old["freePeoplesBias"]
+        o_sh = zo[:, FP:] @ np.array(old["shadow"]) + old["shadowBias"]
+        od = np.array(old["driver"])[b[test]]
+        po = 1 / (1 + np.exp(-(od[:, 0] * o_fp[test] + od[:, 1] * o_sh[test] + od[:, 2])))
+        print(f"{a.compare} on the same held-out boards: log loss {loss(po, y[test]):.4f}, "
+              f"accuracy {((po > .5) == (y[test] > .5)).mean():.3f}")
     pv = value(test, driver)
     print(f"held-out accuracy {((pv > .5) == (y[test] > .5)).mean():.3f}")
 

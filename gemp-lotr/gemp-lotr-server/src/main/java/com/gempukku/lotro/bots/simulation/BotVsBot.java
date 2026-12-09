@@ -167,11 +167,14 @@ public class BotVsBot {
             var judge = (com.gempukku.lotro.bots.council.CouncilJudge) ctx.cache().computeIfAbsent("council:" + file,
                     k -> com.gempukku.lotro.bots.council.CouncilJudge.load(judgeFile));
             String policy = opts.getOrDefault("policy", System.getProperty("council.policy", "fotr"));
-            return new com.gempukku.lotro.bots.council.CouncilBot(
+            BotPlayer council = new com.gempukku.lotro.bots.council.CouncilBot(
                     bot(opts.getOrDefault("inner", System.getProperty("council.inner", "fotr")), name, ctx),
                     judge, searchCopier, n -> bot(policy, n, ctx),
                     councilBelief(ctx, opts.getOrDefault("belief", System.getProperty("council.belief", "seen"))),
                     com.gempukku.lotro.bots.council.CouncilBot.Options.DEFAULT.with(opts));
+            // dare=0.2: for games to learn from, it moves again that often where it would have stayed (Daring)
+            return opts.containsKey("dare")
+                    ? new com.gempukku.lotro.bots.council.Daring(council, Double.parseDouble(opts.get("dare"))) : council;
         }
         int at = kind.indexOf('@');
         if (at > 0) {
