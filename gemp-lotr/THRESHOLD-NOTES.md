@@ -22,6 +22,7 @@ python3 gemp-lotr/scripts/card_thresholds.py --out thresholds.tsv           # ev
 python3 gemp-lotr/scripts/card_thresholds.py --format pc_movie --summary    # one format's steps, counted
 python3 gemp-lotr/scripts/card_thresholds.py --matrix fotr_block,movie      # the fellowship's steps, by format
 python3 gemp-lotr/scripts/card_thresholds.py --card 1_231                   # one card
+python3 gemp-lotr/scripts/threshold_decks.py --summaries <zips> --given    # which steps are in the decks played
 ```
 
 Ten seconds; reads the definitions through the card test campaign's `gempcards.py`, writes nothing to the
@@ -114,33 +115,56 @@ Savagery to Match Their Numbers (1_139) outside an Uruk-hai deck, and Úlairë E
 nearly every deck. So a step is respected tentatively until more is known, and dropped when what the opponent
 shows rules its card out: a Moria deck holds no Savagery.
 
-What there is to go on today is `bot-models/council-usual-cards.json`, copies of each card over the GEMP training
-decks (Fellowship block about 2,290 decks' worth of cards, Movie block about 1,870):
+`scripts/threshold_decks.py` measures it from whole decklists: for each Shadow card with a step, the share of decks
+holding it, the share among decks where its culture is a main Shadow culture (`home`: a fifth of the Shadow cards
+or more), and among the rest (`away`: how far it is splashed). GEMP's game summaries, September 2024 to February
+2025, a deck counted once for each game it was played in:
 
-| step | Fellowship block, copies | Movie block, copies |
-|---|---|---|
-| 6 companions | Enquëa 1,583; Uruk Warrior 427; Beyond the Height of Men 141; Greed 52 | Enquëa 1,130; Morgul Squealer 244; Hidden Even From Her 240; Gorgoroth Swarm 188 |
-| 5 companions | Savagery 1,227; Nertëa 505; Isengard Smith 336; Uruk Fighter 172 | Gorgoroth Agitator 207; Isengard Smith 68 |
-| 5 burdens | Enquëa (1_231) 1,583; Enquëa (2_83) 453; Orthanc Berserker 258; Threshold of Shadow 176 | Enquëa 1,130; Easterling Polearm 205 |
-| 3 cards borne | none | Gríma 479 |
-| Shadow initiative | none | Black Númenórean 276; Corsair Lookout 200; Flames Within 180 |
+```bash
+python3 gemp-lotr/scripts/threshold_decks.py --summaries <Replay_Summaries zips> --format fotr_block --given
+python3 gemp-lotr/scripts/threshold_decks.py --redbook <redbook>/docker/data/seed-decks --format movie
+```
 
-Copies cannot tell the two kinds apart: 1,227 Savagery may be four each in three hundred decks, 1,583 Enquëa one
-or two each in a thousand. That difference is the whole of Ketura's point, and the file does not hold it. Needed,
-from whole decklists (the `decks/gemp` and `decks/redbook` folders, not in git), by format:
+Fellowship block, 32,948 decks met (4,868 distinct; Moria 33%, Wraith 31%, Isengard 30%, Sauron 18%):
 
-- for each card with an `opponent` step, the share of decks that hold it at all;
-- the same share among the decks that hold each Shadow culture, and among those that do not.
+| card | step | share | home | away | copies | among Moria / Wraith / Isengard / Sauron decks |
+|---|---|---|---|---|---|---|
+| Úlairë Enquëa 1_231 | 6 companions, 5 burdens | 56% | 85% | **43%** | 1.9 | 58 / 85 / 33 / 55 |
+| Úlairë Nertëa 1_234 | 5 companions | 23% | 31% | **19%** | 1.5 | 38 / 31 / 11 / 16 |
+| Savagery to Match Their Numbers 1_139 | 5 companions | 20% | 68% | 0% | 3.7 | 1 / 2 / 68 / 2 |
+| Úlairë Toldëa 1_236 | 4 burdens | 19% | 58% | 1% | 1.9 | 1 / 58 / 9 / 8 |
+| Úlairë Nelya 2_84 | 2 burdens | 17% | 53% | 0% | 2.4 | 2 / 53 / 5 / 8 |
+| Nazgûl Sword 1_218 | 3 burdens | 12% | 40% | 0% | 2.1 | 0 / 40 / 1 / 1 |
+| Uruk Warrior 1_156 | 6 companions | 11% | 35% | 0% | 3.0 | 0 / 2 / 35 / 0 |
+| Goblin Flankers 2_61 | second move | 8% | 24% | 0% | 1.8 | 24 / 0 / 1 / 0 |
 
-Or the decklists themselves, each weighed by whether it could have shown what this opponent has shown. Either way
-a step's weight is: the share of decks still possible that hold its card, times the chance a copy has been drawn
-by now, times what the step costs. It starts at the card's share of all decks (high for Enquëa from the first
-turn) and moves as cultures are shown.
+Movie block, 18,530 decks met: Enquëa 49% (away **42%**; 76% of Gollum decks), Gríma, Wormtongue 21% (away
+**17%**), Gríma, Chief Counselor 7% (away 5%), Gollum, Plotting Deceiver 8% (away 5%). Every other card with a
+step is at 0-2% away: Morgul Squealer, Hidden Even From Her, Gorgoroth Swarm (6 companions), Discovered and the
+Easterlings (burdens), and every initiative card.
 
-`Belief.Seen` does not do this. It deals each hidden card by itself, either another copy of a card already shown
-or a card from the format's whole bag, so an opponent who has shown only Moria is still dealt Savagery, and a
-unique minion up to four times. Dealing hands that way cost nothing measurable against bots (COUNCIL-NOTES.md);
-for the steps it is the question itself.
+- **The cards come in the two kinds Ketura described, with almost nothing between.** In each constructed format one
+  to four cards are splashed (Enquëa everywhere: 43% away in Fellowship block, 42% Movie, 28% Expanded, 44% Towers
+  Standard, 50% Movie (PC); Nertëa in Fellowship block; Gríma, Wormtongue from Towers on at 14-21%; The Balrog,
+  Demon of Might 15% in Expanded). Everything else is played beside its own culture and nowhere else.
+- **So "tentative" is a short list by name.** Six companions and five burdens are steps against any deck in any
+  format until Enquëa's copies are accounted for; three cards on a companion against any deck from Towers on. The
+  rest of the steps belong to a culture and can be dropped or taken up as soon as the opponent's Shadow cultures
+  are known, which is usually their first Shadow phase.
+- **Seeing a culture does not clear a splashed card.** Among Moria decks Enquëa is in 58% and Nertëa in 38%;
+  Savagery in 1%.
+- Red Book's seed decks (each once; 2,117 Fellowship block, 514 Movie block) say the same with an older field:
+  Enquëa 35% of Fellowship block decks and 21% away, 46% and 40% in Movie block; Savagery 20%, 0% away.
+
+A step's weight in a game is then: the share of decks still possible that hold its card, times the chance a copy
+has been drawn by now (1.9 copies of Enquëa in 60 cards is not a certainty on turn 2), times what the step costs.
+
+`Belief.Seen` cannot give the first of those. It deals each hidden card by itself, either another copy of a card
+already shown or a card from the format's whole bag (`council-usual-cards.json`, which counts copies and so
+cannot tell four Savagery in 300 decks from one Enquëa in 1,200). An opponent who has shown only Moria is still
+dealt Savagery, and a unique minion up to four times. Dealing hands that way cost nothing measurable against bots
+(COUNCIL-NOTES.md); for the steps it is the question itself. Dealing from the real decklists that could have shown
+what has been shown would answer it without any table.
 
 ## What the pass does not see
 
@@ -153,8 +177,12 @@ for the steps it is the question itself.
 - **How a definition happens to be written.** Úlairë Nertëa (1_234) says "for each companion over 4" and is written
   as a requirement of 5, one play, and a repeat for each over 5: the gate row is the step, the `per-over 5` row is
   the implementation. Read gates first.
-- **What the step is worth.** `payoff` gives the effect types behind it (wound, discard, modifyStrength); it does
-  not say that Enquëa's is a companion a turn and another's is +1 strength.
+- **What the step is worth.** `payoff` gives the effect types behind it (wound, discard, modifyStrength) and
+  they mislead. Savagery reads as "+2 strength, or +4 and fierce". Ketura: on a damage +1 Uruk-hai that is two
+  wounds in a skirmish it now almost surely wins and two more in the fierce one, which kills Aragorn, Gandalf,
+  Boromir or any other four-vitality defender; played at the right time it is nearly as sure a kill as Enquëa, and
+  most decks have only a couple of companions who can face the Uruks at all. What a step costs is found by playing
+  it on a copy of the game, as the search and EffectProbe do, not by reading the card.
 
 ## Thresholds that are rules, not cards
 

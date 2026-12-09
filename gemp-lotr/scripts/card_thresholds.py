@@ -453,6 +453,31 @@ def matrix(per_format: dict):
         print("%-18s %-9s %-4s %s" % (key[0], key[1], key[2], " ".join("%14s" % (len(counts[key][c]) or ".") for c in codes)))
 
 
+def load_reader(repo: Path):
+    """The card test campaign's reader of card definitions (gempcards.py), from the repository's skills."""
+    sys.path.insert(0, str(repo / ".claude" / "skills" / "card-test-campaign" / "scripts"))
+    import gempcards
+    return gempcards
+
+
+def all_rows(repo: Path):
+    """Every card's rows, for another script: (rows, the reader)."""
+    g = load_reader(repo)
+    index = g.card_index()
+    rows = []
+    for card_id in sorted(index, key=g.id_sort_key):
+        rows.extend(rows_of(card_id, index[card_id].parsed(), g))
+    return rows, g
+
+
+def is_step(row) -> bool:
+    """A number a player can stand on either side of: a gate or a filter with a count in it, or "for each over N".
+    Not a plain "spot a companion", not a slope, not a comparison of two computed amounts."""
+    if row["kind"] == "compare" or row["cmp"] == "per":
+        return False
+    return not (row["kind"] == "gate" and str(row["n"]) == "1" and row["class"] in ("companions", "minions", "fp-cards", "shadow-cards", "cards"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", help="the repository root (default: found from this script's place, then from the working directory)")
@@ -470,9 +495,7 @@ def main():
             repo = find_repo(Path(__file__).resolve().parent)
         except SystemExit:
             repo = find_repo(Path.cwd().resolve())
-    sys.path.insert(0, str(repo / ".claude" / "skills" / "card-test-campaign" / "scripts"))
-    import gempcards as g  # the campaign's reader of card definitions
-
+    g = load_reader(repo)
     index = g.card_index()
     ids = sorted(index, key=g.id_sort_key)
     if args.matrix:
