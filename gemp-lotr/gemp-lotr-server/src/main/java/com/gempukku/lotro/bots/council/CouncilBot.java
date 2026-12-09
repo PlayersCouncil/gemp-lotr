@@ -23,8 +23,8 @@ import java.util.function.Function;
  * answer is tried in the same handful of such worlds, so they are compared on the same luck.
  * <p>
  * The bot it wraps answers first. That answer is always one of those tried, and stands unless another comes out
- * better by a margin; it also answers alone before the game is under way (the bid, the starting fellowship,
- * mulligans), where there is no board to judge yet, and wherever a decision has too many answers to try.
+ * better by a margin; it also answers alone before the game is set up (the bid, who goes first), where there is no
+ * board to judge yet, and wherever a decision has too many answers to try.
  */
 public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.ReadsLiveGame {
     /**
@@ -34,13 +34,20 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * the wrapped bot's. {@code perGame}: decisions thought over in one game, at most. {@code millis}: how long one
      * decision may be thought over, after which the council goes by the worlds it has finished (0: as long as it
      * takes, which is what a measurement wants: the clock makes a seeded game play differently from run to run).
+     * {@code opening}: turns played in a copy before judging it, for a decision made before the first turn (with
+     * none, a starting fellowship is judged on the table as the first turn begins, before a card is played).
+     * {@code late}: turns more for a decision in the regroup phase that does not end the turn, where the turn is
+     * nearly over and what is being chosen (what to keep in hand) shows only in the turn after. {@code confirm}: worlds more in which an
+     * answer that looks better than the wrapped bot's is tried against it before it is taken (0: taken at once).
      */
-    public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis) {
+    public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis,
+                          int opening, int late, int confirm) {
         /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
                 Double.parseDouble(System.getProperty("council.margin", "0.02")), Integer.getInteger("council.perGame", 400),
-                Integer.getInteger("council.millis", 0));
+                Integer.getInteger("council.millis", 0), Integer.getInteger("council.opening", 0),
+                Integer.getInteger("council.late", 0), Integer.getInteger("council.confirm", 0));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
         public Options with(java.util.Map<String, String> text) {
@@ -49,16 +56,25 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     Integer.parseInt(text.getOrDefault("assignments", "" + assignments)),
                     Double.parseDouble(text.getOrDefault("margin", "" + margin)),
                     Integer.parseInt(text.getOrDefault("perGame", "" + perGame)),
-                    Integer.parseInt(text.getOrDefault("millis", "" + millis)));
+                    Integer.parseInt(text.getOrDefault("millis", "" + millis)),
+                    Integer.parseInt(text.getOrDefault("opening", "" + opening)),
+                    Integer.parseInt(text.getOrDefault("late", "" + late)),
+                    Integer.parseInt(text.getOrDefault("confirm", "" + confirm)));
         }
     }
 
-    private static final int MAX_STEPS = 600;
+    private static final int MAX_STEPS = 1200;
 
     public static final AtomicLong considered = new AtomicLong(), changed = new AtomicLong(), playOuts = new AtomicLong(),
             failed = new AtomicLong(), nanos = new AtomicLong();
     /** The longest any decision has been thought over, in nanoseconds. */
     public static final AtomicLong longest = new AtomicLong();
+
+    /**
+     * When set, every sitting is written out for a person to read and handed to it: where the game stood, whom the
+     * driver was listening to, and what each advocate made of each answer (BotVsBot's -Dcouncil.transcript).
+     */
+    public static volatile java.util.function.Consumer<String> transcript;
 
     private final BotPlayer inner;
     private final CouncilJudge judge;
@@ -119,42 +135,48 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             DefaultLotroGame base = snapshot((DefaultLotroGame) gs.getGame());
             if (base == null)
                 return own;
-            long[] worlds = new SplittableRandom(BotRandom.current().nextLong()).longs(options.worlds()).toArray();
-            double[] sum = new double[answers.size()];
-            int[] n = new int[answers.size()];
-            // a world at a time, so that when time runs out every answer has been tried on the same luck
-            thinking:
-            for (long world : worlds) {
-                Double[] v = new Double[answers.size()];
-                for (int i = 0; i < v.length; i++) {
-                    if (System.nanoTime() > deadline)
-                        break thinking;
-                    v[i] = playOut(base, answers.get(i), world);
-                }
-                for (int i = 0; i < v.length; i++)
-                    if (v[i] != null) {
-                        sum[i] += v[i];
-                        n[i]++;
+            SplittableRandom luck = new SplittableRandom(BotRandom.current().nextLong());
+            // how much further than the turn the answer leaves the game in a copy is played (see playOut)
+            int[] horizon = {gs.getTurnNumber(), gs.getTurnNumber() == 0 ? options.opening() : 0,
+                    gs.getCurrentPhase() == com.gempukku.lotro.common.Phase.REGROUP ? options.late() : 0};
+            double[] sum = new double[answers.size()], fp = new double[answers.size()], shadow = new double[answers.size()];
+            int[] n = new int[answers.size()], judged = new int[answers.size()];
+            int[] all = new int[answers.size()];
+            for (int i = 0; i < all.length; i++)
+                all[i] = i;
+            tryOut(base, answers, all, luck.longs(options.worlds()).toArray(), horizon, deadline, sum, n, fp, shadow, judged);
+            int ownAt = answers.indexOf(own), bestAt = -1;
+            for (int i = 0; i < n.length; i++)
+                if (n[i] > 0 && (bestAt < 0 || sum[i] / n[i] > sum[bestAt] / n[bestAt]))
+                    bestAt = i;
+            String taken = own;
+            if (bestAt >= 0 && bestAt != ownAt) {
+                if (n[ownAt] == 0)
+                    taken = answers.get(bestAt); // the wrapped bot's answer could not be played out, and this one could
+                else if (sum[bestAt] / n[bestAt] >= sum[ownAt] / n[ownAt] + options.margin()) {
+                    // an answer that looks better is heard again, against the wrapped bot's alone and on new luck,
+                    // before it is taken: three worlds are few, and a lead of a few points among five answers
+                    // is as often luck as not
+                    if (options.confirm() > 0)
+                        tryOut(base, answers, new int[]{ownAt, bestAt}, luck.longs(options.confirm()).toArray(), horizon,
+                                deadline, sum, n, fp, shadow, judged);
+                    if (sum[bestAt] / n[bestAt] >= sum[ownAt] / n[ownAt] + options.margin()) {
+                        taken = answers.get(bestAt);
+                        changed.incrementAndGet();
                     }
-            }
-            String best = own;
-            double ownValue = Double.NaN, bestValue = Double.NEGATIVE_INFINITY;
-            for (int i = 0; i < n.length; i++) {
-                if (n[i] == 0)
-                    continue;
-                String answer = answers.get(i);
-                double value = sum[i] / n[i];
-                if (answer.equals(own))
-                    ownValue = value;
-                if (value > bestValue) {
-                    bestValue = value;
-                    best = answer;
                 }
             }
-            if (best.equals(own) || !(bestValue >= ownValue + options.margin())) // (also when own could not be played out)
-                return Double.isNaN(ownValue) && !best.equals(own) && bestValue > Double.NEGATIVE_INFINITY ? best : own;
-            changed.incrementAndGet();
-            return best;
+            java.util.function.Consumer<String> reader = transcript;
+            if (reader != null) {
+                double[] value = new double[n.length];
+                for (int i = 0; i < n.length; i++) {
+                    value[i] = n[i] == 0 ? Double.NaN : sum[i] / n[i];
+                    fp[i] = judged[i] == 0 ? Double.NaN : fp[i] / judged[i];
+                    shadow[i] = judged[i] == 0 ? Double.NaN : shadow[i] / judged[i];
+                }
+                reader.accept(CouncilTranscript.of(judge, gs, getName(), d, answers, fp, shadow, value, own, taken));
+            }
+            return taken;
         } finally {
             long took = System.nanoTime() - t0;
             nanos.addAndGet(took);
@@ -222,6 +244,38 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         }
     }
 
+    /**
+     * Tries the answers at {@code which} in each of {@code worlds}, a world at a time, so that when time runs out
+     * every one of them has been tried on the same luck; adds what came of it to the tallies.
+     */
+    private void tryOut(DefaultLotroGame base, List<String> answers, int[] which, long[] worlds, int[] horizon, long deadline,
+                        double[] sum, int[] n, double[] fp, double[] shadow, int[] judged) {
+        for (long world : worlds) {
+            double[][] v = new double[which.length][];
+            for (int k = 0; k < which.length; k++) {
+                if (System.nanoTime() > deadline)
+                    return;
+                v[k] = playOut(base, answers.get(which[k]), world, horizon);
+            }
+            for (int k = 0; k < which.length; k++)
+                if (v[k] != null) {
+                    int i = which[k];
+                    sum[i] += v[k][0];
+                    n[i]++;
+                    if (v[k].length > 1) {
+                        fp[i] += v[k][1];
+                        shadow[i] += v[k][2];
+                        judged[i]++;
+                    }
+                }
+        }
+    }
+
+    private double[] judged(DefaultLotroGame copy, String me) {
+        CouncilJudge.Opinion o = judge.opinion(CouncilJudge.read(copy, me));
+        return new double[]{o.value(), o.freePeoples(), o.shadow()};
+    }
+
     /** A copy of the played game, read under the table's lock if there is one. Null if it cannot be copied. */
     private DefaultLotroGame snapshot(DefaultLotroGame live) {
         java.util.concurrent.locks.Lock lock = liveGame;
@@ -240,10 +294,12 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
     }
 
     /**
-     * {@code answer} tried in one world: the chance of winning the council gives the board at the start of the next
-     * turn, or 1 or 0 if the game ends first. Null if the copy could not be played.
+     * {@code answer} tried in one world: the chance of winning the council gives the board a turn on ({@code horizon}:
+     * the turn the decision is made in, {@link Options#opening} if that is before the first, {@link Options#late} if it
+     * is in the regroup phase) (followed by the two advocates' scores of it), or 1 or 0 alone if the game ends first. Null if the copy
+     * could not be played.
      */
-    private Double playOut(DefaultLotroGame base, String answer, long world) {
+    private double[] playOut(DefaultLotroGame base, String answer, long world, int[] horizon) {
         String me = getName();
         Random previous = BotRandom.use(new Random(world ^ 0x5DEECE66DL));
         try {
@@ -266,13 +322,20 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             Map<String, BotPlayer> bots = new HashMap<>();
             for (String p : gs.getPlayerOrder().getAllPlayers())
                 bots.put(p, policy.apply(p));
+            // To the start of the turn after the one the answer leaves the game in: an answer that ends the turn (the
+            // last card discarded in reconciling) is judged a whole turn on, any other when this turn is over.
             int turn = gs.getTurnNumber();
+            int until = turn + 1;
+            if (horizon[1] > 0)
+                until = Math.max(until, 1 + horizon[1]); // before the first turn: that many turns are played
+            if (turn == horizon[0])
+                until += horizon[2]; // in the regroup phase, where the answer did not end the turn
             playOuts.incrementAndGet();
             for (int step = 0; step < MAX_STEPS; step++) {
                 if (copy.isFinished())
-                    return me.equals(copy.getWinnerPlayerId()) ? 1.0 : 0.0;
-                if (gs.getTurnNumber() > turn)
-                    return judge.value(copy, me);
+                    return new double[]{me.equals(copy.getWinnerPlayerId()) ? 1.0 : 0.0};
+                if (gs.getTurnNumber() >= until)
+                    return judged(copy, me);
                 String who = null;
                 AwaitingDecision next = null;
                 for (String p : gs.getPlayerOrder().getAllPlayers())
@@ -287,7 +350,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 BotDecisionFallback.decide(copy, who, next, a);
                 copy.carryOutPendingActionsUntilDecisionNeeded();
             }
-            return judge.value(copy, me);
+            return judged(copy, me);
         } catch (Exception e) {
             if (failed.getAndIncrement() < 3)
                 e.printStackTrace(System.out);

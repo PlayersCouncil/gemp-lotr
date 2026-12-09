@@ -44,7 +44,7 @@ public class CouncilBotMediatorTest {
         // (the worlds an answer is tried in are drawn from this thread's chance: seeded, the game is the same every run)
         com.gempukku.lotro.bots.BotRandom.use(new Random(3));
         BotPlayer alice = new CouncilBot(new RandomDecisionBot("Alice", chance), judge(), copier,
-                name -> new RandomDecisionBot(name, new Random(11)), belief, new CouncilBot.Options(2, 4, 4, 0.02, 400, 0));
+                name -> new RandomDecisionBot(name, new Random(11)), belief, new CouncilBot.Options(2, 4, 4, 0.02, 400, 0, 0, 0, 2));
         Map<String, BotPlayer> bots = Map.of("Alice", alice, "Bob", new RandomDecisionBot("Bob", chance));
         long failedBefore = CouncilBot.failed.get(), consideredBefore = CouncilBot.considered.get();
 

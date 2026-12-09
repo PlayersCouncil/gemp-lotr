@@ -438,6 +438,19 @@ public class BotVsBot {
             OUTCOMES = Recording.open(System.getProperty("bvb.outcomes"));
     /** -Dcouncil.positions=&lt;file&gt;: both bots' boards as the council reads them (CouncilRecorder); with -Dbvb.outcomes. */
     private static final java.io.PrintWriter COUNCIL_POSITIONS = Recording.open(System.getProperty("council.positions"));
+    /** -Dcouncil.transcript=&lt;file&gt;: every sitting of a council bot, written out for a person to read. */
+    private static final java.io.PrintWriter COUNCIL_TRANSCRIPT = Recording.open(System.getProperty("council.transcript"));
+
+    static {
+        if (COUNCIL_TRANSCRIPT != null)
+            com.gempukku.lotro.bots.council.CouncilBot.transcript = text -> {
+                synchronized (COUNCIL_TRANSCRIPT) {
+                    COUNCIL_TRANSCRIPT.println(text);
+                    COUNCIL_TRANSCRIPT.flush();
+                }
+            };
+    }
+
     private static final double COUNCIL_RATE = Double.parseDouble(System.getProperty("council.rate", "0.1"));
     private static final String BOARDS_SEAT = System.getProperty("bvb.boardsSeat", "A");
     private static final double BOARDS_RATE = Double.parseDouble(System.getProperty("bvb.boardsRate", "1.0"));
