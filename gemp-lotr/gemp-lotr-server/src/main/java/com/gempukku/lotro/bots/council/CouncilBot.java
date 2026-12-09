@@ -4,7 +4,6 @@ import com.gempukku.lotro.bots.BotDecisionFallback;
 import com.gempukku.lotro.bots.BotPlayer;
 import com.gempukku.lotro.bots.BotRandom;
 import com.gempukku.lotro.bots.simulation.GameCopier;
-import com.gempukku.lotro.game.PhysicalCard;
 import com.gempukku.lotro.game.state.GameState;
 import com.gempukku.lotro.logic.decisions.AwaitingDecision;
 import com.gempukku.lotro.logic.timing.DefaultLotroGame;
@@ -18,21 +17,38 @@ import java.util.function.Function;
  * lets a quick bot play both sides to the end of the turn, and asks the council ({@link CouncilJudge}) how each copy
  * came out. It knows nothing about any card: the engine does, and the council only reads boards.
  * <p>
- * A copy is made as this player sees the game: the opponent's hand goes back into their deck and is dealt again, and
- * both decks are shuffled, so no copy knows what the opponent really holds or what either player draws next. Every
+ * A copy is made as this player sees the game: the opponent's hand and deck are replaced with what this player
+ * supposes them to be ({@link Belief}) and both decks are shuffled, so no copy knows what the opponent really holds
+ * or what either player draws next. Every
  * answer is tried in the same handful of such worlds, so they are compared on the same luck.
  * <p>
  * The bot it wraps answers first. That answer is always one of those tried, and stands unless another comes out
- * better by {@link #MARGIN}; it also answers alone before the game is under way (the bid, the starting fellowship,
+ * better by a margin; it also answers alone before the game is under way (the bid, the starting fellowship,
  * mulligans), where there is no board to judge yet, and wherever a decision has too many answers to try.
  */
 public final class CouncilBot implements BotPlayer {
-    /** council.worlds: copies an answer is tried in. council.answers: answers tried at most, the wrapped bot's first. */
-    static final int WORLDS = Integer.getInteger("council.worlds", 3), ANSWERS = Integer.getInteger("council.answers", 5);
-    /** council.margin: how much better (in chance of winning) another answer must look to be taken over the wrapped bot's. */
-    static final double MARGIN = Double.parseDouble(System.getProperty("council.margin", "0.02"));
-    /** council.perGame: decisions thought over in one game, at most. */
-    static final int PER_GAME = Integer.getInteger("council.perGame", 400);
+    /**
+     * How hard the council thinks. {@code worlds}: copies an answer is tried in. {@code answers}: answers tried at
+     * most, the wrapped bot's first. {@code assignments}: ways of assigning minions tried at most (1: the wrapped
+     * bot's alone). {@code margin}: how much better, in chance of winning, another answer must look to be taken over
+     * the wrapped bot's. {@code perGame}: decisions thought over in one game, at most.
+     */
+    public record Options(int worlds, int answers, int assignments, double margin, int perGame) {
+        /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
+        public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
+                Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
+                Double.parseDouble(System.getProperty("council.margin", "0.02")), Integer.getInteger("council.perGame", 400));
+
+        /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
+        public Options with(java.util.Map<String, String> text) {
+            return new Options(Integer.parseInt(text.getOrDefault("worlds", "" + worlds)),
+                    Integer.parseInt(text.getOrDefault("answers", "" + answers)),
+                    Integer.parseInt(text.getOrDefault("assignments", "" + assignments)),
+                    Double.parseDouble(text.getOrDefault("margin", "" + margin)),
+                    Integer.parseInt(text.getOrDefault("perGame", "" + perGame)));
+        }
+    }
+
     private static final int MAX_STEPS = 600;
 
     public static final AtomicLong considered = new AtomicLong(), changed = new AtomicLong(), playOuts = new AtomicLong(),
@@ -42,13 +58,19 @@ public final class CouncilBot implements BotPlayer {
     private final CouncilJudge judge;
     private final GameCopier copier;
     private final Function<String, BotPlayer> policy;
+    private final Belief belief;
+    private final Options options;
     private int used;
 
     /**
      * @param inner  the bot that answers first, and alone where the council does not sit
      * @param policy makes the quick bot that plays a copy out, for a player's name
+     * @param belief what this bot supposes of the opponent's hidden cards in each copy
      */
-    public CouncilBot(BotPlayer inner, CouncilJudge judge, GameCopier copier, Function<String, BotPlayer> policy) {
+    public CouncilBot(BotPlayer inner, CouncilJudge judge, GameCopier copier, Function<String, BotPlayer> policy,
+                      Belief belief, Options options) {
+        this.belief = belief;
+        this.options = options;
         this.inner = inner;
         this.judge = judge;
         this.copier = copier;
@@ -63,17 +85,19 @@ public final class CouncilBot implements BotPlayer {
     @Override
     public String chooseAction(GameState gs, AwaitingDecision d) {
         String own = inner.chooseAction(gs, d);
-        if (own == null || !gs.isInit() || gs.getCurrentPhase() == null || used >= PER_GAME
+        if (own == null || !gs.isInit() || gs.getCurrentPhase() == null || used >= options.perGame()
                 || !(gs.getGame() instanceof DefaultLotroGame) || GameCopier.isCopy(gs.getGame()))
             return own;
-        List<String> answers = answers(d, own);
+        List<String> answers = d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS
+                ? (options.assignments() > 1 ? AssignmentIdeas.of(gs.getGame(), getName(), d, own, options.assignments(), BotRandom.current()) : List.of(own))
+                : answers(d, own, options.answers());
         if (answers.size() < 2)
             return own;
         used++;
         considered.incrementAndGet();
         long t0 = System.nanoTime();
         try {
-            long[] worlds = new SplittableRandom(BotRandom.current().nextLong()).longs(WORLDS).toArray();
+            long[] worlds = new SplittableRandom(BotRandom.current().nextLong()).longs(options.worlds()).toArray();
             String best = own;
             double ownValue = Double.NaN, bestValue = Double.NEGATIVE_INFINITY;
             for (String answer : answers) {
@@ -96,7 +120,7 @@ public final class CouncilBot implements BotPlayer {
                     best = answer;
                 }
             }
-            if (best.equals(own) || !(bestValue >= ownValue + MARGIN)) // (also when own could not be played out)
+            if (best.equals(own) || !(bestValue >= ownValue + options.margin())) // (also when own could not be played out)
                 return Double.isNaN(ownValue) && !best.equals(own) && bestValue > Double.NEGATIVE_INFINITY ? best : own;
             changed.incrementAndGet();
             return best;
@@ -105,8 +129,8 @@ public final class CouncilBot implements BotPlayer {
         }
     }
 
-    /** The answers worth trying: the wrapped bot's, then the decision's own, up to {@link #ANSWERS}. */
-    static List<String> answers(AwaitingDecision d, String own) {
+    /** The answers worth trying: the wrapped bot's, then the decision's own, up to {@code most}. */
+    static List<String> answers(AwaitingDecision d, String own, int most) {
         Map<String, String[]> p = d.getDecisionParameters();
         LinkedHashSet<String> out = new LinkedHashSet<>();
         out.add(own);
@@ -150,11 +174,11 @@ public final class CouncilBot implements BotPlayer {
                     out.add(String.valueOf(max));
             }
             default -> {
-                // assignments: the wrapped bot's alone, for now
+                // assignments have their own list (AssignmentIdeas)
             }
         }
         List<String> list = new ArrayList<>(out);
-        return list.size() > ANSWERS ? list.subList(0, ANSWERS) : list;
+        return list.size() > most ? list.subList(0, most) : list;
     }
 
     private static int number(String[] value, int otherwise) {
@@ -178,13 +202,8 @@ public final class CouncilBot implements BotPlayer {
             gs.setDeckShuffler(null);
             gs.setRandomSeed(world);
             for (String p : gs.getPlayerOrder().getAllPlayers()) {
-                if (!p.equals(me)) {
-                    List<PhysicalCard> hand = new ArrayList<>(gs.getHand(p));
-                    gs.removeCardsFromZone(null, hand);
-                    gs.shuffleCardsIntoDeck(hand, p);
-                    for (int i = 0; i < hand.size(); i++)
-                        gs.playerDrawsCard(p);
-                }
+                if (!p.equals(me))
+                    belief.deal(copy, me, p, new Random(world + 1));
                 gs.shuffleDeck(p);
             }
             var feedback = GameCopier.feedback(copy);

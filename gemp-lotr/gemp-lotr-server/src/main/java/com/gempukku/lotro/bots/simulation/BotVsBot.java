@@ -148,18 +148,30 @@ public class BotVsBot {
                     ctx.models(Path.of(root)).getBoardNet2() == null);
         }
         if (kind.startsWith("council@")) {
-            // CouncilBot: the shipped bot's answers, tried against the others on copies and judged by the council
-            // in that file; -Dcouncil.inner / -Dcouncil.policy name other bots to answer first and to play copies out
+            // CouncilBot: the shipped bot's answers, tried against the others on copies and judged by the council in
+            // that file. After a "?", options for this bot alone: council@file?belief=deck&worlds=5 -- CouncilBot.Options'
+            // names, and inner / policy (the bots that answer first and that play copies out), belief (seen / deck)
             if (searchCopier == null)
                 synchronized (BotVsBot.class) {
                     if (searchCopier == null)
                         searchCopier = new GameCopier(ctx.library(), ctx.formats());
                 }
-            var judge = (com.gempukku.lotro.bots.council.CouncilJudge) ctx.cache().computeIfAbsent(kind,
-                    k -> com.gempukku.lotro.bots.council.CouncilJudge.load(Path.of(kind.substring("council@".length()))));
-            String policy = System.getProperty("council.policy", "fotr");
-            return new com.gempukku.lotro.bots.council.CouncilBot(bot(System.getProperty("council.inner", "fotr"), name, ctx),
-                    judge, searchCopier, n -> bot(policy, n, ctx));
+            Map<String, String> opts = new HashMap<>();
+            String file = kind.substring("council@".length());
+            if (file.contains("?")) {
+                for (String pair : file.substring(file.indexOf('?') + 1).split("&"))
+                    opts.put(pair.substring(0, pair.indexOf('=')), pair.substring(pair.indexOf('=') + 1));
+                file = file.substring(0, file.indexOf('?'));
+            }
+            Path judgeFile = Path.of(file);
+            var judge = (com.gempukku.lotro.bots.council.CouncilJudge) ctx.cache().computeIfAbsent("council:" + file,
+                    k -> com.gempukku.lotro.bots.council.CouncilJudge.load(judgeFile));
+            String policy = opts.getOrDefault("policy", System.getProperty("council.policy", "fotr"));
+            return new com.gempukku.lotro.bots.council.CouncilBot(
+                    bot(opts.getOrDefault("inner", System.getProperty("council.inner", "fotr")), name, ctx),
+                    judge, searchCopier, n -> bot(policy, n, ctx),
+                    councilBelief(ctx, opts.getOrDefault("belief", System.getProperty("council.belief", "seen"))),
+                    com.gempukku.lotro.bots.council.CouncilBot.Options.DEFAULT.with(opts));
         }
         int at = kind.indexOf('@');
         if (at > 0) {
@@ -180,7 +192,7 @@ public class BotVsBot {
     static boolean knownKind(String kind) {
         int at = kind.indexOf('@');
         if (at > 0)
-            return kind.startsWith("council@") ? Files.isRegularFile(Path.of(kind.substring(at + 1)))
+            return kind.startsWith("council@") ? Files.isRegularFile(Path.of(kind.substring(at + 1).replaceFirst("\\?.*", "")))
                     : List.of("fotr", "general", "safe", "careful", "search").contains(kind.substring(0, at))
                     && Files.isDirectory(Path.of(kind.substring(at + 1)));
         return KINDS.containsKey(kind);
@@ -803,9 +815,8 @@ public class BotVsBot {
      * {@code split} "train" keeps the 1st, 3rd, 5th... starter of each block by name, "test" the others, so a bot
      * trained on one half can be scored on decks it has never seen. "all" keeps everything.
      */
-    private static List<Matchup> starterSuite(Context ctx, String split) {
-        if (!List.of("all", "train", "test").contains(split))
-            die("starters split must be all, train or test, not \"" + split + "\"");
+    /** The starters by the format of their site block; split "train" or "test" keeps alternate halves of each. */
+    static Map<String, List<String>> startersByFormat(Context ctx, String split) {
         Map<String, List<String>> byFormat = new TreeMap<>();
         for (String name : new TreeSet<>(ctx.starters().keySet())) {
             String format;
@@ -823,6 +834,31 @@ public class BotVsBot {
             byFormat.replaceAll((format, names) -> java.util.stream.IntStream.range(0, names.size())
                     .filter(i -> i % 2 == keep).mapToObj(names::get).toList());
         }
+        return byFormat;
+    }
+
+    /**
+     * What a council bot supposes of hidden cards: "seen" (the default) goes by what the opponent
+     * has shown and by the training half of the starters as the usual cards of a format, so that on the test half it
+     * has never seen the decks it meets; "deck" knows the opponent's decklist, as a yardstick.
+     */
+    static com.gempukku.lotro.bots.council.Belief councilBelief(Context ctx, String which) {
+        if ("deck".equals(which))
+            return com.gempukku.lotro.bots.council.Belief.KNOWS_DECK;
+        return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief", k -> {
+            Map<String, List<List<String>>> decks = new TreeMap<>();
+            startersByFormat(ctx, "train").forEach((format, names) -> {
+                for (String name : names)
+                    decks.computeIfAbsent(format, f -> new ArrayList<>()).add(starterDeck(name, format, ctx).getDrawDeckCards());
+            });
+            return new com.gempukku.lotro.bots.council.Belief.Seen(ctx.library(), decks);
+        });
+    }
+
+    private static List<Matchup> starterSuite(Context ctx, String split) {
+        if (!List.of("all", "train", "test").contains(split))
+            die("starters split must be all, train or test, not \"" + split + "\"");
+        Map<String, List<String>> byFormat = startersByFormat(ctx, split);
         List<Matchup> matchups = new ArrayList<>();
         byFormat.forEach((format, names) -> {
             for (int i = 0; i < names.size() && names.size() > 1; i++)

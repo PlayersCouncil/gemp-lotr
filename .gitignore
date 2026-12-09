@@ -40,3 +40,4 @@ gemp-lotr/gemp-lotr-async/src/main/web/.ng-previous-files
 # Models from bot-train.sh experiments; reproducible, see gemp-lotr/BOT-NOTES.md
 gemp-lotr/bot-models-exp/
 gemp-lotr/decks/real/
+gemp-lotr/decks/redbook/
