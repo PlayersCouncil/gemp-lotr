@@ -32,6 +32,8 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
      * used until the game calls it a loop.
      */
     private static final int REPEATS = 3;
+    /** -Dnotes.run=inner leaves "another move?" to the wrapped bot; otherwise the notes bot answers no. */
+    private static final boolean STAYS = !"inner".equals(System.getProperty("notes.run"));
 
     /**
      * @param least how many times a note must have been taken to be gone by
@@ -119,8 +121,8 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
                 return best != null ? best : ownKnown ? "" : null;
             }
             case MULTIPLE_CHOICE -> {
-                if (MoveAgain.isAsked(d))
-                    return null;
+                if (MoveAgain.isAsked(d)) // stays, unless told to leave it to the wrapped bot: its fellowship does not survive two sites
+                    return STAYS ? MoveAgain.answer(d, false) : null;
                 String[] results = p.get("results");
                 if (results == null || results.length < 2)
                     return null;
