@@ -80,6 +80,14 @@ public class BotService {
      */
     public static final String COUNCIL_PROPERTY = "bot.council";
 
+    /**
+     * The system property naming a notes file (bot-models/council-notes.json): with it, every bot seated answers
+     * from a council's notes on cards where they have a view (NotesBot), which costs nothing at the table: a table
+     * lookup a decision. With bot.council as well, the council sits around that bot and plays its copies with it.
+     * notes.least (5) and notes.worth (0) say when a note is gone by.
+     */
+    public static final String NOTES_PROPERTY = "bot.notes";
+
     public static final String GENERAL_BOT_NAME = "~bot";
 
     private final LotroCardBlueprintLibrary library;
@@ -95,6 +103,8 @@ public class BotService {
     private final Path modelDirectory;
     /** What -Dbot.council asks for, or null: the bots answer alone. */
     private final Council council;
+    /** What -Dbot.notes names, or null: the bots answer without notes. */
+    private final com.gempukku.lotro.bots.council.Notes notes;
 
     private record Council(CouncilJudge judge, GameCopier copier, Belief belief, CouncilBot.Options options) {
     }
@@ -115,6 +125,7 @@ public class BotService {
         this.modelRegistry = modelDirectory == null ? new ModelRegistry() : loadModelDirectory(library, formatLibrary,
                 modelDirectory);
 
+        this.notes = configuredNotes();
         this.council = configuredCouncil(library, formatLibrary);
 
         fillBotParticipantList();
@@ -188,10 +199,28 @@ public class BotService {
      * general@ kind builds, extensions on.
      */
     private BotPlayer newBot(String name) {
-        FotrStarterBot bot = plainBot(name);
+        BotPlayer bot = notedBot(name);
         if (council == null)
             return bot;
-        return new CouncilBot(bot, council.judge(), council.copier(), this::plainBot, council.belief(), council.options());
+        return new CouncilBot(bot, council.judge(), council.copier(), this::notedBot, council.belief(), council.options());
+    }
+
+    /** The plain bot, answering from the notes -Dbot.notes names where they have a view. */
+    private BotPlayer notedBot(String name) {
+        FotrStarterBot bot = plainBot(name);
+        return notes == null ? bot : new com.gempukku.lotro.bots.council.NotesBot(bot, notes,
+                Integer.getInteger("notes.least", 5), Double.parseDouble(System.getProperty("notes.worth", "0")));
+    }
+
+    private static com.gempukku.lotro.bots.council.Notes configuredNotes() {
+        String file = System.getProperty(NOTES_PROPERTY);
+        if (file == null || file.isBlank())
+            return null;
+        Path notesFile = Path.of(file.trim());
+        if (!Files.isRegularFile(notesFile))
+            throw new IllegalStateException("-D" + NOTES_PROPERTY + "=" + notesFile + ": no such file");
+        System.out.println("Bots answer from notes: " + notesFile.toAbsolutePath());
+        return com.gempukku.lotro.bots.council.Notes.load(notesFile);
     }
 
     private static Council configuredCouncil(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary) {
