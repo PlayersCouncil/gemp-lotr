@@ -175,6 +175,66 @@ going. The code reads a file with cards if given one; none is shipped.
 opponent's leaves) was built for assigning before `sound`, which does most of the same for nothing. Using the
 Ring: the shipped bot wants to about 2.4 times a game and the council lets it 1.2 times under c5, alone or not.
 
+### The afternoon: a bot distilled from the council, and what people's games changed
+
+**Two traps, both the other instance's finding (SHAPE-NOTES.md).** A fellowship lost on a second move was being
+counted against the board its turn opened with; the shipped bot moves twice when its fellowship is strong, and a
+third of those are lost, so the survival models learned that strong fellowships are dangerous. And a bot playing
+itself with a seed plays every game twice with the names swapped.
+
+**The notes bot (`NotesBot`, `scripts/council_notes.py`, kind `notes@<file>`).** A table: for each card and kind
+of action (play, use, transfer; by phase and whose turn), how much better the council judged it than passing,
+averaged over every sitting in which that was asked honestly (the answer alone, then pass: `marginal`); the same
+for choices and for cards picked. The shipped bot answers unless the table has a view; an action the table likes
+is taken, one it does not is passed on; an action is taken on the table's word at most three times in one phase
+(an ability usable again for nothing was otherwise used until the game called a loop); and it never moves twice.
+No search: 0.07 CPU-seconds a game. From about 70,000 sittings of one day's council games:
+
+| against the shipped bot, 1,506 games on held-out decks | wins |
+|---|---|
+| the shipped bot that only never moves twice | 55.9% +- 1.3 |
+| the notes, with the shipped bot's own moves | 61.8% +- 2.2 |
+| **both** | **70.8% +- 2.2** |
+| with the other instance's site, starting-fellowship and mulligan rules outside it | 71.6% +- 2.2 |
+
+On training decks its notes never saw: 58.5% +- 2.2 (before the two fixes; 60.0% on the test decks then). It lost
+3 games in 502 to corruption where the shipped bot lost 149: it leaves the Ring alone and refuses burdens. It
+knows Enquëa is the best thing in its Shadow hand and Hobbit Stealth the best in a skirmish.
+
+Deaths per turn, by the site the turn began at:
+
+| site | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| council against council (9,088 turns; it moves twice 2-5% of the time) | 0.8% | 1.8% | 8.0% | 18.0% | 14.5% | 23.6% | 26.6% | 45.9% |
+| notes bot against itself (238,823 turns, no second moves) | 1.3% | 1.8% | 7.9% | 18.0% | 14.0% | 18.8% | 16.8% | 21.1% |
+| people, Fellowship block, first moves (the other instance's parse of November 2022) | 0.4% | 0.5% | 0.7% | 3.2% | 2.0% | 3.8% | 6.5% | 21.8% |
+
+So the notes bot plays a copy as the council itself would, where the shipped bot made every extra site look like
+death (its own second moves: asked "another move?" it says yes 13% of the time, minions on the table or not, and
+it said so on the council's behalf inside copies until `stay=1`). The regroup check priced a second move from site
+1 at 21 points for that reason. And the bots match people through site 3 and then lose their fellowships four to
+six times as often.
+
+**The council with the notes bot inside** (`inner=notes@<file>&policy=notes@<file>`): 56.6% +- 6.0 against the
+council with the shipped bot inside (249 games); its fellowship dies in 6.2% of its turns against 9.4%.
+
+**The loop.** Council decides; its honest sittings are distilled into notes; the notes bot plays the copies, and
+50,000 games in half an hour for the survival models; the council decides again. Each round's notes bot can be
+measured to +-2 in two minutes, which a council never could be. (`/tmp/loop/loop.sh` in the run; the steps are
+`council_notes.py` over the sittings, then a council with `marginal=all&answers=8&worlds=2` and the new notes
+inside playing 392 games on a fresh slice of the training decks with `--seed off`.)
+
+**What a companion is worth.** The council tried "use The Prancing Pony" 688 times in a day and took it almost
+never: 5.5 points worse than passing. After it, the judged board has a companion more and the Ring-bearer half a
+wound worse, and the judge called that a loss. From the people's games: each companion cuts the odds of losing
+the fellowship in a turn by more than half (-0.80 log-odds with the site held fixed; 28.6% of turns begun with one
+companion are lost, 6.5% with two, 2.6% with three, 1.8% with four). The same fit on the notes bot's games: about
+-0.2 for a strength-6 companion. Judge "r8" is the fit on games with no second moves, with a companion pinned at
+people's figure (`--pin companions=-0.4 strength=-0.06` and the same for the opponent's). What it makes of one
+change to a board, in points of winning: a companion lost -12.5 to -15 (r6: -7); a wound on the Ring-bearer -5
+(r6: -1.6); a burden -1 to -3; a site of its own progress +3 to +5 (r6: 0); the opponent a site further on +5 to
++7 (still: in bot games the later sites are that much deadlier).
+
 ## How its games end, against people's
 
 People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games
