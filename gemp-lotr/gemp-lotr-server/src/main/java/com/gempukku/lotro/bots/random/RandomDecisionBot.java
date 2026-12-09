@@ -14,16 +14,21 @@ public class RandomDecisionBot implements BotPlayer {
     private final Random random;
 
     public RandomDecisionBot(String botName) {
-        this(botName, new Random());
+        this(botName, null);
     }
 
     /**
      * @param random Where its chance comes from: given one seeded from the game, the bot answers the same way each
-     *               time the game is in the same place (a scenario's opponent, see ScenarioBot).
+     *               time the game is in the same place (a scenario's opponent, see ScenarioBot). Without one, the
+     *               bot draws from {@link com.gempukku.lotro.bots.BotRandom}, which a harness can seed per thread.
      */
     public RandomDecisionBot(String botName, Random random) {
         this.botName = botName;
         this.random = random;
+    }
+
+    protected Random random() {
+        return random != null ? random : com.gempukku.lotro.bots.BotRandom.current();
     }
 
     @Override
@@ -74,9 +79,10 @@ public class RandomDecisionBot implements BotPlayer {
             return String.valueOf(min);
         }
 
-        int range = Math.min(max - min + 1, 1);
-        int choice = random.nextInt(range) + min;
-        return String.valueOf(choice);
+        // This always answered min: the range was Math.min(max - min + 1, 1), so nextInt(1). Kept as min, because
+        // that is what every trained model's data came from; the computed range also overflowed to a negative
+        // bound when max was Integer.MAX_VALUE ("Choose how much twilight to add").
+        return String.valueOf(min);
     }
 
     private String chooseFromMultipleChoice(Map<String, String[]> params) {
@@ -85,7 +91,7 @@ public class RandomDecisionBot implements BotPlayer {
             throw new IllegalArgumentException("No options provided for multiple choice");
         }
 
-        int choiceIndex = random.nextInt(options.length);
+        int choiceIndex = random().nextInt(options.length);
         return String.valueOf(choiceIndex);
     }
 
@@ -111,10 +117,10 @@ public class RandomDecisionBot implements BotPlayer {
             return "";
 
         // Pick how many to select (between min and max)
-        int toPick = min + random.nextInt(Math.max(1, Math.min(max, selectableIndices.size()) - min + 1));
+        int toPick = min + random().nextInt(Math.max(1, Math.min(max, selectableIndices.size()) - min + 1));
 
         // Randomly pick `toPick` cards from selectableIndices
-        Collections.shuffle(selectableIndices, random);
+        Collections.shuffle(selectableIndices, random());
         List<String> picked = new ArrayList<>();
         for (int i = 0; i < toPick; i++) {
             // This temp prefix matches parsing in ArbitraryCardsSelectionDecision class
@@ -133,7 +139,7 @@ public class RandomDecisionBot implements BotPlayer {
 
         // Randomly pick an action or choose to pass
         int totalOptions = actionIds.length + 1; // include "pass"
-        int choice = random.nextInt(totalOptions);
+        int choice = random().nextInt(totalOptions);
         if (choice == actionIds.length) {
             return ""; // pass
         } else {
@@ -148,7 +154,7 @@ public class RandomDecisionBot implements BotPlayer {
         }
 
         // Randomly pick one of the mandatory actions
-        int choice = random.nextInt(actionIds.length);
+        int choice = random().nextInt(actionIds.length);
         return String.valueOf(choice);
     }
 
@@ -160,9 +166,9 @@ public class RandomDecisionBot implements BotPlayer {
         int min = parseIntOrDefault(params.get("min"), 0);
         int max = parseIntOrDefault(params.get("max"), cardIds.length);
 
-        int count = min + random.nextInt(max - min + 1); // inclusive
+        int count = min + random().nextInt(max - min + 1); // inclusive
         List<String> selectionPool = new ArrayList<>(Arrays.asList(cardIds));
-        Collections.shuffle(selectionPool, random);
+        Collections.shuffle(selectionPool, random());
 
         return String.join(",", selectionPool.subList(0, count));
     }
@@ -186,8 +192,8 @@ public class RandomDecisionBot implements BotPlayer {
         List<String> freeChars = new ArrayList<>(List.of(freeCharIds));
         List<String> minions = new ArrayList<>(List.of(minionIds));
 
-        Collections.shuffle(freeChars, random);
-        Collections.shuffle(minions, random);
+        Collections.shuffle(freeChars, random());
+        Collections.shuffle(minions, random());
 
         Map<String, List<String>> assignments = new LinkedHashMap<>();
 
@@ -202,7 +208,7 @@ public class RandomDecisionBot implements BotPlayer {
         } else {
             // Shadow assigns remaining unassigned minions however they want
             for (String minion : minions) {
-                String target = freeChars.get(random.nextInt(freeChars.size()));
+                String target = freeChars.get(random().nextInt(freeChars.size()));
                 assignments.computeIfAbsent(target, k -> new ArrayList<>()).add(minion);
             }
         }

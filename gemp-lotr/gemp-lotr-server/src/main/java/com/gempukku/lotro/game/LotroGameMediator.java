@@ -1089,7 +1089,10 @@ public class LotroGameMediator {
     }
 
     public String produceCardInfo(Player player, int cardId) {
-        _readLock.lock();
+        // Not the read lock: asking the game about a card is not read-only. Working an answer out keeps a list
+        // of the modifiers being worked out, and keeps the answer (ModifiersLogic), so two players looking at
+        // cards at once must not ask together.
+        _writeLock.lock();
         try {
             PhysicalCard card = _lotroGame.getGameState().findCardById(cardId);
             if (card == null || card.getZone() == null)
@@ -1232,7 +1235,7 @@ public class LotroGameMediator {
                 return null;
             }
         } finally {
-            _readLock.unlock();
+            _writeLock.unlock();
         }
     }
 

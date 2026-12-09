@@ -3,6 +3,7 @@ package com.gempukku.lotro.bots.rl.fotrstarters.models.cardselection;
 import com.gempukku.lotro.bots.rl.LearningStep;
 import com.gempukku.lotro.bots.rl.RLGameStateFeatures;
 import com.gempukku.lotro.bots.rl.fotrstarters.CardFeatures;
+import com.gempukku.lotro.bots.rl.fotrstarters.CardTextFeatures;
 import com.gempukku.lotro.bots.rl.fotrstarters.models.AbstractTrainer;
 import com.gempukku.lotro.bots.rl.fotrstarters.models.LabeledPoint;
 import com.gempukku.lotro.bots.rl.fotrstarters.models.ModelRegistry;
@@ -23,6 +24,12 @@ public abstract class AbstractCardSelectionTrainer extends AbstractTrainer {
 
     protected abstract String getTextTrigger();
     protected boolean useNotChosen() { return false; }
+
+    /**
+     * -Dtrain.notChosen: every model of this kind learns from the cards not chosen as well. Off for self-play
+     * labels (an unchosen card's worth there is unknown); on for people's, where it is the card they passed over.
+     */
+    static final boolean ALL_NOT_CHOSEN = Boolean.getBoolean("train.notChosen");
     protected String getZoneString() { return null; }
 
     @Override
@@ -61,9 +68,12 @@ public abstract class AbstractCardSelectionTrainer extends AbstractTrainer {
         List<String> cardIds = Arrays.stream(decision.getDecisionParameters().get("cardId")).toList();
 
         SoftClassifier<double[]> model = modelRegistry.getModel(getClass());
+        List<String> text = modelRegistry.selectionText(getClass());
         double[] stateVector = features.extractFeatures(gameState, decision, playerName);
         List<ScoredCard> scoredCards = new ArrayList<>();
 
+        int sharedBefore = com.gempukku.lotro.bots.rl.fotrstarters.models.FlatTrees.share(stateVector.length);
+        try {
         for (String physicalId : cardIds) {
             try {
                 String blueprintId = gameState.getBlueprintId(Integer.parseInt(physicalId));
@@ -73,9 +83,8 @@ public abstract class AbstractCardSelectionTrainer extends AbstractTrainer {
                         wounds = gameState.getWounds(physicalCard);
                     }
                 }
-                double[] cardVector = CardFeatures.getCardFeatures(blueprintId, wounds);
-                double[] extended = Arrays.copyOf(stateVector, stateVector.length + cardVector.length);
-                System.arraycopy(cardVector, 0, extended, stateVector.length, cardVector.length);
+                double[] cardVector = CardTextFeatures.withText(getCardVector(blueprintId, wounds), text, blueprintId);
+                double[] extended = CardFeatures.join(stateVector, cardVector, blueprintId);
 
                 double[] probs = new double[2];
                 model.predict(extended, probs);
@@ -83,6 +92,9 @@ public abstract class AbstractCardSelectionTrainer extends AbstractTrainer {
             } catch (CardNotFoundException ignored) {
 
             }
+        }
+        } finally {
+            com.gempukku.lotro.bots.rl.fotrstarters.models.FlatTrees.share(sharedBefore);
         }
 
         scoredCards.sort(Comparator.comparingDouble(c -> -c.score));
@@ -128,7 +140,7 @@ public abstract class AbstractCardSelectionTrainer extends AbstractTrainer {
                 // Chosen: good
                 addLabeledPoints(data, action.getChosenBlueprintIds(), action.getWoundsOnChosen(), step.state, 1);
 
-                if (useNotChosen()) {
+                if (useNotChosen() || ALL_NOT_CHOSEN) {
                     // Not chosen: bad
                     addLabeledPoints(data, action.getNotChosenBlueprintIds(), action.getWoundsOnNotChosen(), step.state, 0);
                 }
@@ -145,12 +157,12 @@ public abstract class AbstractCardSelectionTrainer extends AbstractTrainer {
 
     protected void addLabeledPoints(List<LabeledPoint> data, List<String> blueprintIds, List<Integer> wounds,
                                   double[] state, int label) {
+        List<String> text = CardTextFeatures.trainingSelectionText(getClass());
         for (int i = 0; i < blueprintIds.size(); i++) {
             try {
-                double[] cardVector = getCardVector(blueprintIds.get(i), wounds.get(i));
-                double[] extended = Arrays.copyOf(state, state.length + cardVector.length);
-                System.arraycopy(cardVector, 0, extended, state.length, cardVector.length);
-                data.add(new LabeledPoint(label, extended));
+                double[] cardVector = CardTextFeatures.withText(getCardVector(blueprintIds.get(i), wounds.get(i)), text,
+                        blueprintIds.get(i));
+                data.add(new LabeledPoint(label, CardFeatures.join(state, cardVector, blueprintIds.get(i))));
             } catch (CardNotFoundException ignore) {
             }
         }

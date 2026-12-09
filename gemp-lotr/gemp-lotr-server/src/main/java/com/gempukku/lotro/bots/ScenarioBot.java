@@ -42,7 +42,7 @@ public final class ScenarioBot implements LiveScenario.Bot {
      */
     public static ScenarioBot fromFolder(File folder) {
         ModelRegistry models = new ModelRegistry();
-        for (Trainer trainer : BotService.trainers()) {
+        for (Trainer trainer : BotService.allTrainers()) {
             SoftClassifier<double[]> model = ModelIO.loadModel(folder, trainer.getClass());
             if (model != null)
                 models.registerModel(trainer.getClass(), model);

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEMP bot — progress</title>
+<link rel="icon" href="data:,">  <!-- feeds.js draws the real one; without this the browser asks for a favicon.ico first -->
+
+<script>
+  // http.server sends Last-Modified and no Cache-Control, so a browser keeps a script for a while on a guess: on
+  // 2026-11-09 a cached app.js met the new data.json ("Cannot convert undefined or null to object") and drew no chart.
+  // A fresh address every load; these files are 60 KB together.
+  const V = Date.now();
+  document.head.appendChild(Object.assign(document.createElement('link'), {rel: 'stylesheet', href: `style.css?v=${V}`}));
+</script>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>GEMP bot</h1>
+    <span class="sub">cost, strength and human-likeness of every version &middot; refreshes every minute</span>
+  </div>
+  <div class="updated" id="updated"></div>
+</header>
+
+<section id="status" class="status"></section>
+
+<section class="top">
+  <div class="panel wide" id="p-pareto">
+    <h2>Every bot version: cost against strength <span class="hint">the frontier is the cheapest bot for each level of play &middot; dashboard/bots.json, one entry a version</span></h2>
+    <div id="pareto"></div>
+  </div>
+</section>
+
+<section class="live-wrap">
+  <h2 class="section">Live <span class="hint">every job that writes a feed (scripts/feed.py) &middot; refreshes every 15 seconds</span></h2>
+  <div id="live"></div>
+</section>
+
+<main>
+  <div class="panel wide" id="p-agree">
+    <h2>Plays like people <span class="hint">agreement with people on held-out July, by decision (order-forgiving measure); colour: against sp-m3</span></h2>
+    <div class="body" id="agree"></div>
+  </div>
+</main>
+
+<footer>Served from the Mac (scripts/dashboard_data.py writes data/data.json, scripts/feed_index.py data/feeds/; the bot versions are hand-kept in bots.json -- to add one, add an entry as its "_how_to_add" says; nothing here leaves the LAN).</footer>
+<script>
+  for (const src of ['app.js', 'feeds.js'])  // async off: feeds.js uses app.js's helpers, so they run in this order
+    document.body.appendChild(Object.assign(document.createElement('script'), {src: `${src}?v=${V}`, async: false}));
+</script>
+</body>
+</html>

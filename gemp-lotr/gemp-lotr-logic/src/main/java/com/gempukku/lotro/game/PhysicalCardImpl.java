@@ -29,20 +29,68 @@ public class PhysicalCardImpl implements PhysicalCard {
 
     private WhileInZoneData _whileInZoneData;
 
+    // The game's count of changes (GameState), for a card that is in a game: what is set on a card directly is
+    // read by questions about the game too.
+    private long[] _queryEpoch;
+
+    public void shareQueryEpoch(long[] queryEpoch) {
+        _queryEpoch = queryEpoch;
+    }
+
+    // Whether this card is active (GameState.isCardInPlayActive), and the count of changes plus one that was
+    // worked out at; not part of the game.
+    private transient long _activeAt;
+    private transient boolean _active;
+
+    /** Whether this card is active as kept at that count, or null if it was not worked out at that count. */
+    public Boolean getActiveKept(long count) {
+        return _activeAt == count + 1 ? _active : null;
+    }
+
+    public void keepActive(long count, boolean active) {
+        _activeAt = count + 1;
+        _active = active;
+    }
+
+    private void touched() {
+        if (_queryEpoch != null)
+            _queryEpoch[0]++;
+    }
+
     private Integer _siteNumber;
 
     // Optional display name override (e.g., meta-site modifiers display the visual card's name)
     private String _displayName;
 
+    /**
+     * The id the card was created with. Card ids change mid-game (GameState.assignNewCardId hides a card's history),
+     * so they cannot be a hash; this cannot change. Hashing on it rather than on identity makes every HashSet and
+     * HashMap of cards iterate in the same order whenever a game is replayed -- ChooseArbitraryCardsEffect's choices,
+     * for one, came out in a different order every run. Equality stays identity.
+     */
+    private final int _createdAs;
+
     public PhysicalCardImpl(int cardId, String blueprintId, String owner, LotroCardBlueprint blueprint) {
         _cardId = cardId;
+        _createdAs = cardId;
         _blueprintId = blueprintId;
         _owner = owner;
         _blueprint = blueprint;
     }
 
     @Override
+    public int hashCode() {
+        return _createdAs;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return this == o;
+    }
+
+    @Override
     public void setCardId(int cardId) {
+        touched();
         _cardId = cardId;
     }
 
@@ -64,6 +112,7 @@ public class PhysicalCardImpl implements PhysicalCard {
     }
 
     public void setZone(Zone zone) {
+        touched();
         _zone = zone;
     }
 
@@ -74,6 +123,7 @@ public class PhysicalCardImpl implements PhysicalCard {
 
     @Override
     public void setFlipped(boolean flipped) {
+        touched();
         _flipped = flipped;
     }
 
@@ -84,6 +134,7 @@ public class PhysicalCardImpl implements PhysicalCard {
 
     @Override
     public void setPlayedFromZone(Zone zone) {
+        touched();
         _playedFromZone = zone;
     }
     @Override
@@ -97,6 +148,7 @@ public class PhysicalCardImpl implements PhysicalCard {
     }
 
     public void setCardController(String siteController) {
+        touched();
         _cardController = siteController;
     }
 
@@ -193,6 +245,7 @@ public class PhysicalCardImpl implements PhysicalCard {
     }
 
     public void attachTo(PhysicalCardImpl physicalCard) {
+        touched();
         _attachedTo = physicalCard;
     }
 
@@ -202,6 +255,7 @@ public class PhysicalCardImpl implements PhysicalCard {
     }
 
     public void stackOn(PhysicalCardImpl physicalCard) {
+        touched();
         _stackedOn = physicalCard;
     }
 
@@ -217,6 +271,7 @@ public class PhysicalCardImpl implements PhysicalCard {
 
     @Override
     public void setWhileInZoneData(WhileInZoneData whileInZoneData) {
+        touched();
         _whileInZoneData = whileInZoneData;
     }
 
@@ -227,11 +282,13 @@ public class PhysicalCardImpl implements PhysicalCard {
 
     @Override
     public void setSiteNumber(Integer number) {
+        touched();
         _siteNumber = number;
     }
 
     @Override
     public void copyCardStats(PhysicalCard other) {
+        touched();
         this._flipped = other.isFlipped();
         this._cardController = other.getCardController();
         this._siteNumber = other.getSiteNumber();

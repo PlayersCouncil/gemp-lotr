@@ -37,3 +37,6 @@ gemp-lotr/gemp-lotr-async/src/main/web/.ng-previous-files
 # A machine's own settings, passwords and the PC account's client secret among them: copied from the
 # .env.example beside it (gemp-lotr/docker/.env.example) and never committed
 .env
+# Models from bot-train.sh experiments; reproducible, see gemp-lotr/BOT-NOTES.md
+gemp-lotr/bot-models-exp/
+gemp-lotr/decks/real/
