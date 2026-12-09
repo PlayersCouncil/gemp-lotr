@@ -74,7 +74,9 @@ public class BotService {
      * CouncilBot around the bot that would have been seated, and tries its answers on copies of the game before it
      * gives one. bot.council.cards names the file of cards decks usually hold, from which it supposes what it cannot
      * see (otherwise council-usual-cards.json beside the judge, if there is one). council.millis is how long it may
-     * think over one decision (1500 unless given): a table gives a bot five seconds.
+     * think over one decision (1500 unless given): a table gives a bot five seconds. council.transcript names a
+     * file to which every decision it thinks over is added in words: the answers tried, what each advocate made of
+     * them and which was taken.
      */
     public static final String COUNCIL_PROPERTY = "bot.council";
 
@@ -210,9 +212,27 @@ public class BotService {
         CouncilBot.Options options = CouncilBot.Options.DEFAULT;
         if (options.millis() == 0)
             options = options.with(Map.of("millis", "1500"));
+        String transcript = System.getProperty("council.transcript");
+        if (transcript != null && !transcript.isBlank())
+            writeTranscriptTo(Path.of(transcript.trim()));
         System.out.println("Bots sit as a council: judge " + judgeFile.toAbsolutePath() + ", usual cards "
                 + (Files.isRegularFile(cardsFile) ? cardsFile.toAbsolutePath() : "none") + ", " + options);
         return new Council(CouncilJudge.load(judgeFile), new GameCopier(library, formatLibrary), belief, options);
+    }
+
+    /** Every sitting of a council bot, written out for a person to read (CouncilBot.transcript), added to a file. */
+    private static void writeTranscriptTo(Path file) {
+        try {
+            java.io.PrintWriter out = new java.io.PrintWriter(Files.newBufferedWriter(file, java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND), true);
+            CouncilBot.transcript = text -> {
+                synchronized (out) {
+                    out.println(java.time.LocalTime.now().withNano(0) + "  " + text);
+                }
+            };
+        } catch (IOException e) {
+            throw new UncheckedIOException("-Dcouncil.transcript=" + file, e);
+        }
     }
 
     private FotrStarterBot plainBot(String name) {
