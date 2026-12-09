@@ -100,6 +100,57 @@ public final class CouncilJudge {
         return out;
     }
 
+    /**
+     * The places a card can be for the council to know it by name, as {@code me} sees the table: this player's own
+     * Free Peoples cards in play (F), the Free Peoples cards in this player's hand (HF) and the Shadow cards in it
+     * (HS), this player's Shadow cards in play (S), and the opponent's Free Peoples cards (f) and Shadow cards (s)
+     * in play.
+     */
+    public static final String[] PLACES = {"F", "HF", "HS", "S", "f", "s"};
+
+    /** Where {@code card} is among {@link #PLACES} for {@code me}, or -1 if it is nowhere the council reads. */
+    private static int place(PhysicalCard card, String me, boolean inHand) {
+        Side side = card.getBlueprint().getSide();
+        if (side == null)
+            return -1; // sites, the Ring
+        boolean mine = me.equals(card.getOwner()), free = side == Side.FREE_PEOPLE;
+        if (inHand)
+            return free ? 1 : 2;
+        return mine ? (free ? 0 : 3) : (free ? 4 : 5);
+    }
+
+    /** A card's name for the council: its blueprint, a foil or tengwar printing as the plain one. */
+    static String cardName(PhysicalCard card) {
+        String id = card.getBlueprintId();
+        int end = id.length();
+        while (end > 0 && (id.charAt(end - 1) == '*' || id.charAt(end - 1) == 'T'))
+            end--;
+        return id.substring(0, end);
+    }
+
+    /** The cards {@code me} can see, by place: "F:1_13,1_89|HF:1_30|..." ({@link #PLACES}; a place with none is left out). */
+    public static String cards(LotroGame game, String me) {
+        GameState gs = game.getGameState();
+        List<List<String>> by = new ArrayList<>();
+        for (int i = 0; i < PLACES.length; i++)
+            by.add(new ArrayList<>());
+        for (PhysicalCard card : gs.getInPlay()) {
+            int at = place(card, me, false);
+            if (at >= 0)
+                by.get(at).add(cardName(card));
+        }
+        for (PhysicalCard card : gs.getHand(me)) {
+            int at = place(card, me, true);
+            if (at >= 0)
+                by.get(at).add(cardName(card));
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < PLACES.length; i++)
+            if (!by.get(i).isEmpty())
+                out.append(out.length() == 0 ? "" : "|").append(PLACES[i]).append(':').append(String.join(",", by.get(i)));
+        return out.toString();
+    }
+
     /** The wounds on a player's Ring-bearer, and on that player's other companions: two numbers from {@code at}. */
     private static void wounds(GameState gs, String player, double[] out, int at) {
         PhysicalCard rb = gs.getRingBearer(player);
@@ -313,6 +364,12 @@ public final class CouncilJudge {
         private final double[] fellowshipNow, fellowshipNext, opponentNow, opponentNext;
         private final double siteSlope, opponentSiteSlope;
         private final int pace, opponentPace;
+        /**
+         * What the models make of cards by name, where the file has it ("cards"): for a place and a blueprint
+         * ("F:1_89"), what one of that card there adds to each model's log-odds, in the order fellowshipNow,
+         * fellowshipNext, opponentNow, opponentNext. Null: the judge reads numbers only.
+         */
+        final java.util.Map<String, double[]> cards;
         private static final int FELLOWSHIP_READS = FREE_PEOPLES.length + 4 + CLIFFS, OPPONENT_READS = SHADOW.length + 3 + CLIFFS;
 
         Race(JSONObject file) {
@@ -325,6 +382,24 @@ public final class CouncilJudge {
             opponentSiteSlope = file.getDoubleValue("opponentSiteSlope") + drift;
             pace = Math.max(1, file.getIntValue("pace"));
             opponentPace = Math.max(1, file.getIntValue("opponentPace"));
+            JSONObject named = file.getJSONObject("cards");
+            if (named == null) {
+                cards = null;
+            } else {
+                cards = new java.util.HashMap<>();
+                for (String key : named.keySet())
+                    cards.put(key, doubles(named.getJSONArray(key)));
+            }
+        }
+
+        /** Adds what the models make of {@code card} at {@code place} (an index into {@link #PLACES}; -1: nothing) to {@code known}. */
+        void know(PhysicalCard card, int place, double[] known) {
+            if (place < 0)
+                return;
+            double[] w = cards.get(PLACES[place] + ":" + cardName(card));
+            if (w != null)
+                for (int i = 0; i < 4; i++)
+                    known[i] += w[i];
         }
 
         /** A model as its weights with the bias after them. */
@@ -338,6 +413,11 @@ public final class CouncilJudge {
         }
 
         Opinion opinion(double[] read) {
+            return opinion(read, null);
+        }
+
+        /** {@code known}: what the cards by name add to each model ({@link #know}), or null. */
+        Opinion opinion(double[] read, double[] known) {
             int fp = CONTEXT.length, sh = fp + FREE_PEOPLES.length, harm = sh + SHADOW.length;
             if (read.length < harm + HARM.length)
                 throw new IllegalArgumentException("the race judge reads the wounds (CouncilJudge.HARM)");
@@ -356,6 +436,10 @@ public final class CouncilJudge {
             lo += theirs[i++] * read[2] + theirs[i++] * read[harm + 2] + theirs[i++] * read[harm + 3];
             for (double c : cliffs(read[sh + 1], read[sh + 2], read[sh + 3]))
                 lo += theirs[i++] * c;
+            if (known != null) {
+                lm += known[myTurn ? 0 : 1];
+                lo += known[myTurn ? 3 : 2];
+            }
             return new Opinion(-lm, lo, 1, 1, run((int) read[3], (int) read[4], myTurn, lm, lo));
         }
 
@@ -413,7 +497,21 @@ public final class CouncilJudge {
     }
 
     public double value(LotroGame game, String me) {
-        return opinion(read(game, me)).value();
+        return opinion(game, me).value();
+    }
+
+    /** The council's opinion of a game as {@code me} sees it: the board's numbers, and for a race judge that knows cards, the cards. */
+    public Opinion opinion(LotroGame game, String me) {
+        double[] read = read(game, me);
+        if (race == null || race.cards == null)
+            return opinion(read);
+        double[] known = new double[4];
+        GameState gs = game.getGameState();
+        for (PhysicalCard card : gs.getInPlay())
+            race.know(card, place(card, me, false), known);
+        for (PhysicalCard card : gs.getHand(me))
+            race.know(card, place(card, me, true), known);
+        return race.opinion(read, known);
     }
 
     private static double[] doubles(JSONArray a) {
@@ -433,9 +531,9 @@ public final class CouncilJudge {
         for (String line; (line = in.readLine()) != null; ) {
             String[] f = line.split("\t");
             int briefs = 3 + CONTEXT.length + FREE_PEOPLES.length + SHADOW.length;
-            if (f.length != briefs && f.length != briefs + HARM.length) // (boards written before HARM was read)
-                continue;
-            double[] read = new double[f.length - 3];
+            if (f.length != briefs && f.length != briefs + HARM.length && f.length != briefs + HARM.length + 1)
+                continue; // (boards written before HARM was read have fewer; with -Dcouncil.cards one more, the cards)
+            double[] read = new double[Math.min(f.length, briefs + HARM.length) - 3];
             for (int i = 0; i < read.length; i++)
                 read[i] = Double.parseDouble(f[i + 3]);
             Opinion o = judge.opinion(read);

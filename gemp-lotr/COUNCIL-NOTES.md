@@ -77,6 +77,104 @@ second.
 The shipped bot is a weak yardstick on Red Book decks: against itself about half its games end with a
 Ring-bearer corrupted.
 
+## The second day (9 December)
+
+Ketura's direction for the day: a Free Peoples goal that is "keep the fellowship, and the Ring-bearer most of all,
+healthy"; a goal of its own for "can we get away with another move", asked in the regroup phase on the board as it
+stands; a driver that chooses between running and hiding; a runner that follows the standing wisdom; bids; and
+every Shadow kill route covered. Everything below is on held-out GEMP decks (`/tmp/cn/screen.txt` in the run: every
+other matchup of `decks/gemp/suite-test.txt`, 126 matchups, both ways round), seeded, +- two standard errors.
+About 64% of pairs split (the same deck wins whichever bot holds it), so 250 games do not tell three points
+from none.
+
+### What was wrong, found by reading games
+
+**The bots' fellowships die where people's arrive.** People's decided games end at site 9 47% of the time; the
+council's 6-15%. A council fellowship dies in 10-12% of its turns, the shipped bot's in 18-19% (6.6% in the very
+first turn, 27% in a turn begun at site 3). People, from how their games end: about 6%. On the turns a council
+Ring-bearer was killed he began the turn with 4 vitality left and 3.2 companions (17.8 strength) and faced 2.8
+minions (27 strength); on turns he lived, 3.5 companions faced 1.5 minions. He is not worn down. He is run over,
+and the fellowship is small: offered a companion in the Fellowship phase, the shipped bot wants to play one 86% of
+the time and the council lets it 53%.
+
+**Going first is a handicap for these bots.** The first player wins 41% between council bots and 30% between
+shipped bots (people: 56%, and 71% of site-9 wins). Their games are death races and the first player is exposed
+first. Until a bot's fellowship survives, a burden bid for the first seat buys a disadvantage.
+
+**The judge fitted to who won had the rules backwards.** It wanted a Ring-bearer with less resistance and gave
+his vitality and a site of progress nothing. In one game read move by move the council assigned a strength-10
+troll to Frodo with Arwen free (Sam inheriting scored higher). Held to the rules' signs
+(`council_fit.py --signs`), the games clamp site, Ring-bearer vitality and resistance to zero: they cannot teach
+them. Measured by doing it instead (`Worth`: a wound or a burden put on a copy, both played to the end on shared
+luck, 15,000 pairs with the shipped bot playing): a burden costs 2.1 +- 0.4 points of winning, a companion wound
+1.3 +- 0.5, a Ring-bearer wound 0.7 +- 0.3, two twilight 1.7 +- 1.3. The shipped bot does not go after a weak
+Ring-bearer, so against people those understate.
+
+**In the Fellowship phase the council was not answering the question.** In a copy the shipped bot plays
+everything else afterwards, so every action came to "this, and then all the rest" and two thirds of sittings had
+every action level. All it decided was when to stop. `marginal=FELLOWSHIP` tries each answer alone (the bot's
+side then passes for the rest of the phase).
+
+**The copies are too hopeful where the opponent chooses.** From one sitting to the next in the same turn, the
+value of what was chosen falls 15.7 points after the Shadow side places minions, 3.9 after a Free Peoples skirmish
+action, 2.4 after a Shadow play (part of each is choosing the best of several noisy numbers). The shipped bot
+defends worse than the opponent at the table will.
+
+### What was built, and what it was worth
+
+| | against | games | wins |
+|---|---|---|---|
+| the shipped bot plays the Fellowship phase (`skip=FELLOWSHIP`) | the council as it was | 247 | 54.7% +- 4.7 |
+| each Fellowship answer tried alone (`marginal=FELLOWSHIP`) | the council as it was | 249 | 54.2% +- 4.8 |
+| every phase that way (`marginal=all`) | Fellowship only | 251 | 49.4% +- 4.9 |
+| judge held to the rules' signs, wounds read (c4) | the judge as it was (c1) | 247 | 53.0% +- 5.1 |
+| Ring-bearer wounds and low vitality pinned by hand (c5) | c4 | 249 | 46.6% +- 4.9 |
+| **Ketura's assigning rules (`sound=1`)** | the same without | 246 | **58.1% +- 4.4** |
+| the race judge (below) | c5, both with `sound=1` | 247 | 48.2% +- 5.5 |
+
+**Assigning (`sound=1`).** Two rules of Ketura's, held at the table and inside the copies. The Free Peoples player
+leaves no minion for the Shadow player to place while a character could take one, the Ring-bearer last and then
+the weakest ("it is so fantastically rare for the correct move to be permitting your opponent to choose who
+skirmishes what"). The Shadow player's first thought is everything on the Ring-bearer. "Assign nobody" and "only
+the fights that are won" are no longer among the plans tried; a character with defender takes the strongest
+minions it may, as a plan of its own, and spare minions go to a defender before they go to the Ring-bearer (which
+is also what makes "exert for defender +1" worth something in a copy: before, nothing there ever used the room).
+With it the fellowship dies in 8.5% of its turns against 12.0%, and its Shadow side kills 94 Ring-bearers to 50.
+The shipped bot already assigned fully and piled on the Ring-bearer; the damage was the council's own list.
+
+**The race judge (`CouncilJudge.Race`, `scripts/council_race.py`).** This is Ketura's four goals and the other
+instance's "a win is a race" (THRESHOLD-NOTES.md) as arithmetic:
+
+- the health goal: will this player's fellowship live through its next turn ("fellowshipNow" as its own turn
+  opens, "fellowshipNext" as the opponent's does);
+- the Shadow goal: will the opponent's ("opponentNow", "opponentNext");
+- the driver: turn about, each fellowship moves on and lives or does not, each later site a little worse, the
+  first to site 9 alive wins. No table: a multiplication.
+- "can we get away with another move" is then a question it can answer, because a site of progress is worth what
+  the race makes it worth. The second move is played on a copy of the board as it stands in the regroup phase.
+
+The four models are fitted to whether a fellowship died in a turn, which happens a dozen times a game and follows
+from the board, where who won happens once and follows from the decks. Held out by game on 50,000 shipped-bot
+games: 0.363 log loss a turn against 0.465 for the base rate; who won, 0.6125, with one number (the drift) tuned
+to wins; on the 3,136-game set the wins-fitted judge was fitted on, 0.594 against its 0.600. The weights mostly
+come out the right way round unforced: a turn begun a site later +0.39 log-odds of dying in it, a point of
+Ring-bearer resistance -0.27, resistance under 4 +0.56 a point, a burden +0.36 on the turn after, a card in the
+opponent's hand +0.45, down to one companion +0.92. `--retune` keeps the weights and fits how steep and how high
+to another bot's games: council fellowships die in 10.3% of turns where the shipped bot's weights say 17.0%.
+Against c5 it is level, 48.2% +- 5.5, never having been told who won. Kept as the judge to build on.
+
+**Cards by name (`--cards`).** The same models with a weight for each card in each place it can be seen (own
+Free Peoples cards in play and in hand, own Shadow cards in hand and in play, the opponent's cards in play), from
+the 50,000 games. It predicts who won better (0.586 against 0.613), and nearly all of that is knowing which deck
+is which: with a weight for each deck taken out first, 0.600. What is left is not fit to decide by. "Putting this
+card on the table" comes out helping for 53% of companions and 27% of possessions, with a spread of 0.36 log-odds
+from card to card, which is the shipped bot's games confounding when a card gets played with how the game is
+going. The code reads a file with cards if given one; none is shipped.
+
+**Other things, level or not adopted.** `reply=4` (an answer is worth what the worst of four replies of the
+opponent's leaves) was built for assigning before `sound`, which does most of the same for nothing. Using the
+Ring: the shipped bot wants to about 2.4 times a game and the council lets it 1.2 times under c5, alone or not.
+
 ## How its games end, against people's
 
 People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games

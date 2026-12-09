@@ -26,6 +26,9 @@ public final class CouncilRecorder implements BotPlayer {
         this.gameId = gameId;
     }
 
+    /** -Dcouncil.cards=true: each line ends with the cards the player can see, by where they are ({@link CouncilJudge#cards}). */
+    private static final boolean CARDS = Boolean.getBoolean("council.cards");
+
     /** The turn of each game whose opening board has been written, by game id. */
     private static final java.util.Map<String, Integer> STARTED = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -60,6 +63,8 @@ public final class CouncilRecorder implements BotPlayer {
         StringBuilder line = new StringBuilder(gameId.get()).append('\t').append(player).append('\t').append(phase);
         for (double v : read)
             line.append('\t').append(v == Math.rint(v) ? Long.toString((long) v) : Double.toString(v));
+        if (CARDS)
+            line.append('\t').append(CouncilJudge.cards(gameState.getGame(), player));
         synchronized (out) {
             out.println(line);
         }
