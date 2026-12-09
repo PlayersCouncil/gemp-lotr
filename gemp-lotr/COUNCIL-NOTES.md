@@ -114,6 +114,11 @@ boards better: log loss 0.609 against 0.649 on held-out decks. It does not play 
 old judge over 371 games. Not adopted; the code for the law and the cliffs stays, unused by the shipped file.
 josnun's notes have the same result for his value model ("Refitting the value model on search games (no)").
 
+**How hard to think.** Six worlds and eight answers a decision (`worlds=6&answers=8`) against the default three
+and five: 50.3% +- 3.7 over 368 games, at 2.3 times the cost. One world and four answers
+(`worlds=1&answers=4&assignments=5`): 42.6% +- 4.3 over 378, at two thirds of the cost. The default sits at the
+knee.
+
 Assigning minions is where the council overrules the shipped bot most (46% of the time). A second look around
 the best plan found (`refine=6&assignments=10`: six plans one step from it, three more random ones) is level
 with the plain council: 50.4% +- 3.8 over 375 games. Off by default.
@@ -171,10 +176,29 @@ per format, and writes `suite-train.txt`, `suite-test.txt` and `usual-cards.json
 decks only). `bot-models/council-usual-cards.json` is the GEMP one, with Red Book's for formats nobody played in
 those months.
 
+## What I would try next
+
+- **josnun's bot inside.** The council is a layer: whatever bot it wraps gives the first answer and plays the
+  copies. Random play inside wins 62% against the shipped bot and the shipped bot inside 87%, so the inside
+  matters, and his trees are a good deal stronger than the shipped models. His notes set search aside because
+  it peeked at the opponent's cards; this one does not, at no measurable cost.
+- **A person at the table.** Every number here is bots against bots, and bots do not race. Whether grinding
+  beats people who do is not something a bot league can say. `-Dcouncil.transcript` is there so a game against
+  it can be read afterwards: where it took the Shadow advocate's side, where it braked, what it thought of the
+  board.
+- **People's games for the judge.** The summaries say how people's games end, not what their boards looked like.
+  josnun's `HumanReplay` re-creates 2020-22 games in the engine from the full replays (same site, a few hundred
+  MB a month) and reaches about half of each game. Turn-opening boards from those, with who won, would give a
+  judge that knows what a winning position looks like when both sides play well. His caution applies: a value
+  from people's games has not yet made a bot's fellowship survive like people's.
+
 ## Not done
 
-- A judge fitted on better games than the shipped bot's.
-- Picking several cards at once (reconciling, discarding to a cost) is left to the shipped bot.
-- The pre-game (bid, starting fellowship, mulligan) is left to the shipped bot.
-- PC formats, until decklist ids are mapped to current errata.
-- Showing who won the argument for a decision. `CouncilJudge.opinion` already returns both advocates' counts.
+- Picking several cards at once is left to the shipped bot.
+- The bid and who goes first are left to the shipped bot. The starting fellowship and the mulligan are thought
+  over, but judged as the first turn opens, before a card is played (`opening=1` plays a turn first).
+- PC formats: the decks in the GEMP summaries carry current ids, but most have been made illegal by errata
+  since, so there is no suite of them yet.
+- Not run in a running server. The tests seat it at a real mediator, through `BotService`, on the mediator's
+  bot thread, with a pack opener as `LotroServer` gives one. That last detail mattered: before it the tests
+  passed and a server's copies would all have failed.
