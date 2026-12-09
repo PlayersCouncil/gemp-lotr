@@ -107,13 +107,45 @@ Checked against the cards Ketura named: Úlairë Enquëa 1_231 (6 companions or 
 (3 burdens), Easterling Captain 4_225 and Easterling Axeman (2 burdens), Úlairë Nelya, Ringwraith in Twilight 2_84
 (2 burdens), Gríma 4_154 (3 cards borne): each has its row.
 
+## Which steps are in this game (Ketura, 2026-12-09)
+
+The matrix counts cards in a pool. A game has one opponent's deck, and the steps differ in kind: nobody plays
+Savagery to Match Their Numbers (1_139) outside an Uruk-hai deck, and Úlairë Enquëa (1_231) is splashed into
+nearly every deck. So a step is respected tentatively until more is known, and dropped when what the opponent
+shows rules its card out: a Moria deck holds no Savagery.
+
+What there is to go on today is `bot-models/council-usual-cards.json`, copies of each card over the GEMP training
+decks (Fellowship block about 2,290 decks' worth of cards, Movie block about 1,870):
+
+| step | Fellowship block, copies | Movie block, copies |
+|---|---|---|
+| 6 companions | Enquëa 1,583; Uruk Warrior 427; Beyond the Height of Men 141; Greed 52 | Enquëa 1,130; Morgul Squealer 244; Hidden Even From Her 240; Gorgoroth Swarm 188 |
+| 5 companions | Savagery 1,227; Nertëa 505; Isengard Smith 336; Uruk Fighter 172 | Gorgoroth Agitator 207; Isengard Smith 68 |
+| 5 burdens | Enquëa (1_231) 1,583; Enquëa (2_83) 453; Orthanc Berserker 258; Threshold of Shadow 176 | Enquëa 1,130; Easterling Polearm 205 |
+| 3 cards borne | none | Gríma 479 |
+| Shadow initiative | none | Black Númenórean 276; Corsair Lookout 200; Flames Within 180 |
+
+Copies cannot tell the two kinds apart: 1,227 Savagery may be four each in three hundred decks, 1,583 Enquëa one
+or two each in a thousand. That difference is the whole of Ketura's point, and the file does not hold it. Needed,
+from whole decklists (the `decks/gemp` and `decks/redbook` folders, not in git), by format:
+
+- for each card with an `opponent` step, the share of decks that hold it at all;
+- the same share among the decks that hold each Shadow culture, and among those that do not.
+
+Or the decklists themselves, each weighed by whether it could have shown what this opponent has shown. Either way
+a step's weight is: the share of decks still possible that hold its card, times the chance a copy has been drawn
+by now, times what the step costs. It starts at the card's share of all decks (high for Enquëa from the first
+turn) and moves as cultures are shown.
+
+`Belief.Seen` does not do this. It deals each hidden card by itself, either another copy of a card already shown
+or a card from the format's whole bag, so an opponent who has shown only Moria is still dealt Savagery, and a
+unique minion up to four times. Dealing hands that way cost nothing measurable against bots (COUNCIL-NOTES.md);
+for the steps it is the question itself.
+
 ## What the pass does not see
 
-- **Whether the card is in the opponent's deck.** The table says which steps a format can hold. Which of them a
-  game holds depends on the opponent's decklist, shown a card at a time. Ketura's point: against most decks eight
-  burdens cost nothing, against a burden deck five is a cliff. So a step's weight in a game is the chance its cards
-  are in that deck, and that needs a belief about the deck (cultures seen, the decks people play), which this
-  script does not have.
+- **Whether the card is in the opponent's deck** (the section above). Against most decks eight burdens cost
+  nothing, against a burden deck five is a cliff.
 - **Whose cards an ambiguous filter counts.** "Man", "Wizard", "hunter", "mount" and [gollum] are on both sides;
   370 gates and 111 scales are `unclear`, nearly all "spot one of something".
 - **Numbers that are not requirements**: a trigger that fires on the third of something, text counted in memory
