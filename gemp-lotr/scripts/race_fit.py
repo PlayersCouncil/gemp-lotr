@@ -16,8 +16,17 @@ A fellowship runs on two clocks. The site it moves to sets the danger (the twili
 player); the turns it has had set how far it is built (the cards it has drawn and played). In games where nobody
 moves twice the two clocks tick together and cannot be told apart, so the games to fit on should have second moves
 in them (BotVsBot's dare[...] bots). Each of hazard and attrition has a term for the site and a term for the turn.
-Turns in which the fellowship moved twice are left out of both fits (two dangers in one turn); the turns after them,
-where the fellowship is a site ahead of its turns, are what separates the clocks.
+Turns in which the fellowship moved twice are left out of the attrition (two dangers in one turn); the turns after
+them, where the fellowship is a site ahead of its turns, are what separates the clocks.
+
+A second move is its own danger and has to be told from the first. A fellowship that is asked "move again?" has come
+through the turn's first site; if it says yes and is lost, it was lost at the second. The boards as turns open do
+not show that (a lost fellowship has no next board), so the game logs must be given (--gamelogs, BotVsBot's
+-Dbvb.gameLog, in the order of --positions): they name the turns each player moved again on. Without them every
+fellowship lost on a second move is counted as lost on a first, and in games with many second moves that is most
+of the lost ones: the hazard then comes out more than twice too high (found 2026-12-09; the first race.json was
+fitted that way). With them, the hazard is the first move's, a turn with a second move counts as one the fellowship
+came through, and the second move's own hazard is fitted beside it as a shift ("secondShift").
 
 Both are fitted on turns (a dozen a game), not on games. The hazard's signs are fixed by the rules where the rules
 fix them (a companion more is never a greater danger, a burden more never a smaller one) and only the sizes are
@@ -46,6 +55,28 @@ EXTRA = "fpHand companionsInHand minionsInHand minionStrengthInHand shadowSuppor
 EXTRA_SIGN = [-1, -1, +1, +1, +1]
 # how low or high a standing can be carried by the attrition
 LOW = {"rbVitality": 1, "rbResistance": 1}
+
+
+def load_again(positions, gamelogs):
+    """(game, player) -> the turns that player moved again on, from the game logs beside the position files. A game's
+    id in the positions ends -<matchup>-<game>, which the log has as numbers."""
+    again = {}
+    for pos, log in zip(positions, gamelogs or []):
+        ids = {}
+        for line in open(pos):
+            game = line.split("\t", 1)[0]
+            parts = game.rsplit("-", 2)
+            if len(parts) == 3:
+                ids[(parts[1], parts[2])] = game
+        for line in open(log):
+            g = json.loads(line)
+            game = ids.get((str(g.get("matchup")), str(g.get("game"))))
+            if game is None or "players" not in g:
+                continue
+            a_deck1 = g["game"] % 2 == 0
+            for side, player in (("A", "~1" if a_deck1 else "~2"), ("B", "~2" if a_deck1 else "~1")):
+                again[(game, player)] = set(g["players"].get(side, {}).get("movedAgainOn", []))
+    return again
 
 
 def load(positions, outcomes):
@@ -114,8 +145,17 @@ def extras_of(own, other):
     return np.array([own[fp + 12], own[fp + 13], other[sh + 13], other[sh + 14], other[sh + 17]])
 
 
-def fit_hazard(X, site, k, y, E, l2=1.0, free=False):
-    """Logistic: an intercept for each site moved to (2..9), a slope in the turns had, STAND and EXTRA with signs held."""
+def is_a(game, player):
+    """Whether `player` is BotVsBot's bot A in `game`: A holds deck 1 ("~1") in a matchup's even games, deck 2 in its odd ones."""
+    try:
+        return (player == "~1") == (int(game.rsplit("-", 1)[1]) % 2 == 0)
+    except (ValueError, IndexError):
+        return False
+
+
+def fit_hazard(X, site, k, y, E, l2=1.0, free=False, own=None):
+    """Logistic: an intercept for each site moved to (2..9), a slope in the turns had, STAND and EXTRA with signs held;
+    with `own` (1 for the turns of the bot the judge is for, 0 for its opponents'), a shift for that bot's fellowship."""
     mean, scale = X.mean(0), X.std(0)
     scale[scale == 0] = 1
     Z = (X - mean) / scale
@@ -126,6 +166,9 @@ def fit_hazard(X, site, k, y, E, l2=1.0, free=False):
     A = np.hstack([S, Z, (np.minimum(k, 9) - 4)[:, None] / 2.0, (E - emean) / escale])
     bound = lambda sign: (None, None) if free or sign == 0 else (None, 0) if sign < 0 else (0, None)
     bounds = [(None, None)] * 8 + [bound(SIGN[n]) for n in STAND] + [(None, None)] + [bound(g) for g in EXTRA_SIGN]
+    if own is not None:
+        A = np.hstack([A, own[:, None]])
+        bounds.append((None, None))
 
     def nll(w):
         z = A @ w
@@ -138,17 +181,20 @@ def fit_hazard(X, site, k, y, E, l2=1.0, free=False):
     w0 = np.zeros(A.shape[1])
     w0[:8] = np.log(max(y.mean(), 1e-3) / (1 - y.mean()))
     res = minimize(nll, w0, jac=True, bounds=bounds, method="L-BFGS-B", options={"maxiter": 2000})
-    n = len(STAND)
+    n, m = len(STAND), len(EXTRA)
     return {"siteBias": res.x[:8].tolist(), "weights": res.x[8:8 + n].tolist(), "turnSlope": float(res.x[8 + n]),
             "mean": mean.tolist(), "scale": scale.tolist(),
-            "extraWeights": res.x[9 + n:].tolist(), "extraMean": emean.tolist(), "extraScale": escale.tolist()}
+            "extraWeights": res.x[9 + n:9 + n + m].tolist(), "extraMean": emean.tolist(), "extraScale": escale.tolist(),
+            "ownShift": float(res.x[9 + n + m]) if own is not None else 0.0}
 
 
-def hazard(model, site, k, stand, extra=None):
+def hazard(model, site, k, stand, extra=None, own=False):
     """The chance a fellowship standing as `stand` (STAND order) is lost in its `k`th turn, which opens at `site`.
     `extra` (EXTRA order) is what is known to be in hand for that turn; NaN where it is not known."""
     z = model["siteBias"][int(min(max(site + 1, 2), 9)) - 2] + model["turnSlope"] * (min(k, 9) - 4) / 2.0
     z += float(np.dot(model["weights"], (np.asarray(stand) - model["mean"]) / model["scale"]))
+    if own:
+        z += model.get("ownShift", 0.0)
     if extra is not None:
         e = (np.asarray(extra, float) - model["extraMean"]) / model["extraScale"]
         z += float(np.dot(model["extraWeights"], np.where(np.isnan(e), 0.0, e)))
@@ -212,7 +258,7 @@ def race(model, my_turn, turn, my_site, my_stand, opp_site, opp_stand, detail=Fa
     through = [1.0, 1.0]
     extras = list(extras) if extras is not None else [None, None]
     for _ in range(18):
-        h = hazard(hz, site[mover], k[mover], stand[mover], extras[mover])
+        h = hazard(hz, site[mover], k[mover], stand[mover], extras[mover], own=mover == 0)
         extras[mover] = None
         if mover == 1:
             win += alive * h  # the opponent's fellowship is lost: I win
@@ -264,6 +310,10 @@ def main():
     ap.add_argument("--base", required=True, help="a council file: the race is added to it")
     ap.add_argument("--out", required=True)
     ap.add_argument("--free-signs", action="store_true", help="fit the hazard without holding its signs (to see what the games alone say)")
+    ap.add_argument("--gamelogs", nargs="*", help="the runs' game logs, in the order of --positions: which turns were second moves")
+    ap.add_argument("--own", nargs="*", default=None, metavar="POSITIONS",
+                    help="position files of games in which BotVsBot's bot A is the bot this judge is for: the hazard gets a shift "
+                         "for that bot's own fellowship (the other positions' fellowships are all taken as opponents')")
     a = ap.parse_args()
     games, won = load(a.positions, a.outcomes)
     recs = turns(games, won)
@@ -277,6 +327,17 @@ def main():
     kk = np.array([own_turn(r[3][1]) for r in recs])
     y = np.array([1.0 if r[5] else 0.0 for r in recs])
     twice = np.array([r[9] is not None and r[9] >= 2 for r in recs])
+    again = load_again(a.positions, a.gamelogs)
+    if again:
+        # exact: the turns the mover said yes to "move again?" on, lost in them or not
+        twice = np.array([r[1] in again.get((r[0], r[2]), ()) for r in recs])
+        lost2 = twice & (y == 1)
+        print(f"second moves: {int(twice.sum())}, the fellowship lost in {int(lost2.sum())} ({lost2.sum() / max(twice.sum(), 1):.3f});"
+              f" first moves: {len(recs)}, lost in {int((y == 1).sum() - lost2.sum())} ({((y == 1).sum() - lost2.sum()) / len(recs):.3f})")
+    else:
+        print("no game logs: a fellowship lost on a second move is counted as lost on a first (see the top of this file)")
+    y2 = y.copy()           # lost on the second move, for the turns with one
+    y = np.where(twice, 0.0, y)  # the first move of a turn with a second was come through
     apart = (site != kk) & ~twice
     once = ~twice
     print(f"{len(recs)} turns of {len(ids)} games; a fellowship lost in {int(y.sum())} of them ({y.mean():.3f} a turn); {int(test.sum())} turns held out;"
@@ -284,17 +345,39 @@ def main():
     if a.free_signs:
         for n in SIGN:
             SIGN[n] = 0
-    fit, ask = ~test & once, test & once
+    fit, ask = (~test, test) if again else (~test & once, test & once)
     E = np.array([extras_of(r[3], r[4]) for r in recs])
-    hz = fit_hazard(X[fit], site[fit], kk[fit], y[fit], E[fit], free=a.free_signs)
-    p0 = np.array([hazard(hz, s, k, x) for s, k, x in zip(site[ask], kk[ask], X[ask])])
-    p = np.array([hazard(hz, s, k, x, e) for s, k, x, e in zip(site[ask], kk[ask], X[ask], E[ask])])
+    own = None
+    if a.own is not None:
+        own_games = set()
+        for path in a.own:
+            for line in open(path):
+                own_games.add(line.split("\t", 1)[0])
+        own = np.array([1.0 if r[0] in own_games and is_a(r[0], r[2]) else 0.0 for r in recs])
+        print(f"{int(own.sum())} of the turns are the judge's own bot's")
+    hz = fit_hazard(X[fit], site[fit], kk[fit], y[fit], E[fit], free=a.free_signs, own=None if own is None else own[fit])
+    o = np.zeros(len(recs)) if own is None else own
+    p0 = np.array([hazard(hz, s, k, x, own=w) for s, k, x, w in zip(site[ask], kk[ask], X[ask], o[ask])])
+    p = np.array([hazard(hz, s, k, x, e, own=w) for s, k, x, e, w in zip(site[ask], kk[ask], X[ask], E[ask], o[ask])])
+    if own is not None:
+        print(f"the judge's own fellowship: {hz['ownShift']:+.3f} on the hazard's log-odds")
     print(f"hazard without what is in hand, held out: log loss {logloss(p0, y[ask]):.4f}")
     print(f"hazard, held out: log loss {logloss(p, y[ask]):.4f} (base rate {logloss(np.full(ask.sum(), y[fit].mean()), y[ask]):.4f}), AUC {auc(p, y[ask]):.3f};"
           f" a turn later in the game {hz['turnSlope'] / 2:+.3f}")
     print("  moving to site:   " + "  ".join(f"{s}: {1 / (1 + np.exp(-b)):.3f}" for s, b in zip(range(2, 10), hz["siteBias"])) + "   (an average fellowship)")
     print("  per unit of:      " + "  ".join(f"{n} {w / sc:+.3f}" for n, w, sc in zip(STAND, hz["weights"], hz["scale"])))
     print("  in hand, per unit: " + "  ".join(f"{n} {w / sc:+.3f}" for n, w, sc in zip(EXTRA, hz["extraWeights"], hz["extraScale"])))
+    if again and twice.sum() > 50:
+        # the second move: the same hazard read a site further on (same turn, same standing as the turn opened), and
+        # one shift for everything a second move changes (no reconcile, the minions still in play, a hand refilled)
+        base = np.array([np.log(h / (1 - h)) for h in (hazard(hz, s + 1, k, x, own=w) for s, k, x, w in zip(site[twice], kk[twice], X[twice], o[twice]))])
+        t2 = y2[twice]
+        shift = 0.0
+        for _ in range(50):
+            p2 = 1 / (1 + np.exp(-(base + shift)))
+            shift += (t2 - p2).sum() / max((p2 * (1 - p2)).sum(), 1e-9)
+        hz["secondShift"] = float(shift)
+        print(f"  a second move: {shift:+.3f} on the log-odds of the site it goes to (lost in {t2.mean():.3f} of {len(t2)})")
 
     keep = np.array([r[7] is not None and not r[5] for r in recs])
     Y = np.array([stand_of_own(r[7])[1:] if r[7] is not None else np.zeros(len(STAND)) for r in recs])

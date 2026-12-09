@@ -166,6 +166,35 @@ public class BotVsBot {
             return new com.gempukku.lotro.bots.council.Daring(bot(bracketed(kind).get(0), name, ctx),
                     Double.parseDouble(trailingOptions(kind).getOrDefault("rate", "0.25")));
         }
+        if (kind.startsWith("stay[")) {
+            // stay[kind] or stay[kind]?when=clear: that bot, never moving again (or only with no minion in play): shape.Staying
+            return new com.gempukku.lotro.bots.shape.Staying(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("mull[")) {
+            // mull[kind] or mull[kind]?fp=2&shadow=1 or mull[kind]?never=1: the mulligan as people take it: shape.Mulligan
+            return new com.gempukku.lotro.bots.shape.Mulligan(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("audit[")) {
+            // audit[kind]?classes=<file>&rate=0.1: each class of action forced, forbidden or left alone by a toss a game: shape.Audit
+            return new com.gempukku.lotro.bots.shape.Audit(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind), BoardDump.GAME::get);
+        }
+        if (kind.startsWith("sites[")) {
+            // sites[kind] or sites[kind]?phases=fellowship,shadow: that bot, using the site it stands at once a turn: shape.SiteUse
+            return new com.gempukku.lotro.bots.shape.SiteUse(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("tally[")) {
+            // tally[kind]: that bot, with what it is offered and what it takes counted: shape.ActionTally
+            return new com.gempukku.lotro.bots.shape.ActionTally(bot(bracketed(kind).get(0), name, ctx));
+        }
+        if (kind.startsWith("start[")) {
+            // start[kind]?by=count or start[kind]?by=<file>: the starting fellowship by a rule: shape.Starting
+            return new com.gempukku.lotro.bots.shape.Starting(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("trial[")) {
+            // trial[kind]?rate=0.25 or trial[kind]?policy=<file>: "another move?" answered by a toss and written down,
+            // or by the policy fitted from such asks: shape.MoveTrial
+            return new com.gempukku.lotro.bots.shape.MoveTrial(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind), BoardDump.GAME::get);
+        }
         if (kind.startsWith("eager[")) {
             // eager[kind] or eager[kind]?veto=six&pool=8: see shape.EagerFellowship
             return new com.gempukku.lotro.bots.shape.EagerFellowship(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
@@ -234,7 +263,7 @@ public class BotVsBot {
     }
 
     static boolean knownKind(String kind) {
-        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[")) {
+        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[")) {
             List<String> parts = bracketed(kind);
             return !parts.isEmpty() && (!kind.startsWith("split[") || parts.size() >= 2) && parts.stream().allMatch(BotVsBot::knownKind);
         }
@@ -424,6 +453,25 @@ public class BotVsBot {
         summarise(all, matchups, opts, unknown, (System.nanoTime() - t0) / 1e9);
         CardUse.report(System.out);
         standings(all, matchups);
+        if (com.gempukku.lotro.bots.shape.Staying.asked.get() > 0)
+            System.out.println("stay: asked to move again " + com.gempukku.lotro.bots.shape.Staying.asked.get()
+                    + " times, the wrapped bot's yes refused " + com.gempukku.lotro.bots.shape.Staying.refused.get());
+        if (com.gempukku.lotro.bots.shape.Mulligan.asked.get() > 0)
+            System.out.println("mull: " + com.gempukku.lotro.bots.shape.Mulligan.asked.get() + " hands, sent back "
+                    + com.gempukku.lotro.bots.shape.Mulligan.sent.get() + "; the wrapped bot would have sent back "
+                    + com.gempukku.lotro.bots.shape.Mulligan.innerSent.get());
+        if (com.gempukku.lotro.bots.shape.SiteUse.offered.get() > 0)
+            System.out.println("sites: a site's action offered " + com.gempukku.lotro.bots.shape.SiteUse.offered.get()
+                    + " times, taken " + com.gempukku.lotro.bots.shape.SiteUse.taken.get());
+        if (com.gempukku.lotro.bots.shape.ActionTally.report() != null)
+            System.out.println(com.gempukku.lotro.bots.shape.ActionTally.report());
+        if (com.gempukku.lotro.bots.shape.Starting.asked.get() > 0)
+            System.out.println("start: asked for a starting companion " + com.gempukku.lotro.bots.shape.Starting.asked.get()
+                    + " times, the wrapped bot's answer changed " + com.gempukku.lotro.bots.shape.Starting.changed.get());
+        if (com.gempukku.lotro.bots.shape.MoveTrial.asked.get() > 0)
+            System.out.println("trial: asked to move again " + com.gempukku.lotro.bots.shape.MoveTrial.asked.get()
+                    + " times, yes " + com.gempukku.lotro.bots.shape.MoveTrial.yes.get()
+                    + ", by a toss " + com.gempukku.lotro.bots.shape.MoveTrial.tossed.get());
         if (com.gempukku.lotro.bots.shape.EagerFellowship.asked.get() > 0)
             System.out.println(com.gempukku.lotro.bots.shape.EagerFellowship.tally());
         var council = com.gempukku.lotro.bots.council.CouncilBot.considered;

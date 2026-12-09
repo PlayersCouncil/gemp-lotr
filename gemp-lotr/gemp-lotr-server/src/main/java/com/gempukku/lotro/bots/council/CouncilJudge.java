@@ -187,7 +187,7 @@ public final class CouncilJudge {
         /** How many numbers say how a fellowship stands: both briefs give them after the site, in this order. */
         static final int STAND = 11;
         final double[] siteBias, weights, mean, scale, attMean, low, high, extraWeights, extraMean, extraScale;
-        final double turnSlope;
+        final double turnSlope, ownShift;
         final double[][] siteOffset, turnOffset, matrix;
 
         Race(JSONObject o) {
@@ -197,6 +197,7 @@ public final class CouncilJudge {
             mean = doubles(h.getJSONArray("mean"));
             scale = doubles(h.getJSONArray("scale"));
             turnSlope = h.getDoubleValue("turnSlope");
+            ownShift = h.containsKey("ownShift") ? h.getDoubleValue("ownShift") : 0;
             extraWeights = h.containsKey("extraWeights") ? doubles(h.getJSONArray("extraWeights")) : new double[0];
             extraMean = h.containsKey("extraMean") ? doubles(h.getJSONArray("extraMean")) : new double[0];
             extraScale = h.containsKey("extraScale") ? doubles(h.getJSONArray("extraScale")) : new double[0];
@@ -223,8 +224,10 @@ public final class CouncilJudge {
         }
 
         /** {@code extra}: what is known to be in hand for that turn (race_fit.py's EXTRA; NaN where not known), or null. */
-        double hazard(int site, int k, double[] stand, double[] extra) {
+        double hazard(int site, int k, double[] stand, double[] extra, boolean own) {
             double z = siteBias[Math.min(Math.max(site + 1, 2), 9) - 2] + turnSlope * (Math.min(k, 9) - 4) / 2.0;
+            if (own)
+                z += ownShift; // the bot this judge is for plays its Free Peoples side better or worse than its opponents do
             for (int i = 0; i < STAND; i++)
                 z += weights[i] * (stand[i] - mean[i]) / scale[i];
             if (extra != null)
@@ -263,7 +266,7 @@ public final class CouncilJudge {
             double[][] extra = {{read[fp + 12], read[fp + 13], nan, nan, read[fp + 16]},
                     {nan, nan, read[sh + 13], read[sh + 14], read[sh + 17]}};
             for (int step = 0; step < 18 && alive > 0; step++) {
-                double h = hazard(site[mover], k[mover], stand[mover], extra[mover]);
+                double h = hazard(site[mover], k[mover], stand[mover], extra[mover], mover == 0);
                 extra[mover] = null;
                 if (mover == 1)
                     win += alive * h;

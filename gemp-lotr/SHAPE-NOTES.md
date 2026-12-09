@@ -1,0 +1,310 @@
+# Shape notes
+
+Trials of the shape agreed in THRESHOLD-NOTES.md ("The shape, as agreed on 2026-12-09"), run the same day with
+Ketura's leave to explore. Code: `gemp-lotr-server/.../bots/shape/`, the race in `CouncilJudge`, and the scripts named
+below. Bots are measured on GEMP's Fellowship block decks; people are read from GEMP's replays. No bot here has met a
+person or a server.
+
+Decks: the decks people played on GEMP, September 2024 to February 2025, three games or more (`scripts/gemp_decks.py`'s
+form; 2,208 Fellowship block), split by `DeckSuite`: 150 training matchups, 60 test. Against the shipped bot (`fotr`)
+a row is either 360 games (six a matchup, seed 1: every council row, matched game by game with `scripts/paired.py`)
+or 1,200 (twenty a matchup, seed 5: the rule rows). `+-` is 95%.
+
+People: `GEMP-LOTR-Replays_2022-11.zip` from https://files.lotrtcgpc.net/replays/ (full replays exist for 2020-03 to
+2022-11), 3,126 Fellowship Block games, read from the public events of one player's file a game. Nothing is played back.
+
+## The short of it
+
+1. **The bots' fellowships are half the size of people's, and everything else follows.** Companions as a
+   fellowship's turns 1, 2, 3 open: people 2.8, 3.8, 4.0; the shipped bot 2.2, 2.3, 2.5. People lose the
+   fellowship on 2.3% of first moves and 2.6% of second moves; the bots on 7.8% and 33%.
+2. **For these bots no second move is ever right.** Answered by a toss, a yes costs the shipped bot 22.6 points of
+   winning, on every kind of board it reaches. People move again a quarter of the time. The decision is not what is
+   broken; the fellowship that arrives at it is.
+3. **The shipped bot has holes: whole classes of action it never takes.** A site's Fellowship action: offered
+   1,605 times in 300 games, taken 0. Maneuver events 0 of 440. In Fellowship block the first is how Aragorn and
+   the Hobbits come out of the deck. A council's play-outs are played by that bot, so no play-out shows them either.
+4. **Four rules taken from people, no search and nothing learned, make the shipped bot beat itself 64.8% +- 2.7**:
+   start as people start, use the site, mulligan as people do, never move again.
+5. **The shipped bot is a yardstick that rewards doing nothing.** A judge fitted with its dangers doubled by a
+   miscount beat the same judge fitted right, because timid beats an opponent that loses its own fellowship.
+6. **Ways of finding out that do not need a league**, each used above: a decision answered by a toss (what it is
+   worth, on which boards); every class of action forced or forbidden by a toss (what a policy's habits are worth);
+   a bot's counts of what it does beside people's; the share of fellowships lost at each site.
+7. **Real decklists predict hidden cards two to four times better** than the council's card-by-card belief.
+
+## 1. People
+
+`scripts/replay_moves.py parse|table`, `replay_repertoire.py`, `replay_mulligans.py`. A replay's public events say
+whose turn it is (TC), where each player stands (PP), the phase (GPC) and every card entering or leaving play
+(PCIP, RCFP); the summary says how the game ended.
+
+| Fellowship Block | people (Nov 2022) | bots |
+|---|---|---|
+| fellowship lost on a first move | 2.3% of 27,540 (4.2% if a concession on one's own turn is a loss) | 7.8% |
+| ... on a second move | 2.6% of 6,230 (4.8%) | 32.9% blind or by `fotr`'s own model; 12.5% chosen by a council |
+| moves again, of the turns it could | 24.4% | `fotr` 23%; councils 2.5-10% |
+| the player going first wins | 58.3% | `fotr` against itself 33%; councils 44% |
+| a game's turns | 9.1 | 6.0 (`fotr`); 9.9 (two councils) |
+| hands sent back at the mulligan | 19.5% | `fotr` 49-56% |
+| how the loser's game ended | conceded 46%, the winner through site 9 25%, Ring-bearer dead 23%, corrupted 2% | dead 82%, corrupted 14%, through 4% (`fotr`) |
+
+People's first moves, by the site moved to (2-9): 0.4, 0.5, 0.7, 3.2, 2.0, 3.8, 6.5, 21.8% lost. The bots':
+1, 2, 6, 16, 6, 13, 14, 22%. The same shape, three to four times higher until the last site.
+
+**Companions as a fellowship's own turn opens (% of fellowships):**
+
+| turn | people: mean | 2 | 3 | 4 | 5 | `fotr`: mean | `fotr` with the start and site rules of 4 |
+|---|---|---|---|---|---|---|---|
+| 1 | 2.8 | 26 | 67 | 6 | 0 | 2.2 (87% two) | 2.8 |
+| 2 | 3.8 | 6 | 28 | 47 | 18 | 2.3 | 3.0 |
+| 3 | 4.0 | 5 | 22 | 42 | 27 | 2.5 | 3.3 |
+| 5 | 3.9 | 8 | 24 | 36 | 26 | 2.7 | 3.5 |
+
+On their first turn people play 0.58 companions from hand and 0.49 from the draw deck. The shipped bot adds 0.12.
+
+**When people move again** (asked at sites 2-8): into a sanctuary (35% of asks at site 2, 32% at site 5), to finish
+(43% at site 8), seldom out of one (7% at site 3, 11% at 6). With no minion on the table 34%, one 22%, two 13%,
+three 10%. With two companions 15%, four 24%, five 32%, six 40%. Lost on that move: 10% with two companions, 2%
+with four, 1% with five.
+
+**When people mulligan** (6,188 hands): going first (opening as the Free Peoples player) 74% of hands with one
+Free Peoples card, 45% with two, 25% with three, 14% with four, 5% with five or more; going second (opening as the
+Shadow player) 53% of hands with no minion, 20% with one, 15% with two or three, 39% with seven Free Peoples cards.
+Ketura's rule exactly: judged by the side the hand must open on.
+
+Not known from this: anything that needs a hidden hand; and 46% of games end in a concession, which hides where
+that fellowship would have been lost (the second figures in the first two rows count the most it could hide).
+GEMP's own summaries cannot stand in: `GameRecorder` wrote `loser_site` from the winner's position, so the two
+sites are equal in every game recorded up to now (fixed here; old summaries stay wrong).
+
+## 2. The second move, by experiment
+
+`trial[kind]?rate=0.25` (`shape.MoveTrial`), `scripts/move_trial.py`. "Another move?" is answered yes by a toss,
+whatever the board and whatever the wrapped bot says, and every ask is written with the board. Asks answered yes
+and asks answered no then differ by the toss alone, so the difference in games won is what the move was worth.
+
+`fotr` against itself, training decks, 34,246 asks in 3,000 distinct games (see "Two traps"):
+
+- **A yes costs 22.6 points of winning** (+-1.7). 30% of yeses lose the fellowship that turn; a fellowship that
+  survives one wins 47% against 55% had it stayed.
+- **In every slice.** By the site stood at: -22, -24, -23, -26, -22, -19, and -11 +- 14 from site 8. No minion in
+  play -16, one -27, two -30. Two companions -26, three -23, four -17, five -11. Where the bot's own model said
+  yes: -18 (it says yes when it is losing: those asks are won 38% if it stays).
+- A policy fitted to it and held out by game says yes at 0.9% of asks, and is worth nothing over never.
+- `stay[fotr]` (never move again) against `fotr`: **57.8% +- 1.6**. `stay[fotr]?when=clear` (the bot's yes stands
+  with no minion in play): 55.3% +- 1.4.
+- The same trial on the bot with the rules of section 4: a yes costs 19.9 +- 1.2; with no minion in play 11.5.
+
+So the dangers a judge must weigh at "another move?" are real, and for these fellowships they outweigh a site
+everywhere. People's second moves are as safe as their first because their fellowships are twice the size and
+they pick the turn (a sanctuary ahead, the table clear).
+
+## 3. What the shipped bot never does
+
+`tally[kind]` (`shape.ActionTally`) counts, by phase, playing or using, and kind of card, the prompts that offer
+an action and the times it is taken; `scripts/repertoire_compare.py` sets that beside people's
+(`replay_repertoire.py`). Times a turn, the largest differences:
+
+| class | people | `fotr` | `fotr` is offered |
+|---|---|---|---|
+| SHADOW play MINION | 1.99 | 1.55 | 1.62 |
+| FELLOWSHIP use ALLY | 0.56 | 0.18 | 0.41 |
+| BETWEEN_TURNS use COMPANION | 0.51 | 0.19 | 0.19 |
+| MANEUVER play EVENT | 0.26 | **0.00** | 0.24 |
+| FELLOWSHIP play ALLY | 0.49 | 0.25 | 0.52 |
+| FELLOWSHIP use COMPANION | 0.31 | 0.09 | 1.07 |
+| FELLOWSHIP use POSSESSION | 0.34 | 0.14 | 1.53 |
+| FELLOWSHIP use SITE | 0.17 | **0.00** | 0.89 |
+| SHADOW use SITE | 0.09 | 0.01 | 0.84 |
+| ... and what it does more than people | | | |
+| MANEUVER use COMPANION | 0.01 | 0.25 | 0.25 |
+| the One Ring put on, archery and skirmish | 0.04 | 0.22 | 0.22 |
+| REGROUP use POSSESSION | 0.06 | 0.22 | 0.43 |
+
+People also play, a game: 0.96 companions from the draw deck, 1.49 minions and 0.96 Shadow possessions from the
+discard pile, 0.34 minions from the draw deck. The bot: none of any.
+
+- **Sites.** The Prancing Pony ("play Aragorn from your draw deck") offered at 714 prompts in 300 games, taken at
+  none; Green Dragon Inn 269 / 0; Farmer Maggot's Fields 127 / 0; The Bridge of Khazad-dum (Shadow) 1,398 / 0.
+  Ketura: the Pony is top-tier, and at least half of what going first is worth is the use of one's own site 1.
+  That is why people start Aragorn from only 8% of the decks that could, and why they win 58% going first.
+- **The maneuver phase.** Ketura: the shipped bot was trained on the starter decks, which have next to nothing to
+  do in it, and learned to pass. "In general if something is in the deck it's there to be used."
+- **The starting fellowship.** Frodo and one companion in 87% of games. People: Frodo and two in 64%, all four
+  twilight spent in 93% (`scripts/start_people.py`, 27,974 fellowships of 2024-25).
+- **The mulligan.** It sends back half of all hands, whatever they hold.
+
+## 4. Rules taken from people
+
+Each a wrapper around any bot (and any inside any other). Against `fotr`, test decks, 1,200 games:
+
+| bot | wins | |
+|---|---|---|
+| `start[fotr]?by=count` | 52.0% +- 2.8 | the most companions four twilight buys |
+| `start[fotr]?by=bot-models/start-fotr.json` | 53.2% +- 2.8 | the likeliest start by what people start (a table: how often each companion is started by the decks that could, how much of the four twilight is spent) |
+| `sites[fotr]` | 51.0% +- 2.8 | a site's Fellowship action, once a turn |
+| `sites[start[fotr]...]` | 54.9% +- 2.8 | |
+| `mull[fotr]` | 51.2% +- 2.8 | going first, back with two Free Peoples cards or fewer; second, with no minion or one Shadow card or fewer (sends back 11%) |
+| `mull[sites[start[fotr]...]]` | 56.2% +- 2.8 | |
+| `stay[fotr]` | 57.8% +- 1.6 | never move again |
+| `stay[mull[sites[start[fotr]...]]]` | **64.8% +- 2.7** | all four |
+
+- None is large alone and they add. The site rule pays only with the start rule: people's starting fellowships
+  leave Aragorn in the deck for the site to fetch.
+- The fellowship is still a companion short of people's from turn 2 (table in 1). The site's fetch only works for
+  the player whose site it is; what else people do on their first turn is not found.
+- With all four its fellowships get through site 9 against `fotr`'s Shadow 24% of the time (`fotr`'s own: 8-15%),
+  and the player going first still wins only 37%.
+- The mulligan by experiment (`trial[fotr]?ask=mulligan&rate=0.5`, 12,000 hands): sending a hand back is worth
+  -3.9 +- 2.4 going first and +0.1 +- 2.4 going second; going first with one Free Peoples card +14 +- 12, with
+  five -13 +- 5. Small for these bots; right in direction.
+
+Whether the rules pay inside a council (as the bot its play-outs are played by) is being measured as this is
+written: see "Still running".
+
+## 5. An audit of a policy's habits, by experiment
+
+`audit[kind]?classes=<file>&rate=0.05` (`shape.Audit`), `scripts/audit_fit.py`. In each game each class of action
+is, by its own toss, forced (taken whenever offered, once a turn for each card), forbidden (struck from what the
+bot is offered) or left alone. The tosses are independent of each other and of the board, so one least-squares fit
+of who won on both players' tosses gives every class two numbers: what forcing it is worth, and what forbidding it
+costs. 41 classes, 11,849 games of `fotr` against itself, every number +-2.8:
+
+- **What it does that matters** (forbidden): SHADOW play MINION -39, FELLOWSHIP play COMPANION -15, FELLOWSHIP
+  play POSSESSION -14, SHADOW play CONDITION -11, FELLOWSHIP play CONDITION -7, SKIRMISH play EVENT -5,
+  SHADOW use CONDITION -4, SHADOW play EVENT -3, SKIRMISH use MINION -3.
+- **What it does for nothing** (forbidden, within +-2.8 of nought): every "use" class of the Fellowship phase,
+  MANEUVER use COMPANION (taken every time offered; people almost never), allies, artifacts. Putting on the Ring:
+  forbidden +2.1 in archery and +2.6 in skirmishes, each short of its interval.
+- **What it does not do** (forced): MANEUVER use CONDITION +2.7, MANEUVER play EVENT +2.3, SKIRMISH play EVENT
+  +2.1, FELLOWSHIP use ALLY +1.9, FELLOWSHIP use SITE +1.0 (the site rule of 4, measured directly: the same +1.0).
+  None clears +-2.8. Forcing hurts most where the bot is choosy: SKIRMISH use CONDITION -2.8, use ALLY -2.3.
+
+No single class, taken blindly, is worth more than three points to this bot: there is no one hole to fill. Four
+times the games would halve the interval, in half an hour on two cores. The classes can be made finer (a card, a
+site) where a class is mixed.
+
+## 6. The judge, and the price of danger
+
+`scripts/race_fit.py`, `CouncilJudge.Race`: a council file with a "race" in it (the other instance built its own,
+`scripts/council_race.py`; theirs should win a merge). On its own turn a fellowship moves a site and is lost there
+or is not; the first through site 9 wins. The chance of winning is then arithmetic over two lists of dangers, and
+what is learned from games is local: the **hazard** of a turn (from the site, the turns had, how the fellowship
+stands, and for the coming turn what is known to be in hand; signs held where the rules give them) and the
+**attrition** it leaves (each number by itself).
+
+Against the shipped bot, test decks, the same 360 games; the council's search unchanged, only the judge differs:
+
+| judge | wins | matched | moves again | A's fellowships through 9 |
+|---|---|---|---|---|
+| shipped (`council.json`) | 80.3% | | 7% | 48% |
+| ... made to play every permanent offered (`eager[...]`) | 86.4% | +6.1 +- 3.8 on the row above | 6% | 50% |
+| ... and no sixth companion (`?veto=six`) | 84.4% | | 7% | |
+| the council's form refitted on the race's games (`council-d12.json`) | 85.3% | +5.0 +- 3.9 on the first row | 6% | 51% |
+| race, first fit: second-move losses counted as first-move (`race.json`) | 93.3% | +7.8 +- 3.9 on the refit | 2.5% | 75% |
+| race, fitted right (`race3.json`) | 88.6% | +3.3 +- 4.5 on the refit; -4.7 +- 3.5 on the first fit | 6% | 64% |
+| race, fitted right, with a shift for the bot's own fellowship (`race3-own.json`) | 85.0% | -3.6 +- 3.4 on the row above | 10% | 52% |
+
+Against the council with the shipped judge (240 games, seed 2): the first fit 55.9% +- 5.4, the right fit
+54.9% +- 6.3.
+
+- **The first fit was wrong and won more against `fotr`.** The frightened judge is the better one against an
+  opponent that will lose its own fellowship if left to. Head to head the two fits are level.
+- **As a forecast the race and the fitted form tie** (log loss on opening boards of games neither was fitted on:
+  0.598 against 0.590; 0.671 against 0.670), and holding the signs costs nothing.
+- **Racing follows the price of danger.** The same search says yes to a second move at 2.5%, 6% and 10% of asks
+  as the hazard it is given for its own fellowship goes from doubled, to fitted, to fitted with its own shift.
+  Scaling the fitted hazard, a site on is worth nothing at 8% lost a turn, +4 points at 6%, +8 at 5%, +12 at 3.5%.
+  People are at 2.3-4.2%: for people a site is worth ten points and more, which is the 58% for going first. For
+  these bots it is worth nothing, and section 2 says the same without a model.
+- **The Free Peoples default holds** (Ketura: play permanents by default). The shipped bot already does (a wrapper
+  that plays every permanent offered changed 57 of 5,614 prompts). The council with the shipped judge passes on a
+  playable permanent at 28% of offers and is six points better made to play them.
+
+## 7. The opponent's deck: real decklists against card-by-card
+
+`scripts/deck_belief.py`, `shape.DeckBelief` (`belief=decks:<folder>~<suite whose decks to leave out>`). The
+library is the decks of September to January; the questions are asked of February's decks with k cards shown at
+random, the asked deck's own list left out:
+
+| Fellowship block, cards shown | 0 | 2 | 4 | 8 | 12 | 20 |
+|---|---|---|---|---|---|---|
+| next card, log-probability: `Belief.Seen` | -5.54 | -5.60 | -5.52 | -5.56 | -5.60 | -5.52 |
+| ... decklists | -5.54 | -4.96 | -4.69 | -4.69 | -4.56 | -4.55 |
+| a step card still hidden, Brier: `Belief.Seen` | .133 | .123 | .115 | .105 | .097 | .084 |
+| ... decklists | .117 | .079 | .068 | .062 | .060 | .059 |
+
+`Belief.Seen` is no better than the format's bag at the next card; decklists give it 2.5 times the chance from
+four cards on (Movie block: 3 to 4 times). Whether it changes play is not measured.
+
+## Two traps
+
+1. **A fellowship lost on a second move has no next board.** A hazard fitted from "is there a board as the next
+   turn opens" counts it as lost on its first move: 19% a turn for 8%, and a made-up rule that being ahead of one's
+   turns is dangerous. `race_fit.py --gamelogs` tells the two apart.
+2. **A bot against itself under `--seed N` plays every game twice**: the two games of a pair are one deal with the
+   names swapped ("A won 3000 of 6000"). Half the games are copies and intervals from them are too narrow by root
+   two. `--seed off` for such runs. Here: the 3,000-game `fotr` mirror the race was fitted on is 1,500 games, and
+   the first trial of section 2 is 3,000 (its intervals above are widened for it).
+
+## What this says about the shape
+
+- **Fix the repertoire before fitting anything.** A judge, a search and a league all learn from what the policy
+  bot does. What it never does (sites, maneuvers, a full starting fellowship, a mulligan that reads the hand) is
+  never seen by any of them. Sections 3-5 are ways to find such things; Ketura's rule is the prior: if it is in
+  the deck it is there to be used.
+- **The opening is its own player.** The bid, who goes first, the starting fellowship and the mulligan are
+  settled before a board exists; no judge of boards can learn them, and people's answers are on file by the
+  thousand. A table from people is the right first version of each.
+- **People are the yardstick, and they are cheap.** Fellowships lost by site, companions by turn, how often each
+  thing is done: all read off replays without playing anything back, and each is a number a bot's games give too.
+  A bot is nearer right when those numbers are nearer people's, whoever it beat.
+- **Decisions can be priced one at a time, by toss.** "Another move?" took 3,000 games to price on every kind of
+  board. The same wrapper prices the mulligan, and the audit prices a policy's every habit at once.
+- **The race is not there yet to be judged.** At the bots' dangers a site is worth nothing and they are right not
+  to race. Halve the dangers (bigger fellowships, better defence) and the race judge's arithmetic says the second
+  move and the first seat come back by themselves. That is the order to work in.
+
+## Still running, and not known
+
+- The council with the four rules' bot playing its play-outs, against `fotr` and against the same council with
+  `fotr` in them; councils against `stay[fotr]` (a first 191 games: race, fitted right, 81% +- 5.5).
+- What closes the last companion of the gap on turns 1-2.
+- The audit at a finer grain, and on a council.
+- Formats past Fellowship block. Everything here was fitted and measured there; the 2022-11 replays hold 1,733
+  Movie Block games.
+
+## Tools
+
+```bash
+# bots (BotVsBot --a / --b), any inside any other
+"stay[mull[sites[start[fotr]?by=bot-models/start-fotr.json]]]"   # the four rules
+"start[fotr]?by=count"   "mull[fotr]?fp=2&shadow=1"   "sites[fotr]?phases=fellowship,shadow"   "stay[fotr]?when=clear"
+"trial[fotr]?rate=0.25"  "trial[fotr]?ask=mulligan&rate=0.5"     # a yes-or-no question by toss: -Dshape.moves=<file>
+"audit[fotr]?classes=bot-models/audit-classes-fotr.txt&rate=0.05"   # -Dshape.audit=<file>
+"tally[fotr]"                                                    # what it is offered and takes, printed at the end
+"eager[council@bot-models/race3.json]"   "split[kind][kind]"   "dare[fotr]?rate=0.3"
+"council@bot-models/council.json?belief=decks:decks/gemp~decks/gemp/suite-test.txt"
+
+# a bot against itself: --seed off (trap 2)
+JAVA_OPTS="-Dshape.moves=m.tsv -Dbvb.outcomes=o.jsonl" ./bot-vs-bot.sh --suite decks/gemp/suite-train.txt --seed off \
+    --a "trial[fotr]?rate=0.25" --b "trial[fotr]?rate=0.25" --games 40
+python3 scripts/move_trial.py --moves m.tsv --outcomes o.jsonl [--out bot-models/move.json]
+python3 scripts/audit_fit.py --audit a.tsv --outcomes o.jsonl --classes bot-models/audit-classes-fotr.txt --tally tally.out
+
+# people (the zips are other people's games: read with -I, never executed)
+python3 -I scripts/replay_moves.py parse GEMP-LOTR-Replays_2022-11.zip people.jsonl --format "Fellowship Block"
+python3 -I scripts/replay_moves.py table people.jsonl
+python3 -I scripts/replay_repertoire.py GEMP-LOTR-Replays_2022-11.zip "Fellowship Block" > people-repertoire.tsv
+python3 -I scripts/replay_mulligans.py GEMP-LOTR-Replays_2022-11.zip "Fellowship Block"
+START_OUT=bot-models/start-fotr.json python3 scripts/start_people.py "Fellowship Block" <Replay_Summaries zips>
+python3 scripts/repertoire_compare.py people-repertoire.tsv tally.out --games 300 --turns 6.0 --people-turns 9.1
+
+# the race, and the yardstick that needs no winner
+python3 scripts/race_fit.py --positions pos.tsv --outcomes out.jsonl --gamelogs games.jsonl --base bot-models/council.json --out bot-models/race3.json
+python3 scripts/site_hazard.py run.games.jsonl
+python3 scripts/deck_belief.py --zips <Replay_Summaries zips> --formats <lotrFormats.hjson> --sides sides.tsv --steps step-cards.tsv --novel
+```
+
+`race.json` is the first, miscounted fit, kept because rows above are its; `race3.json` is the one fitted right.

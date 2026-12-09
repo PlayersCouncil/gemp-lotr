@@ -171,7 +171,7 @@ public class GameRecorder {
                 tournament = tournamentName;
 
                 winner_site = lotroGame.getGame().getGameState().getPlayerPosition(winner);
-                loser_site = lotroGame.getGame().getGameState().getPlayerPosition(winner);
+                loser_site = lotroGame.getGame().getGameState().getPlayerPosition(loser);
 
                 game_length_type = time.name();
                 max_game_time = time.maxSecondsPerPlayer();
