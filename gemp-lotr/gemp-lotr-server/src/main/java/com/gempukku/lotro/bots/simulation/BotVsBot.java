@@ -129,6 +129,15 @@ public class BotVsBot {
     private static volatile GameCopier searchCopier;
 
     static BotPlayer bot(String kind, String name, Context ctx) {
+        if (kind.startsWith("notes@")) {
+            // the shipped bot, answering from a council's notes on cards where it has them (NotesBot);
+            // -Dnotes.least (5) and -Dnotes.worth (0) say when a note is gone by, -Dnotes.inner (fotr) what it wraps
+            Path file = Path.of(kind.substring("notes@".length()));
+            var notes = (com.gempukku.lotro.bots.council.Notes) ctx.cache().computeIfAbsent("notes:" + file,
+                    k -> com.gempukku.lotro.bots.council.Notes.load(file));
+            return new com.gempukku.lotro.bots.council.NotesBot(bot(System.getProperty("notes.inner", "fotr"), name, ctx), notes,
+                    Integer.getInteger("notes.least", 5), Double.parseDouble(System.getProperty("notes.worth", "0")));
+        }
         if (kind.startsWith("search@")) {
             // the general bot on that directory, searching where it is unsure (Searching; search.* properties)
             String dir = kind.substring("search@".length());
@@ -386,6 +395,10 @@ public class BotVsBot {
                     com.gempukku.lotro.bots.council.CouncilBot.nanos.get() / 1e6 / council.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.playOuts.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.failed.get());
+        if (com.gempukku.lotro.bots.council.NotesBot.asked.get() > 0)
+            System.out.printf("notes: asked %d times, had an answer %d times, which differed from the wrapped bot's %d times%n",
+                    com.gempukku.lotro.bots.council.NotesBot.asked.get(), com.gempukku.lotro.bots.council.NotesBot.answered.get(),
+                    com.gempukku.lotro.bots.council.NotesBot.differed.get());
         new java.util.TreeMap<>(com.gempukku.lotro.bots.council.CouncilBot.moves).forEach((how, t) -> System.out.printf(
                 "council, run=%s: asked \"another move?\" %d times, its rule wanted to %d, checked %d, vetoed %d, moved %d%n",
                 how, t[0], t[1], t[2], t[3], t[4]));
@@ -444,6 +457,11 @@ public class BotVsBot {
             OUTCOMES = Recording.open(System.getProperty("bvb.outcomes"));
     /** -Dcouncil.positions=&lt;file&gt;: both bots' boards as the council reads them (CouncilRecorder); with -Dbvb.outcomes. */
     private static final java.io.PrintWriter COUNCIL_POSITIONS = Recording.open(System.getProperty("council.positions"));
+    /**
+     * -Dcouncil.worth=&lt;file&gt;: what a wound, a burden and twilight are worth, measured by doing them to copies of the
+     * games being played (Worth); -Dcouncil.worthRate (0.25 of turns), worthRounds (4), worthPolicy (fotr).
+     */
+    private static final java.io.PrintWriter COUNCIL_WORTH = Recording.open(System.getProperty("council.worth"));
     /** -Dcouncil.transcript=&lt;file&gt;: every sitting of a council bot, written out for a person to read. */
     private static final java.io.PrintWriter COUNCIL_TRANSCRIPT = Recording.open(System.getProperty("council.transcript"));
 
@@ -511,7 +529,7 @@ public class BotVsBot {
         BotPlayer a = CardUse.wrap(bot(opts.kindA(), aName, ctx), "A");
         BotPlayer b = CardUse.wrap(bot(opts.kindB(), bName, ctx), "B");
         String gameId = null;
-        if (BOARDS != null || OUTCOMES != null || COUNCIL_POSITIONS != null) {
+        if (BOARDS != null || OUTCOMES != null || COUNCIL_POSITIONS != null || COUNCIL_WORTH != null) {
             gameId = "bvb-" + Long.toHexString(java.util.concurrent.ThreadLocalRandom.current().nextLong()) + "-" + matchup
                     + "-" + game;
             BoardDump.GAME.set(gameId);
@@ -520,6 +538,18 @@ public class BotVsBot {
             a = new Recording(a, BOARDS, BOARDS_RATE);
         if (BOARDS != null && (BOARDS_SEAT.equals("B") || BOARDS_SEAT.equals("both")))
             b = new Recording(b, BOARDS, BOARDS_RATE);
+        if (COUNCIL_WORTH != null) {
+            if (searchCopier == null)
+                synchronized (BotVsBot.class) {
+                    if (searchCopier == null)
+                        searchCopier = new GameCopier(ctx.library(), ctx.formats());
+                }
+            String policy = System.getProperty("council.worthPolicy", "fotr");
+            double rate = Double.parseDouble(System.getProperty("council.worthRate", "0.25"));
+            int rounds = Integer.getInteger("council.worthRounds", 4);
+            a = new com.gempukku.lotro.bots.council.Worth(a, searchCopier, n -> bot(policy, n, ctx), COUNCIL_WORTH, rate, rounds, BoardDump.GAME::get);
+            b = new com.gempukku.lotro.bots.council.Worth(b, searchCopier, n -> bot(policy, n, ctx), COUNCIL_WORTH, rate, rounds, BoardDump.GAME::get);
+        }
         if (COUNCIL_POSITIONS != null) {
             a = new com.gempukku.lotro.bots.council.CouncilRecorder(a, COUNCIL_POSITIONS, COUNCIL_RATE, BoardDump.GAME::get);
             b = new com.gempukku.lotro.bots.council.CouncilRecorder(b, COUNCIL_POSITIONS, COUNCIL_RATE, BoardDump.GAME::get);

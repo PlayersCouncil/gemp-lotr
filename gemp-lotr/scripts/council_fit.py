@@ -18,6 +18,7 @@ from sklearn.linear_model import LogisticRegression
 CONTEXT = 8
 FP = 17
 SHADOW = 18
+HARM = 4
 BUCKETS = 30
 
 
@@ -29,9 +30,55 @@ def bucket(ctx):
     return (race * 3 + stage) * 2 + ctx[:, 0].astype(int)
 
 
+def CouncilNames():
+    """The advocates' numbers by name, in CouncilJudge's order: (Free Peoples, Shadow)."""
+    return (list(SIGNS_FP), list(SIGNS_SHADOW))
+
+
 def loss(p, y):
     p = np.clip(p, 1e-6, 1 - 1e-6)
     return float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).mean())
+
+
+# What the rules of the game say about each number an advocate reads: +1 if more of it can only be good for the
+# player whose chances are being judged, -1 if it can only be bad. With --signs a weight may not have the other sign.
+# Without them a fit takes whatever goes with winning in the games it is given, and a search then plays to it: fitted
+# to the shipped bot's games, the judge wanted a Ring-bearer with LESS resistance (decks whose Ring-bearer starts
+# low won more) and gave a fellowship's wounds no weight at all, and a council bot using it fed Frodo to a troll
+# so that Sam, with half his resistance, would carry the Ring, and exerted Aragorn to his last point of vitality.
+SIGNS_FP = dict(site=1, rbVitality=1, rbResistance=1, companions=1, strength=1, vitality=1, exhausted=-1, allies=1,
+                attached=1, dead=-1, threats=-1, burdens=-1, fpHand=1, companionsInHand=1, oppMinionsInPlay=-1,
+                oppMinionStrengthInPlay=-1, oppShadowSupport=-1)
+SIGNS_SHADOW = dict(oppSite=-1, oppRbVitality=-1, oppRbResistance=-1, oppCompanions=-1, oppStrength=-1,
+                    oppVitality=-1, oppExhausted=1, oppAllies=-1, oppAttached=-1, oppDead=1, oppThreats=1,
+                    oppBurdens=1, shadowHand=1, minionsInHand=1, minionStrengthInHand=1, minionsInPlay=1,
+                    minionStrengthInPlay=1, shadowSupport=1)
+
+
+class Signed:
+    """A logistic regression whose weights keep the signs they are given (0: the number is left out)."""
+
+    def __init__(self, signs, C=1.0):
+        self.signs, self.C = np.array(signs, dtype=float), C
+
+    def fit(self, X, y):
+        from scipy.optimize import minimize
+        n, k = X.shape
+
+        def f(w):
+            z = X @ w[:k] + w[k]
+            p = 1 / (1 + np.exp(-z))
+            value = -(y * np.log(np.clip(p, 1e-9, 1)) + (1 - y) * np.log(np.clip(1 - p, 1e-9, 1))).sum() + (w[:k] ** 2).sum() / (2 * self.C)
+            g = np.append(X.T @ (p - y) + w[:k] / self.C, (p - y).sum())
+            return value, g
+
+        bounds = [(0, None) if s > 0 else (None, 0) if s < 0 else (0, 0) if s == 0 else (None, None) for s in self.signs] + [(None, None)]
+        r = minimize(f, np.zeros(k + 1), jac=True, method="L-BFGS-B", bounds=bounds, options={"maxiter": 2000})
+        self.coef_, self.intercept_ = r.x[None, :k], r.x[k:]
+        return self
+
+    def decision_function(self, X):
+        return X @ self.coef_[0] + self.intercept_[0]
 
 
 def main():
@@ -45,6 +92,11 @@ def main():
     ap.add_argument("--compare", help="a council file to score on the same held-out boards")
     ap.add_argument("--no-cliffs", action="store_true", help="leave the advocates without CouncilJudge.cliffs")
     ap.add_argument("--table", action="store_true", help="write the driver's table alone, without its law")
+    ap.add_argument("--signs", action="store_true",
+                    help="hold every weight to the sign the rules give it (SIGNS_FP, SIGNS_SHADOW; the cliffs are dangers)")
+    ap.add_argument("--harm", action="store_true",
+                    help="the advocates also read the wounds taken (CouncilJudge.HARM); boards written without them are left out")
+    ap.add_argument("--drop", nargs="*", default=[], help="numbers the advocates are not to read (with --signs)")
     ap.add_argument("--hold-out", choices=["matchup", "game"], default="matchup",
                     help="hold out whole stretches of the suite (the same decks play many games), or games at random")
     a = ap.parse_args()
@@ -58,7 +110,11 @@ def main():
     for path in a.positions:
         for line in open(path):
             f = line.rstrip("\n").split("\t")
-            if f[0] not in winner or len(f) != 3 + CONTEXT + FP + SHADOW or (a.phase and f[2] not in a.phase):
+            if f[0] not in winner or (a.phase and f[2] not in a.phase):
+                continue
+            if len(f) == 3 + CONTEXT + FP + SHADOW and not a.harm:
+                f = f + ["0"] * HARM
+            if len(f) != 3 + CONTEXT + FP + SHADOW + HARM:
                 continue
             games.append(f[0])
             rows.append([float(v) for v in f[3:]])
@@ -81,7 +137,7 @@ def main():
         held = {g for g, t in zip(games, test) if t}
     print(f"{len(X)} boards from {len(ids)} games; {int(test.sum())} boards held out; base rate {y.mean():.3f}")
 
-    ctx, briefs = X[:, :CONTEXT], X[:, CONTEXT:]
+    ctx, briefs, harm = X[:, :CONTEXT], X[:, CONTEXT:CONTEXT + FP + SHADOW], X[:, CONTEXT + FP + SHADOW:]
     mean, scale = briefs[~test].mean(0), briefs[~test].std(0)
     scale[scale == 0] = 1
     Z = (briefs - mean) / scale
@@ -97,9 +153,23 @@ def main():
     cm_sh, cs_sh = C_sh[~test].mean(0), C_sh[~test].std(0)
     cs_fp[cs_fp == 0] = 1
     cs_sh[cs_sh == 0] = 1
-    F_fp, F_sh = np.hstack([Z[:, :FP], (C_fp - cm_fp) / cs_fp]), np.hstack([Z[:, FP:], (C_sh - cm_sh) / cs_sh])
-    fp = LogisticRegression(C=1.0, max_iter=3000).fit(F_fp[~test], y[~test])
-    sh = LogisticRegression(C=1.0, max_iter=3000).fit(F_sh[~test], y[~test])
+    H_fp, H_sh = (harm[:, :2], harm[:, 2:]) if a.harm else (harm[:, :0], harm[:, :0])
+    hm_fp, hs_fp = H_fp[~test].mean(0), H_fp[~test].std(0)
+    hm_sh, hs_sh = H_sh[~test].mean(0), H_sh[~test].std(0)
+    hs_fp[hs_fp == 0] = 1
+    hs_sh[hs_sh == 0] = 1
+    F_fp = np.hstack([Z[:, :FP], (C_fp - cm_fp) / cs_fp, (H_fp - hm_fp) / hs_fp])
+    F_sh = np.hstack([Z[:, FP:], (C_sh - cm_sh) / cs_sh, (H_sh - hm_sh) / hs_sh])
+    if a.signs:
+        n_cliffs = C_fp.shape[1]
+        names = CouncilNames()
+        signs_fp = [0 if n in a.drop else SIGNS_FP[n] for n in names[0]] + [-1] * n_cliffs + [-1] * H_fp.shape[1]
+        signs_sh = [0 if n in a.drop else SIGNS_SHADOW[n] for n in names[1]] + [1] * n_cliffs + [1] * H_sh.shape[1]
+        fp = Signed(signs_fp).fit(F_fp[~test], y[~test])
+        sh = Signed(signs_sh).fit(F_sh[~test], y[~test])
+    else:
+        fp = LogisticRegression(C=1.0, max_iter=3000).fit(F_fp[~test], y[~test])
+        sh = LogisticRegression(C=1.0, max_iter=3000).fit(F_sh[~test], y[~test])
     s_fp, s_sh = fp.decision_function(F_fp), sh.decision_function(F_sh)
     S = np.stack([s_fp, s_sh], 1)
     whole = LogisticRegression(C=1e6, max_iter=2000).fit(S[~test], y[~test])
@@ -165,6 +235,9 @@ def main():
     if not a.no_cliffs:
         names_fp += ["rb/fellowship " + n for n in cliff_names]
         names_sh += ["opp " + n for n in cliff_names]
+    if a.harm:
+        names_fp += ["rbWounds", "wounds"]
+        names_sh += ["oppRbWounds", "oppWounds"]
     for n, w in sorted(zip(names_fp, fp.coef_[0]), key=lambda t: -abs(t[1])):
         print(f"  {n:34s} {w:+.3f}")
     print("Shadow advocate:")
@@ -184,15 +257,20 @@ def main():
             print(f"  {races[r]:10s} {stages[s]:9s}  mine {mine[0]:.2f} {mine[1]:.2f} ({mine[2]:+.2f})   theirs {theirs[0]:.2f} {theirs[1]:.2f} ({theirs[2]:+.2f})   {n} boards")
 
     # the cliffs go into the file per unit, not per standard deviation: CouncilJudge adds them as they are
-    out = {"freePeoples": fp.coef_[0][:FP].tolist(),
-           "freePeoplesBias": float(fp.intercept_[0] - (fp.coef_[0][FP:] * cm_fp / cs_fp).sum()),
-           "shadow": sh.coef_[0][:SHADOW].tolist(),
-           "shadowBias": float(sh.intercept_[0] - (sh.coef_[0][SHADOW:] * cm_sh / cs_sh).sum()),
+    nc = C_fp.shape[1]
+    w_fp, w_sh = fp.coef_[0], sh.coef_[0]
+    out = {"freePeoples": w_fp[:FP].tolist(),
+           "freePeoplesBias": float(fp.intercept_[0] - (w_fp[FP:FP + nc] * cm_fp / cs_fp).sum() - (w_fp[FP + nc:] * hm_fp / hs_fp).sum()),
+           "shadow": w_sh[:SHADOW].tolist(),
+           "shadowBias": float(sh.intercept_[0] - (w_sh[SHADOW:SHADOW + nc] * cm_sh / cs_sh).sum() - (w_sh[SHADOW + nc:] * hm_sh / hs_sh).sum()),
            "mean": mean.tolist(), "scale": scale.tolist(), "driver": driver.tolist(),
            "boards": int((~test).sum()), "games": len(ids) - len(held)}
     if not a.no_cliffs:
-        out["freePeoplesCliffs"] = (fp.coef_[0][FP:] / cs_fp).tolist()
-        out["shadowCliffs"] = (sh.coef_[0][SHADOW:] / cs_sh).tolist()
+        out["freePeoplesCliffs"] = (w_fp[FP:FP + nc] / cs_fp).tolist()
+        out["shadowCliffs"] = (w_sh[SHADOW:SHADOW + nc] / cs_sh).tolist()
+    if a.harm:
+        out["freePeoplesHarm"] = (w_fp[FP + nc:] / hs_fp).tolist()
+        out["shadowHarm"] = (w_sh[SHADOW + nc:] / hs_sh).tolist()
     if not a.table:
         out["driverLaw"] = law.tolist()
     json.dump(out, open(a.out, "w"), indent=1)

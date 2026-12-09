@@ -60,13 +60,22 @@ public final class CouncilJudge {
             "minionsInPlay", "minionStrengthInPlay", "shadowSupport",
     };
 
+    /**
+     * Read after the briefs, in order: harm done in this game. The wounds on this player's Ring-bearer and on the
+     * other companions (for the Free Peoples advocate), and the same of the opponent's (for the Shadow advocate).
+     * A brief's "vitality" is what is left, which differs from deck to deck before a wound is taken (a fellowship of
+     * hobbits has more of it than one of dwarves, and the decks that win are not the ones with most); a wound is
+     * harm whatever the deck. A file without weights for these ("freePeoplesHarm", "shadowHarm") does not read them.
+     */
+    public static final String[] HARM = {"rbWounds", "wounds", "oppRbWounds", "oppWounds"};
+
     private static final int FELLOWSHIP = 12, SHADOW_IN_PLAY = 3;
 
     /** Everything the council reads for {@code me}: {@link #CONTEXT}, then {@link #FREE_PEOPLES}, then {@link #SHADOW}. */
     public static double[] read(LotroGame game, String me) {
         GameState gs = game.getGameState();
         String opp = opponent(gs, me);
-        double[] out = new double[CONTEXT.length + FREE_PEOPLES.length + SHADOW.length];
+        double[] out = new double[CONTEXT.length + FREE_PEOPLES.length + SHADOW.length + HARM.length];
         out[0] = me.equals(gs.getCurrentPlayerId()) ? 1 : 0;
         out[1] = gs.getTurnNumber();
         out[2] = gs.getTwilightPool();
@@ -83,7 +92,19 @@ public final class CouncilJudge {
             fellowship(game, opp, out, sh);
         }
         shadowInPlay(game, me, out, sh + FELLOWSHIP + 3);
+        int harm = sh + SHADOW.length;
+        wounds(gs, me, out, harm);
+        if (opp != null)
+            wounds(gs, opp, out, harm + 2);
         return out;
+    }
+
+    /** The wounds on a player's Ring-bearer, and on that player's other companions: two numbers from {@code at}. */
+    private static void wounds(GameState gs, String player, double[] out, int at) {
+        PhysicalCard rb = gs.getRingBearer(player);
+        for (PhysicalCard card : gs.getInPlay())
+            if (player.equals(card.getOwner()) && card.getBlueprint().getCardType() == CardType.COMPANION)
+                out[card == rb ? at : at + 1] += gs.getWounds(card);
     }
 
     /** One player's fellowship as anyone at the table sees it: twelve numbers from {@code at}. */
@@ -172,6 +193,8 @@ public final class CouncilJudge {
     private final double[][] law;
     /** What each advocate makes of the dangers in {@link #cliffs}, where the file has them. */
     private final double[] fpCliffs, shadowCliffs;
+    /** What each advocate makes of its two numbers of {@link #HARM}, each wound counting this much; or null. */
+    private final double[] fpHarm, shadowHarm;
 
     private CouncilJudge(JSONObject file) {
         fpWeights = doubles(file.getJSONArray("freePeoples"));
@@ -189,6 +212,10 @@ public final class CouncilJudge {
                 doubles(lawRows.getJSONArray(2))};
         fpCliffs = file.containsKey("freePeoplesCliffs") ? doubles(file.getJSONArray("freePeoplesCliffs")) : null;
         shadowCliffs = file.containsKey("shadowCliffs") ? doubles(file.getJSONArray("shadowCliffs")) : null;
+        fpHarm = file.containsKey("freePeoplesHarm") ? doubles(file.getJSONArray("freePeoplesHarm")) : null;
+        shadowHarm = file.containsKey("shadowHarm") ? doubles(file.getJSONArray("shadowHarm")) : null;
+        if ((fpHarm != null && fpHarm.length != 2) || (shadowHarm != null && shadowHarm.length != 2))
+            throw new IllegalArgumentException("council file does not fit this build's briefs");
         if (fpWeights.length != FREE_PEOPLES.length || shadowWeights.length != SHADOW.length
                 || driver.length != BUCKETS || mean.length != FREE_PEOPLES.length + SHADOW.length
                 || (law != null && (law[0].length != LAW_TERMS || law[1].length != LAW_TERMS || law[2].length != LAW_TERMS))
@@ -231,6 +258,11 @@ public final class CouncilJudge {
             a += dot(fpCliffs, cliffs(read[fp + 1], read[fp + 2], read[fp + 3]));
         if (shadowCliffs != null)
             b += dot(shadowCliffs, cliffs(read[sh + 1], read[sh + 2], read[sh + 3]));
+        int harm = sh + SHADOW.length;
+        if (fpHarm != null && read.length >= harm + HARM.length)
+            a += fpHarm[0] * read[harm] + fpHarm[1] * read[harm + 1];
+        if (shadowHarm != null && read.length >= harm + HARM.length)
+            b += shadowHarm[0] * read[harm + 2] + shadowHarm[1] * read[harm + 3];
         double[] d = law == null ? driver[bucket(read)] : driven(read);
         return new Opinion(a, b, d[0], d[1], 1 / (1 + Math.exp(-(d[0] * a + d[1] * b + d[2]))));
     }
@@ -294,7 +326,8 @@ public final class CouncilJudge {
         java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in));
         for (String line; (line = in.readLine()) != null; ) {
             String[] f = line.split("\t");
-            if (f.length != 3 + CONTEXT.length + FREE_PEOPLES.length + SHADOW.length)
+            int briefs = 3 + CONTEXT.length + FREE_PEOPLES.length + SHADOW.length;
+            if (f.length != briefs && f.length != briefs + HARM.length) // (boards written before HARM was read)
                 continue;
             double[] read = new double[f.length - 3];
             for (int i = 0; i < read.length; i++)
@@ -308,6 +341,7 @@ public final class CouncilJudge {
         List<String> all = new ArrayList<>(List.of(CONTEXT));
         all.addAll(List.of(FREE_PEOPLES));
         all.addAll(List.of(SHADOW));
+        all.addAll(List.of(HARM));
         return all;
     }
 }

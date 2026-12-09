@@ -81,8 +81,10 @@ final class CouncilSittings {
                         if (byIndex ? String.valueOf(i).equals(answer) : ids[i].equals(answer)) {
                             if (texts != null && i < texts.length)
                                 a.put("txt", texts[i].replaceAll("<[^>]*>", ""));
-                            String bp = blueprints != null && i < blueprints.length && blueprints[i] != null && !blueprints[i].isBlank()
-                                    ? blueprints[i] : cards != null && i < cards.length ? blueprint(gs, cards[i]) : null;
+                            // (the decision's own blueprintId says "inPlay" for a card on the table)
+                            String bp = cards != null && i < cards.length ? blueprint(gs, cards[i]) : null;
+                            if (bp == null && blueprints != null && i < blueprints.length && isBlueprint(blueprints[i]))
+                                bp = blueprints[i];
                             if (bp != null)
                                 a.put("bp", List.of(bp));
                             return a;
@@ -99,12 +101,10 @@ final class CouncilSittings {
                     String[] ids = p.get("cardId"), blueprints = p.get("blueprintId");
                     if (!answer.isEmpty())
                         for (String id : answer.split(",")) {
-                            String bp = null;
-                            for (int i = 0; ids != null && blueprints != null && i < ids.length && i < blueprints.length; i++)
-                                if (ids[i].equals(id))
+                            String bp = blueprint(gs, id);
+                            for (int i = 0; bp == null && ids != null && blueprints != null && i < ids.length && i < blueprints.length; i++)
+                                if (ids[i].equals(id) && isBlueprint(blueprints[i]))
                                     bp = blueprints[i];
-                            if (bp == null)
-                                bp = blueprint(gs, id);
                             if (bp != null)
                                 bps.add(bp);
                         }
@@ -130,6 +130,10 @@ final class CouncilSittings {
         a.put("k", "other");
         a.put("txt", answer);
         return a;
+    }
+
+    private static boolean isBlueprint(String text) {
+        return text != null && text.matches("\\d+_\\d+.*");
     }
 
     private static String blueprint(GameState gs, String cardId) {

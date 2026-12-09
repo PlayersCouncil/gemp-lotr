@@ -55,6 +55,12 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * <p>{@code skip}: phases whose decisions are left to the wrapped bot ("FELLOWSHIP,REGROUP"), for finding out
      * what thinking in each phase is worth.
      *
+     * <p>{@code marginal}: phases ("FELLOWSHIP,SHADOW", or "all") in which an answer is tried on its own: in the
+     * copy the bot's side passes on every "play an action or pass" for the rest of that phase, where otherwise the
+     * policy bot goes on and plays whatever else it would. With the shipped bot as the policy, which plays all it
+     * can, every card in the Fellowship phase otherwise comes to the same thing ("this and then everything else")
+     * and the only question the council really answers is when to stop.
+     *
      * <p>Before the game. {@code bid}: the burdens bid; "inner" leaves it to the wrapped bot, a number bids that
      * (or the least allowed, if that is more). {@code seat}: what the bid's winner chooses; "inner", "first",
      * "second", or "rule": first, unless the Ring-bearer's resistance is under 8 (among people going first is
@@ -62,7 +68,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      */
     public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis,
                           int opening, int late, int confirm, int refine, String run, String runFrom, double veto,
-                          int checkWorlds, int plan, String skip, String bid, String seat) {
+                          int checkWorlds, int plan, String skip, String bid, String seat, String marginal) {
         /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
@@ -73,7 +79,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 System.getProperty("council.runFrom", "rule"), Double.parseDouble(System.getProperty("council.veto", "-1")),
                 Integer.getInteger("council.checkWorlds", 6), Integer.getInteger("council.plan", 0),
                 System.getProperty("council.skip", ""), System.getProperty("council.bid", "inner"),
-                System.getProperty("council.seat", "inner"));
+                System.getProperty("council.seat", "inner"), System.getProperty("council.marginal", ""));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
         public Options with(java.util.Map<String, String> text) {
@@ -91,7 +97,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     Double.parseDouble(text.getOrDefault("veto", "" + veto)),
                     Integer.parseInt(text.getOrDefault("checkWorlds", "" + checkWorlds)),
                     Integer.parseInt(text.getOrDefault("plan", "" + plan)), text.getOrDefault("skip", skip),
-                    text.getOrDefault("bid", bid), text.getOrDefault("seat", seat));
+                    text.getOrDefault("bid", bid), text.getOrDefault("seat", seat), text.getOrDefault("marginal", marginal));
         }
     }
 
@@ -508,6 +514,11 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             AwaitingDecision pending = feedback.getAwaitingDecision(me);
             if (pending == null)
                 return null;
+            // the answer on its own: nothing more of the bot's own choosing in this phase (Options.marginal)
+            com.gempukku.lotro.common.Phase alone = gs.getCurrentPhase();
+            int aloneTurn = gs.getTurnNumber();
+            boolean onItsOwn = alone != null && !options.marginal().isEmpty() && (options.marginal().equals("all")
+                    || Arrays.asList(options.marginal().toUpperCase().split("[,.]")).contains(alone.name()));
             feedback.participantDecided(me);
             BotDecisionFallback.decide(copy, me, pending, answer);
             copy.carryOutPendingActionsUntilDecisionNeeded();
@@ -538,7 +549,11 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     }
                 if (next == null)
                     return null;
-                String a = bots.get(who).chooseAction(gs, next);
+                if (onItsOwn && (gs.getCurrentPhase() != alone || gs.getTurnNumber() != aloneTurn))
+                    onItsOwn = false;
+                String a = onItsOwn && who.equals(me)
+                        && next.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.CARD_ACTION_CHOICE
+                        ? "" : bots.get(who).chooseAction(gs, next);
                 feedback.participantDecided(who);
                 BotDecisionFallback.decide(copy, who, next, a);
                 copy.carryOutPendingActionsUntilDecisionNeeded();
