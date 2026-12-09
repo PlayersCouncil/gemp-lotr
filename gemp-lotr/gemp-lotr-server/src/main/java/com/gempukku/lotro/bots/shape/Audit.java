@@ -39,6 +39,9 @@ import java.util.function.Supplier;
  * them); {@code rate} the chance of each of forcing and forbidding, per class per game. -Dshape.audit=&lt;file&gt; gets a
  * line a game for each player (game, player, a digit a class: 0 left, 1 forced, 2 forbidden) and a line for each time
  * the wrapped bot's answer was changed.
+ * <p>
+ * {@code patch[kind]?force=MANEUVER.play.EVENT,...&forbid=SKIRMISH.use.THE_ONE_RING}: no tosses; the classes named are
+ * forced or forbidden in every game. What an audit finds can be held to, and what it predicted checked.
  */
 public final class Audit implements BotPlayer, ReadsLiveGame {
     private static final PrintWriter OUT = open(System.getProperty("shape.audit"));
@@ -47,6 +50,7 @@ public final class Audit implements BotPlayer, ReadsLiveGame {
     private final BotPlayer inner;
     private final List<String> classes;
     private final double rate;
+    private final boolean patch;
     private final Supplier<String> gameId;
     private int[] arms;
     private final Set<String> forced = new HashSet<>();
@@ -55,6 +59,23 @@ public final class Audit implements BotPlayer, ReadsLiveGame {
     public Audit(BotPlayer inner, Map<String, String> options, Supplier<String> gameId) {
         this.inner = inner;
         this.gameId = gameId;
+        if (!options.containsKey("classes")) {
+            // patch[kind]?force=MANEUVER.play.EVENT,FELLOWSHIP.use.SITE&forbid=SKIRMISH.use.THE_ONE_RING: no tosses,
+            // the classes named are forced or forbidden in every game (what an audit found, held to)
+            classes = new ArrayList<>();
+            List<Integer> fixed = new ArrayList<>();
+            for (int arm = 1; arm <= 2; arm++)
+                for (String c : options.getOrDefault(arm == 1 ? "force" : "forbid", "").split(","))
+                    if (!c.isBlank()) {
+                        classes.add(c.trim().replace('.', ' '));
+                        fixed.add(arm);
+                    }
+            arms = fixed.stream().mapToInt(Integer::intValue).toArray();
+            rate = 0;
+            patch = true;
+            return;
+        }
+        patch = false;
         classes = CLASSES.computeIfAbsent(options.get("classes"), file -> {
             try {
                 List<String> out = new ArrayList<>();
@@ -89,7 +110,7 @@ public final class Audit implements BotPlayer, ReadsLiveGame {
     }
 
     private void write(String line) {
-        if (OUT != null)
+        if (OUT != null && !patch)
             synchronized (OUT) {
                 OUT.println(line);
             }
