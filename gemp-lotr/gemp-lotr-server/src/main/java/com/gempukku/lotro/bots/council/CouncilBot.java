@@ -84,7 +84,12 @@ public final class CouncilBot implements BotPlayer {
 
     @Override
     public String chooseAction(GameState gs, AwaitingDecision d) {
-        String own = inner.chooseAction(gs, d);
+        return chooseAction(gs, d, com.gempukku.lotro.bots.AssignmentLegality.UNCHECKED);
+    }
+
+    @Override
+    public String chooseAction(GameState gs, AwaitingDecision d, com.gempukku.lotro.bots.AssignmentLegality legality) {
+        String own = inner.chooseAction(gs, d, legality);
         if (own == null || !gs.isInit() || gs.getCurrentPhase() == null || used >= options.perGame()
                 || !(gs.getGame() instanceof DefaultLotroGame) || GameCopier.isCopy(gs.getGame()))
             return own;

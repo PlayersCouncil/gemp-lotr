@@ -845,6 +845,9 @@ public class BotVsBot {
     static com.gempukku.lotro.bots.council.Belief councilBelief(Context ctx, String which) {
         if ("deck".equals(which))
             return com.gempukku.lotro.bots.council.Belief.KNOWS_DECK;
+        if (which.startsWith("file:")) // seen, with the usual cards from a file (DeckSuite's usual-cards.json)
+            return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief:" + which,
+                    k -> com.gempukku.lotro.bots.council.Belief.Seen.fromFile(ctx.library(), Path.of(which.substring(5))));
         return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief", k -> {
             Map<String, List<List<String>>> decks = new TreeMap<>();
             startersByFormat(ctx, "train").forEach((format, names) -> {

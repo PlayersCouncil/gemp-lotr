@@ -40,13 +40,13 @@ public interface Belief {
      */
     final class Seen implements Belief {
         private final LotroCardBlueprintLibrary library;
-        /** Cards decks of a format usually hold, by format name and then by side; a format without any uses "". */
+        /** Cards decks of a format usually hold, by format code and then by side; a format without any uses "". */
         private final Map<String, Map<Side, List<String>>> usual;
         /** council.belief.shown: how many usual cards one shown card weighs. council.belief.usual: usual cards' worth of prior. */
         static final double SHOWN = Double.parseDouble(System.getProperty("council.belief.shown", "2")),
                 USUAL = Double.parseDouble(System.getProperty("council.belief.usual", "12"));
 
-        /** @param decks draw-deck card lists that stand for what is usually played, by format name */
+        /** @param decks draw-deck card lists that stand for what is usually played, by format code */
         public Seen(LotroCardBlueprintLibrary library, Map<String, List<List<String>>> decks) {
             this.library = library;
             Map<String, Map<Side, List<String>>> usual = new HashMap<>();
@@ -64,6 +64,24 @@ public interface Belief {
             });
             usual.put("", all);
             this.usual = usual;
+        }
+
+        /** From a file of {format: {card: copies}}, as DeckSuite writes it (usual-cards.json). */
+        public static Seen fromFile(LotroCardBlueprintLibrary library, java.nio.file.Path file) {
+            Map<String, List<List<String>>> decks = new HashMap<>();
+            try {
+                com.alibaba.fastjson2.JSONObject all = com.alibaba.fastjson2.JSON.parseObject(java.nio.file.Files.readString(file));
+                for (String format : all.keySet()) {
+                    List<String> cards = new ArrayList<>();
+                    com.alibaba.fastjson2.JSONObject counts = all.getJSONObject(format);
+                    for (String card : counts.keySet())
+                        cards.addAll(Collections.nCopies(counts.getIntValue(card), card));
+                    decks.put(format, List.of(cards));
+                }
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return new Seen(library, decks);
         }
 
         private Side side(String blueprintId) {
@@ -101,7 +119,7 @@ public interface Belief {
                 if (side != null)
                     shown.computeIfAbsent(side, k -> new ArrayList<>()).add(c.getBlueprintId());
             }
-            Map<Side, List<String>> usualHere = usual.getOrDefault(copy.getFormat().getName(), usual.get(""));
+            Map<Side, List<String>> usualHere = usual.getOrDefault(copy.getFormat().getCode(), usual.get(""));
             List<PhysicalCard> supposed = new ArrayList<>();
             for (int i = 0; i < hidden.size(); i++) {
                 Side side = random.nextBoolean() ? Side.FREE_PEOPLE : Side.SHADOW;

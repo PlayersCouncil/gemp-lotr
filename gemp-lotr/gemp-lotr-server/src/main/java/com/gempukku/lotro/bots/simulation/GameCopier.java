@@ -304,6 +304,15 @@ public final class GameCopier {
                 Object shuffler = field(state, GameState.class, "_deckShuffler");
                 if (shuffler != null)
                     s.seed(shuffler, null);
+                // whoever watches the decisions (at a table, the mediator, and through it every open connection) and
+                // whoever holds them back (a scenario) belong to the game being copied: the copy is watched by nobody
+                DefaultUserFeedback players = playersFeedback(game);
+                if (players != null) {
+                    s.seed(field(players, DefaultUserFeedback.class, "_observers"), new java.util.ArrayList<>());
+                    Object arbiter = field(players, DefaultUserFeedback.class, "_arbiter");
+                    if (arbiter != null)
+                        s.seed(arbiter, null);
+                }
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }

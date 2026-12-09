@@ -17,7 +17,8 @@ import java.util.stream.Stream;
  *   BOT_MAIN=com.gempukku.lotro.bots.simulation.DeckSuite ./bot-vs-bot.sh decks/redbook --train 150 --test 60
  * </pre>
  * writes &lt;folder&gt;/suite-train.txt and suite-test.txt with at most that many matchups a format. The two never share
- * a deck, so a bot fitted on games of the first meets only decks it has not seen in the second.
+ * a deck, so a bot fitted on games of the first meets only decks it has not seen in the second. Also writes
+ * usual-cards.json: how many copies of each card the training decks of each format hold between them.
  */
 public final class DeckSuite {
     public static void main(String[] args) throws IOException {
@@ -33,6 +34,7 @@ public final class DeckSuite {
             }
         BotVsBot.Context ctx = BotVsBot.context(BotVsBot.defaultResources(), Path.of("bot-models"));
         List<String> trainLines = new ArrayList<>(), testLines = new ArrayList<>();
+        Map<String, Map<String, Integer>> usual = new TreeMap<>();
         List<Path> formats;
         try (Stream<Path> s = Files.list(folder)) {
             formats = s.filter(Files::isDirectory).sorted().toList();
@@ -64,11 +66,19 @@ public final class DeckSuite {
             }
             Collections.shuffle(legal, new Random(seed));
             int held = legal.size() / 5;
+            // what decks of this format usually hold, from the training decks alone (Belief.Seen reads it)
+            Map<String, Integer> counts = new TreeMap<>();
+            for (String file : legal.subList(held, legal.size()))
+                for (String card : BotVsBot.loadDeck(file, code, ctx).getDrawDeckCards())
+                    counts.merge(card, 1, Integer::sum);
+            if (!counts.isEmpty())
+                usual.put(code, counts);
             pair(code, legal.subList(0, held), test, testLines);
             pair(code, legal.subList(held, legal.size()), train, trainLines);
             System.out.printf("%-22s %4d decks, %4d legal %s%n", code, files.size(), legal.size(),
                     why.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(3).toList());
         }
+        Files.writeString(folder.resolve("usual-cards.json"), com.alibaba.fastjson2.JSON.toJSONString(usual));
         Files.write(folder.resolve("suite-train.txt"), trainLines);
         Files.write(folder.resolve("suite-test.txt"), testLines);
         System.out.printf("%d training matchups, %d test matchups%n", trainLines.size(), testLines.size());
