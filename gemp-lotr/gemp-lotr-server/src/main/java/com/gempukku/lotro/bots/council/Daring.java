@@ -6,7 +6,6 @@ import com.gempukku.lotro.bots.BotRandom;
 import com.gempukku.lotro.bots.ReadsLiveGame;
 import com.gempukku.lotro.game.state.GameState;
 import com.gempukku.lotro.logic.decisions.AwaitingDecision;
-import com.gempukku.lotro.logic.decisions.AwaitingDecisionType;
 
 /**
  * A bot that sometimes moves again where the bot it wraps would stay. For games to learn from, not to win: bots that
@@ -41,13 +40,9 @@ public final class Daring implements BotPlayer, ReadsLiveGame {
     @Override
     public String chooseAction(GameState gs, AwaitingDecision d, AssignmentLegality legality) {
         String own = inner.chooseAction(gs, d, legality);
-        if (d.getDecisionType() != AwaitingDecisionType.MULTIPLE_CHOICE || d.getText() == null
-                || !d.getText().toLowerCase().contains("another move"))
-            return own;
-        String[] results = d.getDecisionParameters().get("results");
-        for (int i = 0; results != null && i < results.length; i++)
-            if ("Yes".equalsIgnoreCase(results[i]) && !String.valueOf(i).equals(own) && BotRandom.current().nextDouble() < rate)
-                return String.valueOf(i);
+        String move = MoveAgain.isAsked(d) ? MoveAgain.answer(d, true) : null;
+        if (move != null && !move.equals(own) && BotRandom.current().nextDouble() < rate)
+            return move;
         return own;
     }
 }

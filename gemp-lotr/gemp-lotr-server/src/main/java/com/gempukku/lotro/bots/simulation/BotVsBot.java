@@ -386,6 +386,9 @@ public class BotVsBot {
                     com.gempukku.lotro.bots.council.CouncilBot.nanos.get() / 1e6 / council.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.playOuts.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.failed.get());
+        new java.util.TreeMap<>(com.gempukku.lotro.bots.council.CouncilBot.moves).forEach((how, t) -> System.out.printf(
+                "council, run=%s: asked \"another move?\" %d times, its rule wanted to %d, checked %d, vetoed %d, moved %d%n",
+                how, t[0], t[1], t[2], t[3], t[4]));
         if (Searching.searched.get() > 0)
             System.out.printf("search: %d decisions searched, %d answered differently from the bot; %.1f s a search, "
                             + "%d play-outs, %.0f steps each, %d judged, %d stopped after the first round%n",
@@ -450,6 +453,24 @@ public class BotVsBot {
                 synchronized (COUNCIL_TRANSCRIPT) {
                     COUNCIL_TRANSCRIPT.println(text);
                     COUNCIL_TRANSCRIPT.flush();
+                }
+            };
+    }
+
+    /**
+     * -Dcouncil.sittings=&lt;file&gt;: every sitting of a council bot as a line of JSON (CouncilSittings), with the game's
+     * id as "g". "auto" writes beside -Dbvb.outcomes, as that file's name with .sittings added.
+     */
+    private static final java.io.PrintWriter COUNCIL_SITTINGS = Recording.open("auto".equals(System.getProperty("council.sittings"))
+            ? (System.getProperty("bvb.outcomes") == null ? null : System.getProperty("bvb.outcomes") + ".sittings")
+            : System.getProperty("council.sittings"));
+
+    static {
+        if (COUNCIL_SITTINGS != null)
+            com.gempukku.lotro.bots.council.CouncilBot.sittings = line -> {
+                String withGame = "{\"g\":\"" + BoardDump.GAME.get() + "\"," + line.substring(1);
+                synchronized (COUNCIL_SITTINGS) {
+                    COUNCIL_SITTINGS.println(withGame);
                 }
             };
     }
