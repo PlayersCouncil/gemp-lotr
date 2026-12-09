@@ -1,0 +1,9 @@
+{
+ "format": "Fellowship Block",
+ "from": "GEMP's game summaries, September 2024 to January 2025: 27,974 starting fellowships (scripts/start_people.py)",
+ "cost": [0.001, 0.0005, 0.018, 0.008, 0.9725],
+ "rate": {"Gandalf": 0.4989, "Aragorn": 0.0769, "Sam": 0.2231, "Arwen": 0.6777, "Boromir": 0.1999, "Legolas": 0.5771,
+  "Gimli": 0.6392, "Frór": 0.1768, "Glóin": 0.591, "Farin": 0.1666, "Merry": 0.5488, "Dwarf Guard": 0.0605,
+  "Haldir": 0.0036, "Pippin": 0.2579, "Lórien Elf": 0.0389},
+ "default": 0.3487
+}

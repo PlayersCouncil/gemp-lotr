@@ -128,6 +128,31 @@ public class BotVsBot {
     /** Game copies for search@ bots' play-outs: one per run, shared by the game threads. */
     private static volatile GameCopier searchCopier;
 
+    /** The bracketed parts of a kind: "split[fotr][council@x.json?worlds=2]" gives the two kinds inside. */
+    static List<String> bracketed(String kind) {
+        List<String> parts = new ArrayList<>();
+        int depth = 0, from = -1;
+        for (int i = 0; i < kind.length(); i++) {
+            char c = kind.charAt(i);
+            if (c == '[' && depth++ == 0)
+                from = i + 1;
+            else if (c == ']' && --depth == 0)
+                parts.add(kind.substring(from, i));
+        }
+        return parts;
+    }
+
+    /** What follows the last bracket of a kind after a "?": "eager[fotr]?veto=six" gives {veto=six}. */
+    static Map<String, String> trailingOptions(String kind) {
+        Map<String, String> opts = new HashMap<>();
+        String tail = kind.substring(kind.lastIndexOf(']') + 1);
+        if (tail.startsWith("?"))
+            for (String pair : tail.substring(1).split("&"))
+                if (pair.contains("="))
+                    opts.put(pair.substring(0, pair.indexOf('=')), pair.substring(pair.indexOf('=') + 1));
+        return opts;
+    }
+
     static BotPlayer bot(String kind, String name, Context ctx) {
         if (kind.startsWith("notes@")) {
             // the shipped bot, answering from a council's notes on cards where it has them (NotesBot);
@@ -137,6 +162,51 @@ public class BotVsBot {
                     k -> com.gempukku.lotro.bots.council.Notes.load(file));
             return new com.gempukku.lotro.bots.council.NotesBot(bot(System.getProperty("notes.inner", "fotr"), name, ctx), notes,
                     Integer.getInteger("notes.least", 5), Double.parseDouble(System.getProperty("notes.worth", "0")));
+        }
+        if (kind.startsWith("split[")) {
+            // split[free peoples kind][shadow kind] or split[..][..][driver kind]: see shape.RoleSplit
+            List<String> parts = bracketed(kind);
+            return new com.gempukku.lotro.bots.shape.RoleSplit(bot(parts.get(0), name, ctx), bot(parts.get(1), name, ctx),
+                    parts.size() > 2 ? bot(parts.get(2), name, ctx) : null);
+        }
+        if (kind.startsWith("dare[")) {
+            // dare[kind]?rate=0.25: that bot, moving again that often where it would have stayed (council.Daring), for
+            // games in which the site a fellowship is at and the turns it has had come apart
+            return new com.gempukku.lotro.bots.council.Daring(bot(bracketed(kind).get(0), name, ctx),
+                    Double.parseDouble(trailingOptions(kind).getOrDefault("rate", "0.25")));
+        }
+        if (kind.startsWith("stay[")) {
+            // stay[kind] or stay[kind]?when=clear: that bot, never moving again (or only with no minion in play): shape.Staying
+            return new com.gempukku.lotro.bots.shape.Staying(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("mull[")) {
+            // mull[kind] or mull[kind]?fp=2&shadow=1 or mull[kind]?never=1: the mulligan as people take it: shape.Mulligan
+            return new com.gempukku.lotro.bots.shape.Mulligan(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("audit[")) {
+            // audit[kind]?classes=<file>&rate=0.1: each class of action forced, forbidden or left alone by a toss a game: shape.Audit
+            return new com.gempukku.lotro.bots.shape.Audit(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind), BoardDump.GAME::get);
+        }
+        if (kind.startsWith("sites[")) {
+            // sites[kind] or sites[kind]?phases=fellowship,shadow: that bot, using the site it stands at once a turn: shape.SiteUse
+            return new com.gempukku.lotro.bots.shape.SiteUse(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("tally[")) {
+            // tally[kind]: that bot, with what it is offered and what it takes counted: shape.ActionTally
+            return new com.gempukku.lotro.bots.shape.ActionTally(bot(bracketed(kind).get(0), name, ctx));
+        }
+        if (kind.startsWith("start[")) {
+            // start[kind]?by=count or start[kind]?by=<file>: the starting fellowship by a rule: shape.Starting
+            return new com.gempukku.lotro.bots.shape.Starting(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
+        if (kind.startsWith("trial[")) {
+            // trial[kind]?rate=0.25 or trial[kind]?policy=<file>: "another move?" answered by a toss and written down,
+            // or by the policy fitted from such asks: shape.MoveTrial
+            return new com.gempukku.lotro.bots.shape.MoveTrial(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind), BoardDump.GAME::get);
+        }
+        if (kind.startsWith("eager[")) {
+            // eager[kind] or eager[kind]?veto=six&pool=8: see shape.EagerFellowship
+            return new com.gempukku.lotro.bots.shape.EagerFellowship(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
         }
         if (kind.startsWith("search@")) {
             // the general bot on that directory, searching where it is unsure (Searching; search.* properties)
@@ -202,6 +272,10 @@ public class BotVsBot {
     }
 
     static boolean knownKind(String kind) {
+        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[")) {
+            List<String> parts = bracketed(kind);
+            return !parts.isEmpty() && (!kind.startsWith("split[") || parts.size() >= 2) && parts.stream().allMatch(BotVsBot::knownKind);
+        }
         int at = kind.indexOf('@');
         if (at > 0)
             return kind.startsWith("council@") || kind.startsWith("notes@") ? Files.isRegularFile(Path.of(kind.substring(at + 1).replaceFirst("\\?.*", "")))
@@ -388,6 +462,27 @@ public class BotVsBot {
         summarise(all, matchups, opts, unknown, (System.nanoTime() - t0) / 1e9);
         CardUse.report(System.out);
         standings(all, matchups);
+        if (com.gempukku.lotro.bots.shape.Staying.asked.get() > 0)
+            System.out.println("stay: asked to move again " + com.gempukku.lotro.bots.shape.Staying.asked.get()
+                    + " times, the wrapped bot's yes refused " + com.gempukku.lotro.bots.shape.Staying.refused.get());
+        if (com.gempukku.lotro.bots.shape.Mulligan.asked.get() > 0)
+            System.out.println("mull: " + com.gempukku.lotro.bots.shape.Mulligan.asked.get() + " hands, sent back "
+                    + com.gempukku.lotro.bots.shape.Mulligan.sent.get() + "; the wrapped bot would have sent back "
+                    + com.gempukku.lotro.bots.shape.Mulligan.innerSent.get());
+        if (com.gempukku.lotro.bots.shape.SiteUse.offered.get() > 0)
+            System.out.println("sites: a site's action offered " + com.gempukku.lotro.bots.shape.SiteUse.offered.get()
+                    + " times, taken " + com.gempukku.lotro.bots.shape.SiteUse.taken.get());
+        if (com.gempukku.lotro.bots.shape.ActionTally.report() != null)
+            System.out.println(com.gempukku.lotro.bots.shape.ActionTally.report());
+        if (com.gempukku.lotro.bots.shape.Starting.asked.get() > 0)
+            System.out.println("start: asked for a starting companion " + com.gempukku.lotro.bots.shape.Starting.asked.get()
+                    + " times, the wrapped bot's answer changed " + com.gempukku.lotro.bots.shape.Starting.changed.get());
+        if (com.gempukku.lotro.bots.shape.MoveTrial.asked.get() > 0)
+            System.out.println("trial: asked to move again " + com.gempukku.lotro.bots.shape.MoveTrial.asked.get()
+                    + " times, yes " + com.gempukku.lotro.bots.shape.MoveTrial.yes.get()
+                    + ", by a toss " + com.gempukku.lotro.bots.shape.MoveTrial.tossed.get());
+        if (com.gempukku.lotro.bots.shape.EagerFellowship.asked.get() > 0)
+            System.out.println(com.gempukku.lotro.bots.shape.EagerFellowship.tally());
         var council = com.gempukku.lotro.bots.council.CouncilBot.considered;
         if (council.get() > 0)
             System.out.printf("council: %d decisions thought over, %d answers changed, %.1f ms each, %d play-outs, %d failed%n",
@@ -915,6 +1010,16 @@ public class BotVsBot {
     static com.gempukku.lotro.bots.council.Belief councilBelief(Context ctx, String which) {
         if ("deck".equals(which))
             return com.gempukku.lotro.bots.council.Belief.KNOWS_DECK;
+        if (which.startsWith("decks:")) {
+            // decks:<folder> or decks:<folder>~<suite file>: real decklists, weighed by what has been shown
+            // (shape.DeckBelief); the decks the suite file names are left out, so a test deck's own list is not held
+            return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief:" + which, k -> {
+                String[] parts = which.substring(6).split("~");
+                return new com.gempukku.lotro.bots.shape.DeckBelief(ctx.library(), Path.of(parts[0]),
+                        parts.length > 1 ? com.gempukku.lotro.bots.shape.DeckBelief.decksOf(Path.of(parts[1])) : Set.of(),
+                        councilBelief(ctx, "seen"));
+            });
+        }
         if (which.startsWith("file:")) // seen, with the usual cards from a file (DeckSuite's usual-cards.json)
             return (com.gempukku.lotro.bots.council.Belief) ctx.cache().computeIfAbsent("council.belief:" + which,
                     k -> com.gempukku.lotro.bots.council.Belief.Seen.fromFile(ctx.library(), Path.of(which.substring(5))));
