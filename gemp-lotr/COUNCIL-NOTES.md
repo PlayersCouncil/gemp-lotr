@@ -52,16 +52,58 @@ itself in half of them on Red Book decks, so the table says more about that bot'
 
 Seeded, on decks neither the judge nor the usual-cards file has seen. `+-` is two standard errors.
 
-| against | decks | games | wins | CPU-s a game |
+| | decks | games | wins | CPU-s a game |
 |---|---|---|---|---|
-| shipped bot | starters, test half | 400 | 80.1% +- 3.6 | 2.5 |
-| shipped bot | Red Book, test decks, knowing the decklist | 378 | 87.6% +- 3.1 | 2.2 |
+| against the shipped bot | starters, test half | 400 | 80.1% +- 3.6 | 2.5 |
+| against the shipped bot, knowing the decklist | Red Book, test decks | 378 | 87.6% +- 3.1 | 2.2 |
+| against the shipped bot, supposing the hidden cards | Red Book, test decks | 378 | 87.6% +- 3.2 | 1.8 |
+| supposing against knowing, council against council | Red Book, test decks | 376 | 47.9% +- 4.1 | 7.5 |
+
+**Not peeking costs nothing that shows.** josnun's notes end with the search set aside because a play-out deals
+the opponent's hand from their exact remaining cards. Here the copies are dealt from a guess, and the bot is as
+strong against the shipped bot either way, and within noise of the peeking one head to head.
 
 A decision thought over takes about 50 to 100 ms on one core here; in the test at a mediator the longest was one
 second.
 
 The shipped bot is a weak yardstick on Red Book decks: against itself about half its games end with a
 Ring-bearer corrupted.
+
+## How its games end, against people's
+
+People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games
+left out). Bots are council against council on Red Book test decks.
+
+| | site 9 | Ring-bearer killed | corrupted | player going first wins |
+|---|---|---|---|---|
+| people, all formats | 47% | 43% | 10% | |
+| people, Fellowship block | 52% | 43% | 6% | 56% |
+| people, Movie block | 39% | 44% | 17% | 55% |
+| council against council | 11% | 60% | 28% | 41% |
+
+The bots do not race. Asked "another move?" they say yes 3% of the time (people about 25%, by josnun's count),
+the judge fitted on bot games gives a site of progress no value, and the fellowship that goes first is worn
+down before site 6. josnun found the same in his bots, tried three ways of making them move more, and lost
+strength each time: "the race waits on the Free Peoples side surviving, not on the move decision" (BOT-NOTES.md,
+"The race, priced as people's results price it" and "Why the bots do not race"). Nothing here changes that.
+Whether a bot that grinds beats people who race needs people at the table.
+
+What the council does to the shipped bot's answers, over 42 games: in the Fellowship phase it stops a play (takes
+"pass" over the card the shipped bot wanted) 142 times and starts one 12 times; in skirmishes 152 against 20; in
+the maneuver phase 88 against 18. It is mostly a brake on a bot that plays whatever is offered. It also refuses
+most burdens the shipped bot would take for an effect.
+
+## Ketura's rule for the driver, tested
+
+Fitted as a law (how much each advocate counts = a base + so much per site of lead, separately for each player's
+turn) on the shipped bot's 2,340 games on Red Book decks:
+
+- on a player's own turn the Free Peoples advocate counts 0.31 more for every site that player is ahead;
+- on the opponent's turn the Shadow advocate counts 0.20 more for every site that player is behind.
+
+That is the rule as Ketura put it: far ahead, listen to Free Peoples; far behind, listen to Shadow. In a plainer
+fit with one slope for both turns the two effects are +0.15 +- 0.10 and -0.13 +- 0.11 per site (bootstrap over
+games). The judge can now carry the law in place of the table (`driverLaw` in the file).
 
 ## Running it
 
@@ -82,17 +124,26 @@ On the server, off unless asked for:
 
 Every bot the server seats is then a council around the bot it would have seated. It reads
 `bot-models/council-usual-cards.json` beside the judge, and thinks for at most 1.5 s a decision
-(`-Dcouncil.millis`); a table drops a bot after five. `CouncilBotMediatorTest` plays whole games at a real
+(`-Dcouncil.millis`); a table drops a bot after five. `-Dcouncil.transcript=<file>` adds every decision it thinks
+over to a file in words: the answers tried, what each advocate made of them, which was taken. With josnun's
+`-Dbot.models=<directory>` as well, the council sits around his bot instead of the shipped one. `CouncilBotMediatorTest` plays whole games at a real
 mediator, one of them seated through `BotService` and asked on the mediator's own bot thread. It has not been
 run in a running server.
 
-## The Red Book decks
+## Decks
 
-`scripts/redbook_decks.py` writes Red Book's seed decks as `decks/redbook/<format>/<source>-<id>.txt`
-(git-ignored). `DeckSuite` keeps the decks that are legal today, holds a fifth out per format, and writes
-`suite-train.txt` (587 matchups), `suite-test.txt` (189) and `usual-cards.json` (card counts over the training
-decks only). About 2,400 of 6,469 decks are legal. PC formats mostly fail because the decklists name cards by
-ids the errata have since replaced.
+`scripts/redbook_decks.py` writes Red Book's seed decks as `decks/redbook/<format>/<source>-<id>.txt`. About
+2,400 of 6,469 are legal today; PC formats mostly fail because the decklists name cards by ids the errata have
+since replaced.
+
+`scripts/gemp_decks.py` writes the decks people played on GEMP, from the monthly Replay_Summaries zips at
+https://files.lotrtcgpc.net/replays/ (one JSON a game, with both decklists). Six months give 7,700 decks played
+three times or more, nearly all legal today outside the PC formats.
+
+Both folders are git-ignored: other people's decks. `DeckSuite` keeps a folder's legal decks, holds a fifth out
+per format, and writes `suite-train.txt`, `suite-test.txt` and `usual-cards.json` (card counts over the training
+decks only). `bot-models/council-usual-cards.json` is the GEMP one, with Red Book's for formats nobody played in
+those months.
 
 ## Not done
 
