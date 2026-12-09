@@ -3,7 +3,11 @@ package com.gempukku.lotro.bots;
 import com.gempukku.lotro.bots.random.RandomLearningBot;
 import com.gempukku.lotro.bots.rl.LearningStep;
 import com.gempukku.lotro.bots.rl.ReplayBuffer;
+import com.gempukku.lotro.bots.council.Belief;
+import com.gempukku.lotro.bots.council.CouncilBot;
+import com.gempukku.lotro.bots.council.CouncilJudge;
 import com.gempukku.lotro.bots.rl.fotrstarters.FotrStarterBot;
+import com.gempukku.lotro.bots.simulation.GameCopier;
 import com.gempukku.lotro.bots.rl.fotrstarters.FotrStartersLearningStepsPersistence;
 import com.gempukku.lotro.bots.rl.fotrstarters.FotrStartersRLGameStateFeatures;
 import com.gempukku.lotro.bots.rl.fotrstarters.models.ModelIO;
@@ -65,6 +69,15 @@ public class BotService {
     /** The system property naming a model directory to play instead of bot-models/; see the class comment. */
     public static final String MODELS_PROPERTY = "bot.models";
 
+    /**
+     * The system property naming a council's judge file (bot-models/council.json): with it, every bot seated is a
+     * CouncilBot around the bot that would have been seated, and tries its answers on copies of the game before it
+     * gives one. bot.council.cards names the file of cards decks usually hold, from which it supposes what it cannot
+     * see (otherwise council-usual-cards.json beside the judge, if there is one). council.millis is how long it may
+     * think over one decision (1500 unless given): a table gives a bot five seconds.
+     */
+    public static final String COUNCIL_PROPERTY = "bot.council";
+
     public static final String GENERAL_BOT_NAME = "~bot";
 
     private final LotroCardBlueprintLibrary library;
@@ -78,6 +91,11 @@ public class BotService {
     private final ModelRegistry modelRegistry;
     /** The -Dbot.models directory the bots play from, or null for the shipped bot-models/. */
     private final Path modelDirectory;
+    /** What -Dbot.council asks for, or null: the bots answer alone. */
+    private final Council council;
+
+    private record Council(CouncilJudge judge, GameCopier copier, Belief belief, CouncilBot.Options options) {
+    }
 
     public BotService(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary, PlayerDAO playerDAO) {
         this(library, formatLibrary, playerDAO, configuredModelDirectory());
@@ -94,6 +112,8 @@ public class BotService {
         // before the bots are made: each holds the registry it was given
         this.modelRegistry = modelDirectory == null ? new ModelRegistry() : loadModelDirectory(library, formatLibrary,
                 modelDirectory);
+
+        this.council = configuredCouncil(library, formatLibrary);
 
         fillBotParticipantList();
 
@@ -165,7 +185,37 @@ public class BotService {
      * A bot named {@code name}: the FotR starters bot on bot-models/, or with -Dbot.models what BotVsBot's
      * general@ kind builds, extensions on.
      */
-    private FotrStarterBot newBot(String name) {
+    private BotPlayer newBot(String name) {
+        FotrStarterBot bot = plainBot(name);
+        if (council == null)
+            return bot;
+        return new CouncilBot(bot, council.judge(), council.copier(), this::plainBot, council.belief(), council.options());
+    }
+
+    private static Council configuredCouncil(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary) {
+        String file = System.getProperty(COUNCIL_PROPERTY);
+        if (file == null || file.isBlank())
+            return null;
+        Path judgeFile = Path.of(file.trim());
+        if (!Files.isRegularFile(judgeFile))
+            throw new IllegalStateException("-D" + COUNCIL_PROPERTY + "=" + judgeFile + ": no such file");
+        String cards = System.getProperty(COUNCIL_PROPERTY + ".cards");
+        Path cardsFile = cards == null || cards.isBlank() ? judgeFile.resolveSibling("council-usual-cards.json")
+                : Path.of(cards.trim());
+        if (cards != null && !cards.isBlank() && !Files.isRegularFile(cardsFile))
+            throw new IllegalStateException("-D" + COUNCIL_PROPERTY + ".cards=" + cardsFile + ": no such file");
+        // without the file it supposes hidden cards from what its opponent has shown in the game alone
+        Belief belief = Files.isRegularFile(cardsFile) ? Belief.Seen.fromFile(library, cardsFile)
+                : new Belief.Seen(library, Map.of());
+        CouncilBot.Options options = CouncilBot.Options.DEFAULT;
+        if (options.millis() == 0)
+            options = options.with(Map.of("millis", "1500"));
+        System.out.println("Bots sit as a council: judge " + judgeFile.toAbsolutePath() + ", usual cards "
+                + (Files.isRegularFile(cardsFile) ? cardsFile.toAbsolutePath() : "none") + ", " + options);
+        return new Council(CouncilJudge.load(judgeFile), new GameCopier(library, formatLibrary), belief, options);
+    }
+
+    private FotrStarterBot plainBot(String name) {
         if (modelDirectory == null)
             return new FotrStarterBot(new FotrStartersRLGameStateFeatures(), name, modelRegistry, null);
         return new FotrStarterBot(new FotrStartersRLGameStateFeatures(), name, modelRegistry, null, 0.0, true);
@@ -309,7 +359,8 @@ public class BotService {
         BotWithDeck bot = botList.get(random.nextInt(botList.size()));
         // The listed bots are shared by every game they play, and FotrStarterBot keeps loop-detection state across
         // decisions; BotVsBot, whose numbers a model directory comes with, plays every game with a fresh one.
-        if (modelDirectory != null)
+        // A council bot counts the decisions it has thought over in its game.
+        if (modelDirectory != null || council != null)
             return new BotWithDeck(newBot(bot.getBotPlayer().getName()), bot.getLotroDeck());
         return bot;
     }

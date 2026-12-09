@@ -26,18 +26,21 @@ import java.util.function.Function;
  * better by a margin; it also answers alone before the game is under way (the bid, the starting fellowship,
  * mulligans), where there is no board to judge yet, and wherever a decision has too many answers to try.
  */
-public final class CouncilBot implements BotPlayer {
+public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.ReadsLiveGame {
     /**
      * How hard the council thinks. {@code worlds}: copies an answer is tried in. {@code answers}: answers tried at
      * most, the wrapped bot's first. {@code assignments}: ways of assigning minions tried at most (1: the wrapped
      * bot's alone). {@code margin}: how much better, in chance of winning, another answer must look to be taken over
-     * the wrapped bot's. {@code perGame}: decisions thought over in one game, at most.
+     * the wrapped bot's. {@code perGame}: decisions thought over in one game, at most. {@code millis}: how long one
+     * decision may be thought over, after which the council goes by the worlds it has finished (0: as long as it
+     * takes, which is what a measurement wants: the clock makes a seeded game play differently from run to run).
      */
-    public record Options(int worlds, int answers, int assignments, double margin, int perGame) {
+    public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis) {
         /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
-                Double.parseDouble(System.getProperty("council.margin", "0.02")), Integer.getInteger("council.perGame", 400));
+                Double.parseDouble(System.getProperty("council.margin", "0.02")), Integer.getInteger("council.perGame", 400),
+                Integer.getInteger("council.millis", 0));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
         public Options with(java.util.Map<String, String> text) {
@@ -45,7 +48,8 @@ public final class CouncilBot implements BotPlayer {
                     Integer.parseInt(text.getOrDefault("answers", "" + answers)),
                     Integer.parseInt(text.getOrDefault("assignments", "" + assignments)),
                     Double.parseDouble(text.getOrDefault("margin", "" + margin)),
-                    Integer.parseInt(text.getOrDefault("perGame", "" + perGame)));
+                    Integer.parseInt(text.getOrDefault("perGame", "" + perGame)),
+                    Integer.parseInt(text.getOrDefault("millis", "" + millis)));
         }
     }
 
@@ -53,6 +57,8 @@ public final class CouncilBot implements BotPlayer {
 
     public static final AtomicLong considered = new AtomicLong(), changed = new AtomicLong(), playOuts = new AtomicLong(),
             failed = new AtomicLong(), nanos = new AtomicLong();
+    /** The longest any decision has been thought over, in nanoseconds. */
+    public static final AtomicLong longest = new AtomicLong();
 
     private final BotPlayer inner;
     private final CouncilJudge judge;
@@ -61,6 +67,12 @@ public final class CouncilBot implements BotPlayer {
     private final Belief belief;
     private final Options options;
     private int used;
+    private volatile java.util.concurrent.locks.Lock liveGame;
+
+    @Override
+    public void readLiveGameUnder(java.util.concurrent.locks.Lock lock) {
+        liveGame = lock;
+    }
 
     /**
      * @param inner  the bot that answers first, and alone where the council does not sit
@@ -102,22 +114,36 @@ public final class CouncilBot implements BotPlayer {
         considered.incrementAndGet();
         long t0 = System.nanoTime();
         try {
+            long deadline = options.millis() > 0 ? t0 + options.millis() * 1_000_000L : Long.MAX_VALUE;
+            // the one reading of the played game: every world is a copy of this copy
+            DefaultLotroGame base = snapshot((DefaultLotroGame) gs.getGame());
+            if (base == null)
+                return own;
             long[] worlds = new SplittableRandom(BotRandom.current().nextLong()).longs(options.worlds()).toArray();
+            double[] sum = new double[answers.size()];
+            int[] n = new int[answers.size()];
+            // a world at a time, so that when time runs out every answer has been tried on the same luck
+            thinking:
+            for (long world : worlds) {
+                Double[] v = new Double[answers.size()];
+                for (int i = 0; i < v.length; i++) {
+                    if (System.nanoTime() > deadline)
+                        break thinking;
+                    v[i] = playOut(base, answers.get(i), world);
+                }
+                for (int i = 0; i < v.length; i++)
+                    if (v[i] != null) {
+                        sum[i] += v[i];
+                        n[i]++;
+                    }
+            }
             String best = own;
             double ownValue = Double.NaN, bestValue = Double.NEGATIVE_INFINITY;
-            for (String answer : answers) {
-                double sum = 0;
-                int n = 0;
-                for (long world : worlds) {
-                    Double v = playOut(gs, answer, world);
-                    if (v != null) {
-                        sum += v;
-                        n++;
-                    }
-                }
-                if (n == 0)
+            for (int i = 0; i < n.length; i++) {
+                if (n[i] == 0)
                     continue;
-                double value = sum / n;
+                String answer = answers.get(i);
+                double value = sum[i] / n[i];
                 if (answer.equals(own))
                     ownValue = value;
                 if (value > bestValue) {
@@ -130,7 +156,9 @@ public final class CouncilBot implements BotPlayer {
             changed.incrementAndGet();
             return best;
         } finally {
-            nanos.addAndGet(System.nanoTime() - t0);
+            long took = System.nanoTime() - t0;
+            nanos.addAndGet(took);
+            longest.accumulateAndGet(took, Math::max);
         }
     }
 
@@ -194,15 +222,32 @@ public final class CouncilBot implements BotPlayer {
         }
     }
 
+    /** A copy of the played game, read under the table's lock if there is one. Null if it cannot be copied. */
+    private DefaultLotroGame snapshot(DefaultLotroGame live) {
+        java.util.concurrent.locks.Lock lock = liveGame;
+        if (lock != null)
+            lock.lock();
+        try {
+            return copier.copy(live);
+        } catch (RuntimeException e) {
+            if (failed.getAndIncrement() < 3)
+                e.printStackTrace(System.out);
+            return null;
+        } finally {
+            if (lock != null)
+                lock.unlock();
+        }
+    }
+
     /**
      * {@code answer} tried in one world: the chance of winning the council gives the board at the start of the next
      * turn, or 1 or 0 if the game ends first. Null if the copy could not be played.
      */
-    private Double playOut(GameState live, String answer, long world) {
+    private Double playOut(DefaultLotroGame base, String answer, long world) {
         String me = getName();
         Random previous = BotRandom.use(new Random(world ^ 0x5DEECE66DL));
         try {
-            DefaultLotroGame copy = copier.copy((DefaultLotroGame) live.getGame());
+            DefaultLotroGame copy = copier.copy(base);
             GameState gs = copy.getGameState();
             gs.setDeckShuffler(null);
             gs.setRandomSeed(world);

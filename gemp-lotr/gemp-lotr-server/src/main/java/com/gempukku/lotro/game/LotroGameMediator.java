@@ -333,6 +333,8 @@ public class LotroGameMediator {
         if (_botPlayer == null)
             return;
         _botListener = new BotGameStateListener(_botPlayer, this, new AssignmentLegality(_lotroGame));
+        if (_botPlayer instanceof com.gempukku.lotro.bots.ReadsLiveGame reader)
+            reader.readLiveGameUnder(_readLock);
         _lotroGame.addGameStateListener(_botPlayer.getName(), _botListener);
     }
 
