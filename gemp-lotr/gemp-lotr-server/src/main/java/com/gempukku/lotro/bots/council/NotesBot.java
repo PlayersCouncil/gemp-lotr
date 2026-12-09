@@ -23,6 +23,15 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
     private final Notes notes;
     private final int least;
     private final double worth;
+    /** How often each action has been taken on the notes' word in the phase being played ({@link #REPEATS}). */
+    private final Map<String, Integer> taken = new java.util.HashMap<>();
+    private String takenIn = "";
+    /**
+     * An action the notes like is taken this many times in one phase of a turn and then no more on their word: the notes
+     * know a card, not the board, and an ability that can be used again and again for nothing would otherwise be
+     * used until the game calls it a loop.
+     */
+    private static final int REPEATS = 3;
 
     /**
      * @param least how many times a note must have been taken to be gone by
@@ -80,9 +89,14 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
                 String[] ids = p.get("actionId"), texts = p.get("actionText"), cards = p.get("cardId");
                 if (ids == null || texts == null || cards == null)
                     return null;
-                String best = null;
+                String best = null, bestKey = null;
                 double bestWorth = worth;
                 boolean any = false, ownKnown = own.isEmpty();
+                String now = gs.getTurnNumber() + " " + gs.getCurrentPhase();
+                if (!now.equals(takenIn)) {
+                    taken.clear();
+                    takenIn = now;
+                }
                 for (int i = 0; i < ids.length && i < texts.length && i < cards.length; i++) {
                     Double v = notes.action(blueprint(gs, cards[i]), texts[i], gs.getCurrentPhase(), mine, least);
                     if (v == null)
@@ -90,13 +104,17 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
                     any = true;
                     if (ids[i].equals(own))
                         ownKnown = true;
-                    if (v > bestWorth) {
+                    String key = cards[i] + " " + texts[i];
+                    if (v > bestWorth && taken.getOrDefault(key, 0) < REPEATS) {
                         bestWorth = v;
                         best = ids[i];
+                        bestKey = key;
                     }
                 }
                 if (!any)
                     return null;
+                if (best != null)
+                    taken.merge(bestKey, 1, Integer::sum);
                 // nothing noted is worth taking: pass, unless the wrapped bot wants an action the notes know nothing of
                 return best != null ? best : ownKnown ? "" : null;
             }

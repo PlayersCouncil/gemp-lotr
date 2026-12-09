@@ -55,6 +55,10 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * ({@link AssignmentIdeas#sound}): the Free Peoples player leaves no minion free that someone could take, and
      * the Shadow player's first thought is everything on the Ring-bearer. The wrapped bot and the policy bot do
      * neither, and a copy in which the opponent places loose minions gently makes leaving them loose look safe.
+     * {@code stay}: 1 (the default) has the bot's own side answer "another move?" with no inside the copies, where
+     * otherwise the policy bot answers it. The shipped bot moves again 13% of the times it is asked, minions on
+     * the table or not, and a copy in which it does so with this bot's fellowship says nothing about the answer
+     * being tried. 0: the policy bot answers, as before.
      * {@code build}: in its own Fellowship phase, how much better passing must look than the action the wrapped
      * bot wants before the council passes instead (below 0: {@code margin}, as for any other answer). Ketura: a
      * Free Peoples player's cards are resources to spend, not alternatives, and it is seldom right to hold a
@@ -93,7 +97,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
     public record Options(int worlds, int answers, int assignments, double margin, int perGame, int millis,
                           int opening, int late, int confirm, int refine, String run, String runFrom, String veto,
                           int checkWorlds, int plan, String skip, String bid, String seat, String marginal, int reply,
-                          String replyIn, int sound, String side, double build) {
+                          String replyIn, int sound, String side, double build, int stay) {
         /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
@@ -107,7 +111,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 System.getProperty("council.seat", "inner"), System.getProperty("council.marginal", ""),
                 Integer.getInteger("council.reply", 0), System.getProperty("council.replyIn", ""),
                 Integer.getInteger("council.sound", 0), System.getProperty("council.side", ""),
-                Double.parseDouble(System.getProperty("council.build", "-1")));
+                Double.parseDouble(System.getProperty("council.build", "-1")), Integer.getInteger("council.stay", 1));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */
         public Options with(java.util.Map<String, String> text) {
@@ -128,7 +132,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     text.getOrDefault("bid", bid), text.getOrDefault("seat", seat), text.getOrDefault("marginal", marginal),
                     Integer.parseInt(text.getOrDefault("reply", "" + reply)), text.getOrDefault("replyIn", replyIn),
                     Integer.parseInt(text.getOrDefault("sound", "" + sound)), text.getOrDefault("side", side),
-                    Double.parseDouble(text.getOrDefault("build", "" + build)));
+                    Double.parseDouble(text.getOrDefault("build", "" + build)),
+                    Integer.parseInt(text.getOrDefault("stay", "" + stay)));
         }
     }
 
@@ -404,12 +409,17 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         return taken;
     }
 
-    /** The bot's own side inside a copy, when it plans its turn: it answers "another move?" by the rule alone. */
+    /**
+     * The bot's own side inside a copy: it answers "another move?" by the rule alone when it plans its turn
+     * ({@link Options#plan}), and otherwise stays ({@link Options#stay}).
+     */
     private final class Planned implements BotPlayer {
         private final BotPlayer policy;
+        private final boolean byRule;
 
-        Planned(BotPlayer policy) {
+        Planned(BotPlayer policy, boolean byRule) {
             this.policy = policy;
+            this.byRule = byRule;
         }
 
         @Override
@@ -420,7 +430,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         @Override
         public String chooseAction(GameState gs, AwaitingDecision d) {
             if (MoveAgain.isAsked(d)) {
-                String answer = MoveAgain.answer(d, MoveAgain.sites(options.runFrom()).contains(MoveAgain.startedAt(gs)));
+                String answer = MoveAgain.answer(d, byRule && MoveAgain.sites(options.runFrom()).contains(MoveAgain.startedAt(gs)));
                 if (answer != null)
                     return answer;
             }
@@ -598,8 +608,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             copy.carryOutPendingActionsUntilDecisionNeeded();
             Map<String, BotPlayer> bots = new HashMap<>();
             for (String p : gs.getPlayerOrder().getAllPlayers())
-                bots.put(p, options.plan() > 0 && p.equals(me) && options.run().equals("rules")
-                        ? new Planned(policy.apply(p)) : policy.apply(p));
+                bots.put(p, p.equals(me) && (options.stay() > 0 || (options.plan() > 0 && options.run().equals("rules")))
+                        ? new Planned(policy.apply(p), options.plan() > 0 && options.run().equals("rules")) : policy.apply(p));
             // To the start of the turn after the one the answer leaves the game in: an answer that ends the turn (the
             // last card discarded in reconciling) is judged a whole turn on, any other when this turn is over.
             int turn = gs.getTurnNumber();

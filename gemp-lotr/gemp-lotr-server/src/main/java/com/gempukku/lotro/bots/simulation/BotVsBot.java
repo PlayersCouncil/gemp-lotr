@@ -204,7 +204,7 @@ public class BotVsBot {
     static boolean knownKind(String kind) {
         int at = kind.indexOf('@');
         if (at > 0)
-            return kind.startsWith("council@") ? Files.isRegularFile(Path.of(kind.substring(at + 1).replaceFirst("\\?.*", "")))
+            return kind.startsWith("council@") || kind.startsWith("notes@") ? Files.isRegularFile(Path.of(kind.substring(at + 1).replaceFirst("\\?.*", "")))
                     : List.of("fotr", "general", "safe", "careful", "search").contains(kind.substring(0, at))
                     && Files.isDirectory(Path.of(kind.substring(at + 1)));
         return KINDS.containsKey(kind);
