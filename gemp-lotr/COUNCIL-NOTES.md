@@ -319,6 +319,11 @@ turns against 11.9%; it moved twice 66 times in 1,085 asks. That is the day: sou
 turns to live and the race, a companion at people's worth, the notes bot inside, never moving twice in a copy and
 moving twice at the table only where the regroup check finds it free.
 
+**The opponent's replies.** `reply=4&replyIn=all` (where the next decision in the phase is the opponent's, an
+answer is worth the least it comes to over four of the opponent's replies, in every phase): 49.6% +- 3.7 against
+the council without it (244 games), for a tenth more thinking. It tried 40,291 answers against more than one
+reply and 7,906 came out worth less. `reply=0` stays the default.
+
 **Bids and going first.** Among people the first player wins 56 to 58%. Between shipped bots it is 30% (my guess at
 why, not measured: its second moves, which it makes 13% of the time and loses a third of, come a turn sooner for
 whoever goes first). Measured tonight:
@@ -396,7 +401,8 @@ shipped bot is not the same in all of them (the same 1,506 games, and the 1,506 
 | Limited | 81.5% +- 4.0 | 59.5% +- 5.0 |
 
 On 100 Fellowship block matchups made of decks in neither suite (600 games): 67.2% +- 3.5 against shipped, and
-the rule against no rule 52.5% +- 2.2. The shipped bot's models were trained on the Fellowship starters, and that is where it is hardest to
+the rule against no rule 52.5% +- 2.2. A round of council games on Fellowship block decks alone, added to the notes, changed
+nothing there (66.7% +- 3.6 against shipped; 51.3% +- 2.7 against the notes without it). The shipped bot's models were trained on the Fellowship starters, and that is where it is hardest to
 beat and where its assignments need no help; "81%" is the figure across what people play, "64 to 66%" the
 figure in the shipped bot's own block.
 
