@@ -7,6 +7,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class AppConfigTest {
     private final Map<String, String> _environment = new HashMap<>();
@@ -89,13 +90,19 @@ public class AppConfigTest {
             if (!line.startsWith("#") && line.contains("="))
                 listed.add(line.substring(0, line.indexOf('=')).trim());
 
-        java.util.Set<String> read = new java.util.TreeSet<>();
+        // the values as the file gives them, comments left out: its heading explains the form with a ${NAME:-default}
+        java.util.Properties file = new java.util.Properties();
         try (java.io.InputStream in = AppConfig.class.getResourceAsStream("/gemp-lotr.properties")) {
-            java.util.regex.Matcher variable = java.util.regex.Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*):-")
-                    .matcher(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            file.load(in);
+        }
+        java.util.Set<String> read = new java.util.TreeSet<>();
+        java.util.regex.Pattern placeholder = java.util.regex.Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*):-");
+        for (String name : file.stringPropertyNames()) {
+            java.util.regex.Matcher variable = placeholder.matcher(file.getProperty(name));
             while (variable.find())
                 read.add(variable.group(1));
         }
+        assertTrue("the bots' settings are among them: " + read, read.contains("BOT_COUNCIL_OPTIONS"));
         read.removeAll(listed);
         assertEquals("read by gemp-lotr.properties and missing from docker/.env.example", java.util.Set.of(), read);
     }
