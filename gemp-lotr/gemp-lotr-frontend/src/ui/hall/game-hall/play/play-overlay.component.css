@@ -177,7 +177,6 @@ gd-play-overlay .gd-play-overlay__subtitle {
     .gd-play-overlay__choice,
     .gd-play-form__button,
     .gd-play-form__create,
-    .gd-play-form__unlock,
     .gd-play-form__advanced-toggle
   ) {
   box-sizing: border-box;
@@ -197,24 +196,16 @@ gd-play-overlay .gd-play-overlay__subtitle {
 
 /* .ui-widget button's font-size 1em (the choices have their own) */
 :is(gd-play-overlay, gd-join-dialog)
-  :is(
-    .gd-play-overlay__back,
-    .gd-play-form__button,
-    .gd-play-form__create,
-    .gd-play-form__unlock,
-    .gd-play-form__advanced-toggle
-  ) {
+  :is(.gd-play-overlay__back, .gd-play-form__button, .gd-play-form__create, .gd-play-form__advanced-toggle) {
   font-size: 1em;
 }
 
 :is(gd-play-overlay, gd-join-dialog)
-  :is(
-    .gd-play-overlay__back,
-    .gd-play-overlay__choice,
-    .gd-play-form__button,
-    .gd-play-form__unlock,
-    .gd-play-form__advanced-toggle
-  ):is(:enabled:hover, :focus-visible, a:hover) {
+  :is(.gd-play-overlay__back, .gd-play-overlay__choice, .gd-play-form__button, .gd-play-form__advanced-toggle):is(
+    :enabled:hover,
+    :focus-visible,
+    a:hover
+  ) {
   border-color: var(--theme-hover-border);
   background: var(--theme-hall-hover-bg);
   color: var(--theme-text);
@@ -352,14 +343,9 @@ gd-play-overlay .gd-play-form__create:enabled:is(:hover, :focus-visible) {
   color: var(--theme-field-disabled-text);
 }
 
-/* a disabled dropdown (the bot's format until unlocked): dimmed, as the legacy page drew it */
+/* a disabled dropdown: dimmed, as the legacy page drew it */
 .gd-play-form select:disabled {
   opacity: 0.45;
-}
-
-.gd-play-form__unlock {
-  flex: none;
-  white-space: nowrap;
 }
 
 /* disabled but still readable: the placeholder explains why the field is off */

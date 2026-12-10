@@ -1,9 +1,8 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { HallDialogs, pageMarkup } from '../hall-dialogs.service';
 import { BOT_DEFAULT_FORMAT, HallTablesService } from '../tables/hall-tables.service';
 import { CreateTournament } from './create-tournament.service';
 import { LeagueTableFlow } from './league-table.service';
-import { PLAY_CHOICES, PLAY_TITLE, PlayFlow, playFlowTitle, DRAGONS_TEXT, DRAGONS_TITLE } from './play-messages';
+import { PLAY_CHOICES, PLAY_TITLE, PlayFlow, playFlowTitle } from './play-messages';
 import { PlayerSearch } from './player-picker';
 import { PlayScenario } from './scenarios/play-scenario.service';
 import { orIfEmpty } from '../json-values';
@@ -24,7 +23,6 @@ export class PlayOverlay {
   private readonly league = inject(LeagueTableFlow);
   private readonly scenarios = inject(PlayScenario);
   private readonly players = inject(PlayerSearch);
-  private readonly dialogs = inject(HallDialogs);
 
   readonly isOpen = signal(false);
   readonly screen = signal<PlayScreen>('choice');
@@ -35,9 +33,6 @@ export class PlayOverlay {
     return choice ? playFlowTitle(choice.flowName) : PLAY_TITLE;
   });
   readonly choices = PLAY_CHOICES;
-
-  /** The bot's format can be changed (Unlock Formats was pressed; until then Fellowship Block). */
-  readonly botFormatsUnlocked = signal(false);
 
   /** Play was pressed. False for a visitor (who gets the "Not logged in" dialog). */
   open(): boolean {
@@ -91,15 +86,9 @@ export class PlayOverlay {
     this.players.pin(name);
   }
 
-  /** The bot's format to start with: Fellowship Block unless unlocked (CreateBotTable.show). */
+  /** The bot's format to start with: the one last chosen, or Fellowship Block (CreateBotTable.show). */
   botFormat(current: string | null): string {
-    return this.botFormatsUnlocked() ? orIfEmpty(current, BOT_DEFAULT_FORMAT) : BOT_DEFAULT_FORMAT;
-  }
-
-  /** Unlock Formats: the warning, and the format can be changed. */
-  unlockBotFormats(): void {
-    this.botFormatsUnlocked.set(true);
-    this.dialogs.show(DRAGONS_TITLE, pageMarkup(DRAGONS_TEXT));
+    return orIfEmpty(current, BOT_DEFAULT_FORMAT);
   }
 
   /** The format (i)'s link: the overlay closes and the view goes to the route (GempFormatHelp.show). */

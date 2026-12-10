@@ -21,7 +21,7 @@ markup for `pageMarkup`). Casual and Bot submits live in `tables/HallTablesServi
 - The format (i) (`format-info.ts`): the intro sentence, the format's description, its set summary, "Sites: …",
   "Ring-bearer skirmish cancel: Yes/No", and "Compare X with the other formats: Help › Format Definitions" (route
   `help/formats/<code>`; following it closes the overlay).
-- Bot: Fellowship Block until **Unlock Formats** ("Here There Be Dragons" warning); the bot's deck "Random FotR
+- Bot: any format (Fellowship Block to start with); which bot (`BOTS`: Snaga, Goblin, Uruk); the bot's deck "Random FotR
   Starter" or one of the player's.
 - Casual: invite-only disables the description (placeholder "An invite-only table's description is the invited
   player's name") and enables the picker. The picker (`PlayerSearch`, `pickerItems`): "In the hall" (the chat's

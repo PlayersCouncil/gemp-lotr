@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { readServerResponse } from '../../../testing/files';
 import { HallTestBed, setUpHall } from '../../../testing/hall';
-import { HallDialogs } from '../hall-dialogs.service';
 import { HallSession } from '../hall-session.service';
 import { CASUAL_DEFAULT_FLOW_COOKIE, HallTablesService } from '../tables/hall-tables.service';
 import { PlayOverlay } from './play-overlay.service';
@@ -66,11 +65,9 @@ describe('PlayOverlay', () => {
     expect(overlay.title()).toBe('Create Table ▸ Scenarios & Tutorials');
   });
 
-  it('keeps the bot on Fellowship Block until unlocked, with the warning', () => {
-    expect(overlay.botFormat('movie')).toBe('fotr_block');
-    overlay.unlockBotFormats();
+  it('starts the bot on Fellowship Block, and on any format chosen before', () => {
+    expect(overlay.botFormat(null)).toBe('fotr_block');
     expect(overlay.botFormat('movie')).toBe('movie');
-    expect(TestBed.inject(HallDialogs).open()[0].title).toBe('Here There Be Dragons');
   });
 
   it('asks a visitor to log in instead', () => {

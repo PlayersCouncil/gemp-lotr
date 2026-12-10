@@ -306,13 +306,15 @@ public class HallRequestHandler extends LotroServerRequestHandler implements Uri
             String deckSource = getFormParameterSafely(postDecoder, "deckSource");
             String isPrivateVal = getFormParameterSafely(postDecoder, "isPrivate");
             String botDeckName = getFormParameterSafely(postDecoder, "botDeckName");
+            // which bot (BotProfile); a client that does not say gets the bot it always got
+            String botName = getFormParameterSafely(postDecoder, "botName");
             boolean isPrivate = Boolean.parseBoolean(isPrivateVal);
 
             Player resourceOwner = getResourceOwnerSafely(request);
             Player deckOwner = resolveDeckOwner(deckSource, resourceOwner);
 
             try {
-                _hallServer.createNewSoloTable(format, resourceOwner, deckOwner != null ? deckOwner : resourceOwner, deckName, botDeckName, isPrivate);
+                _hallServer.createNewSoloTable(format, resourceOwner, deckOwner != null ? deckOwner : resourceOwner, deckName, botDeckName, botName, isPrivate);
                 responseWriter.writeXmlResponse(null);
             }
             catch (HallException e) {

@@ -12,12 +12,13 @@ import { fieldValue, HelpToggles } from './play-parts';
 import { ResultBoxComponent } from './result-box.component';
 
 /**
- * Play ▸ Play Against Bots (CreateBotTable, #create-bot-table): the blurb, the format (Fellowship Block until Unlock
- * Formats), the bot's deck (a random FotR starter or one of the player's), the player's deck, Create Table and the
- * result. `created` reports a table created (the overlay closes; the game opens from the hall).
+ * Play ▸ Play Against Bots (CreateBotTable, #create-bot-table): the blurb, the format (Fellowship Block to start
+ * with), which bot (BOTS, the weakest first), the bot's deck (a random FotR starter or one of the player's), the
+ * player's deck, Create Table and the result. `created` reports a table created (the overlay closes; the game opens
+ * from the hall).
  *
- * DOM contract: `gd-bot-form.gd-play-form` holding `h1`, `div.gd-play-form__blurb`, the format row (with
- * `button.gd-play-form__unlock` until unlocked and `select[data-field=format]`, disabled until then), its format (i),
+ * DOM contract: `gd-bot-form.gd-play-form` holding `h1`, `div.gd-play-form__blurb`, the format row
+ * (`select[data-field=format]`), its format (i), the bot row (`select[data-field=bot]`),
  * `gd-deck-picker[data-deck-for=bot]` (no library), `gd-deck-picker[data-deck-for=player]`,
  * `button.gd-play-form__create` and `gd-result-box`.
  */
@@ -35,17 +36,7 @@ import { ResultBoxComponent } from './result-box.component';
           i
         </button>
       </div>
-      @if (!overlay.botFormatsUnlocked()) {
-        <button type="button" class="gd-play-form__unlock" (click)="overlay.unlockBotFormats()">
-          {{ w.UNLOCK_FORMATS }}
-        </button>
-      }
-      <select
-        class="gd-play-form__field"
-        data-field="format"
-        [disabled]="!overlay.botFormatsUnlocked()"
-        (change)="format.set(value($event))"
-      >
+      <select class="gd-play-form__field" data-field="format" (change)="format.set(value($event))">
         @for (option of tables.formats(); track option.code) {
           <option [value]="option.code" [selected]="option.code === format()">{{ option.name }}</option>
         }
@@ -54,6 +45,14 @@ import { ResultBoxComponent } from './result-box.component';
     @if (help.shown('format')) {
       <gd-format-info [info]="tables.formatInfo(format() || null)" (helpLink)="helpLink.emit($event)" />
     }
+    <div class="gd-play-form__row">
+      <div class="gd-play-form__label">{{ w.CHOOSE_BOT }}</div>
+      <select class="gd-play-form__field" data-field="bot" (change)="bot.set(value($event))">
+        @for (option of w.BOTS; track option.name) {
+          <option [value]="option.name" [selected]="option.name === bot()">{{ option.label }}</option>
+        }
+      </select>
+    </div>
     <gd-deck-picker
       data-deck-for="bot"
       [label]="w.BOT_DECK"
@@ -89,6 +88,7 @@ export class BotFormComponent {
   protected readonly value = fieldValue;
 
   protected readonly format = signal(this.overlay.botFormat(null));
+  protected readonly bot = signal(words.BOTS[0].name);
   protected readonly deck = signal<HallDeckChoice | null>(null);
   protected readonly botDeck = signal<HallDeckChoice | null>(null);
   private deckByHand = false;
@@ -116,6 +116,7 @@ export class BotFormComponent {
     const close = await this.tables.createBot({
       format: this.format(),
       deck: this.deck(),
+      bot: this.bot(),
       botDeck: this.botDeck()?.name ?? '',
     });
     if (close) {

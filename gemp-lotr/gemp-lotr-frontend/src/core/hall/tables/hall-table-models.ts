@@ -103,6 +103,8 @@ export interface CasualTableForm {
 export interface BotTableForm {
   readonly format: string;
   readonly deck: HallDeckChoice | null;
+  /** The bot's account name (play-messages BOTS). */
+  readonly bot: string;
   /** The bot's deck name; "" = a random FotR starter. */
   readonly botDeck: string;
 }

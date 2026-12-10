@@ -43,7 +43,7 @@ import { HallTablesApi } from './hall-tables-api.service';
 export const AGE_REFRESH_MS = 1000;
 /** The fanfare when a game starts (hall.html #gamestart). */
 export const GAME_START_SOUND = '/gemp-lotr/src/assets/fanfare_x.mp3';
-/** The bot plays Fellowship Block unless the player unlocks the other formats (CreateBotTable). */
+/** The format the bot's form starts on (CreateBotTable). */
 export const BOT_DEFAULT_FORMAT = 'fotr_block';
 
 /** Cookies the Casual form remembers its choices in (CreateUnrankedTable). */
@@ -351,6 +351,7 @@ export class HallTablesService {
         format: form.format,
         deckName: form.deck.name,
         deckSource: form.deck.source,
+        botName: form.bot,
         botDeckName: form.botDeck,
         isPrivate: false,
       }),

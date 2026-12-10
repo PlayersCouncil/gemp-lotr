@@ -102,14 +102,14 @@ export const BOT_BLURB =
   '<i>will</i> self-corrupt, for example.</li></ul>' +
   "Please report a bug for any matches where you encounter a crash or other concession by the bot.  But don't bother " +
   'reporting bad gameplay; we already know they are dumb. :)';
-export const UNLOCK_FORMATS = 'Unlock Formats';
+export const CHOOSE_BOT = 'Choose Bot:';
+/** The bots to choose from, weakest first: the server's account name for each (BotProfile.java) and how it is listed. */
+export const BOTS: readonly { readonly name: string; readonly label: string }[] = [
+  { name: '~Snaga-bot', label: 'Snaga - Pathetic' },
+  { name: '~Goblin-bot', label: 'Goblin - Easy' },
+  { name: '~Uruk-bot', label: 'Uruk - Medium' },
+];
 export const BOT_DECK = 'Bot Deck:';
-export const DRAGONS_TITLE = 'Here There Be Dragons';
-export const DRAGONS_TEXT =
-  'WARNING: The bots have only been trained on starters from FOTR block.  As such, they are likely to break when ' +
-  'presented with unfamiliar mechanics, which may be as novel as threats or site manipulation, or as mundane as ' +
-  "'assigning allies to skirmishes'.<br/><br/>Use formats beyond Fellowship Block at your own risk, and do not be " +
-  'surprised if they break.';
 
 // ---- Casual (CreateUnrankedTable, #create-unranked-table) ----
 

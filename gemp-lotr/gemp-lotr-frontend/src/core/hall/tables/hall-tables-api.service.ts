@@ -36,11 +36,12 @@ export class HallTablesApi {
     return this.call('/hall', { ...form });
   }
 
-  /** POST /hall/solo: a game against the bot; botDeckName "" = a random FotR starter. */
+  /** POST /hall/solo: a game against the bot named (BOTS); botDeckName "" = a random FotR starter. */
   createSoloTable(form: {
     format: string;
     deckName: string;
     deckSource: HallDeckSource;
+    botName: string;
     botDeckName: string;
     isPrivate: boolean;
   }): Observable<TableCallResult> {

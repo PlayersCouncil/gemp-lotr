@@ -65,7 +65,7 @@ timer, desc` (the invitee on invite-only), `isPrivate, isInviteOnly`. Success cl
   (no such player, playing yourself, invalid deck, "Failed to create table. Please try again later.").
 - "Invite to table" in the chat user list (contract C1): the Casual form invite-only for that player
   (`requestInvite`, bare name; `invitee`).
-- **Bot** (`createBot`): format (Fellowship Block, `fotr_block`, unless "unlock" — view), your deck, the bot's deck
+- **Bot** (`createBot`): format (Fellowship Block, `fotr_block`, to start with), the bot (`botName`), your deck, the bot's deck
   ("" = "Random FotR Starter"); POST `/hall/solo` with `isPrivate=false`. "You must select a deck for you to use …".
 - Join Table: the Join dialog (`play/JoinDialog`) refreshes the decks; "You must select a deck …"; POST `/hall/{id}`
   with `deckName, deckSource`; success closes it (the game opens from the hall when it starts).

@@ -145,6 +145,11 @@ public class LotroServer extends AbstractServer {
         return _botService.hasBotParticipant(format);
     }
 
+    /** One of the bot's own decks for this format ({@link #botHasOwnDeck}), for a bot chosen by name to play. */
+    public com.gempukku.lotro.logic.vo.LotroDeck botOwnDeck(LotroFormat format) {
+        return _botService.getBotParticipant(format).getLotroDeck();
+    }
+
     public LotroGameMediator createNewGame(String tournamentName, final LotroGameParticipant[] participants, GameSettings gameSettings, GameExtraInfo extraInfo) {
         _lock.writeLock().lock();
         try {

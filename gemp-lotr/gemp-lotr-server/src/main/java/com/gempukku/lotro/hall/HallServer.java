@@ -364,6 +364,15 @@ public class HallServer extends AbstractServer {
      * Deck Library deck); the bot's deck, when one is named, is always one of the player's own decks.
      */
     public void createNewSoloTable(String type, Player player, Player deckOwner, String deckName, String botDeckName, boolean isPrivate) throws  HallException {
+        createNewSoloTable(type, player, deckOwner, deckName, botDeckName, null, isPrivate);
+    }
+
+    /**
+     * The same against the bot of that name (one of BotProfile.ALL); with no name, the bot there has always been:
+     * ~bot with a deck named for it, a starter bot without.
+     */
+    public void createNewSoloTable(String type, Player player, Player deckOwner, String deckName, String botDeckName,
+                                   String botName, boolean isPrivate) throws  HallException {
         if (_shutdown)
             throw new HallException("Server is in shutdown mode. Server will be restarted after all running games are finished.");
 
@@ -382,11 +391,20 @@ public class HallServer extends AbstractServer {
                     + ". Choose a Bot Deck for it to play, or a format the bot has decks for.");
         }
 
+        String bot = BotService.GENERAL_BOT_NAME;
+        if (botName != null && !botName.isEmpty()) {
+            if (!com.gempukku.lotro.bots.BotProfile.isNamed(botName))
+                throw new HallException("There is no bot named " + botName + ".");
+            bot = botName;
+            if (botDeck == null) // the bot's own deck for the format, which that bot plays under its own name
+                botDeck = _lotroServer.botOwnDeck(gameSettings.format());
+        }
+
         _hallDataAccessLock.writeLock().lock();
         try {
             final GameTable table = tableHolder.createTable(player, gameSettings, lotroDeck);
             if (table != null)
-                createGameFromTable(table, botDeck);
+                createGameFromTable(table, botDeck, bot);
 
             hallChanged();
         } finally {
@@ -1044,13 +1062,13 @@ public class HallServer extends AbstractServer {
     }
 
     private void createGameFromTable(GameTable gameTable) {
-        createGameFromTable(gameTable, null);
+        createGameFromTable(gameTable, null, BotService.GENERAL_BOT_NAME);
     }
 
-    private void createGameFromTable(GameTable gameTable, LotroDeck botDeck) {
+    private void createGameFromTable(GameTable gameTable, LotroDeck botDeck, String botName) {
         Set<LotroGameParticipant> players = new HashSet<>(gameTable.getPlayers());
         if (botDeck != null) {
-            players.add(new LotroGameParticipant(BotService.GENERAL_BOT_NAME, botDeck));
+            players.add(new LotroGameParticipant(botName, botDeck));
         }
         LotroGameParticipant[] participants = players.toArray(new LotroGameParticipant[0]);
         if (GameSeed.isSeeded()) {

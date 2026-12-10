@@ -14,14 +14,20 @@ describe('BotFormComponent (Play ▸ Play Against Bots, CreateBotTable.js)', () 
 
   afterEach(() => hall.finish());
 
-  it('unlocks the formats, and plays the bot with the decks chosen', async () => {
+  it('offers every format and the three bots, and plays the bot chosen with the decks chosen', async () => {
     const play = await openPlayOverlay(hall, 'bot');
     const format = play.one<HTMLSelectElement>('[data-field=format]');
-    expect(format.disabled).toBe(true);
-    await play.click('.gd-play-form__unlock');
     expect(format.disabled).toBe(false);
     expect(play.el.querySelector('.gd-play-form__unlock')).toBeNull();
     await play.set('[data-field=format]', 'movie');
+    const bot = play.one<HTMLSelectElement>('[data-field=bot]');
+    expect(Array.from(bot.options, (o) => o.textContent?.trim())).toEqual([
+      'Snaga - Pathetic',
+      'Goblin - Easy',
+      'Uruk - Medium',
+    ]);
+    expect(bot.value).toBe('~Snaga-bot');
+    await play.set('[data-field=bot]', '~Uruk-bot');
     const botDeck = play.one<HTMLSelectElement>('[data-deck-for=bot] [data-deck=player]');
     expect(botDeck.options[0]?.textContent?.trim()).toBe(RANDOM_STARTER);
     await play.set('[data-deck-for=bot] [data-deck=player]', 'Test + deck & co');
@@ -32,6 +38,7 @@ describe('BotFormComponent (Play ▸ Play Against Bots, CreateBotTable.js)', () 
       format: 'movie',
       deckName: 'Starter',
       deckSource: 'library',
+      botName: '~Uruk-bot',
       botDeckName: 'Test + deck & co',
     });
     req.flush('<result>OK</result>');
