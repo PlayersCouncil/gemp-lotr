@@ -647,8 +647,9 @@ Heeding, the mulligan rule and the site rule are the other instance's (`bots/sha
 rule as written takes the action of whatever site the bot stands at, which is wrong or idle on the later paths;
 Uruk has it for site 1 only, on Ketura's word that using the first site is a must (in Fellowship block it plays
 the companion a deck was built to fetch there). Uruk with the rule against Uruk without: Fellowship block
-48.6% +- 4.7 (256 games), Movie block 49.6% +- 4.4, Expanded 48.4% +- 3.2 (128 each): no difference a bot
-match can see, so it is on as how the game is played, not as a measured gain. Left to its council Uruk took The Prancing Pony's action in half
+48.6% +- 4.7 (256 games), Movie block 49.6% +- 4.4, Expanded 48.4% +- 3.2, Towers standard 54.3% +- 5.6,
+Movie block (PC) 52.3% +- 6.3 (128 each): no difference a bot match can see, so it is on as how the game is
+played, not as a measured gain. Left to its council Uruk took The Prancing Pony's action in half
 the turns it was offered (33 of 59 and 30 of 60 in two runs) and found it worth -0.3 to -0.5 points against
 passing. Two more rules exist as wrappers and are not dials, because measured they do not make these bots better:
 bidding to go second (two or three points against the shipped bot, nothing against an equal, and among people the
