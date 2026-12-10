@@ -27,8 +27,19 @@ Held-out decks from people's GEMP games, bots against bots (+- is two standard e
 | council against the notes bot | 78.5% +- 5.1 (Fellowship side only) | 83.0% +- 5.1 |
 | council against the council of 8 December | 69.2% +- 5.4 | |
 
-The council's fellowship is lost in 1.6 to 4.7% of its turns in those matches; people lose theirs in 2 to 4% of
-the turns begun at sites 4 to 7. The shipped bot's is lost in 16.6% (Fellowship block, against the council).
+Fellowships lost, by the site the turn began at (each bot's own turns; the opponent is a bot, and a person's
+Shadow is likely harder to live through):
+
+| site | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| people, Fellowship block, first moves | 0.4% | 0.5% | 0.7% | 3.2% | 2.0% | 3.8% | 6.5% | 21.8% |
+| council against the notes bot, Fellowship block (1,093 turns) | 0.0% | 0.6% | 1.1% | 1.3% | 1.4% | 9.5% | 9.0% | 14.6% |
+| council against the notes bot, all formats (1,416 turns) | 0.0% | 0.4% | 0.9% | 2.3% | 5.5% | 7.0% | 8.4% | 18.2% |
+| the notes bot in that last match | 0.4% | 1.2% | 3.3% | 12.8% | 10.5% | 18.9% | 16.4% | |
+| the shipped bot against the council, Fellowship block | 6.0% | 6.7% | 23.2% | 31.1% | 14.1% | 30.8% | 28.0% | |
+
+On 8 December the council lost 18% of its turns begun at site 4 and 46% at site 8. Against a bot it now lives
+as people do through site 5 and dies about twice as often at sites 6 and 7.
 
 What is not known: how any of it plays against a person. Every number here is a bot against a bot, and it has
 not been run in a running server, only seated through `BotService` at a real mediator in tests.
