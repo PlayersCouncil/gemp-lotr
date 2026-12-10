@@ -15,14 +15,14 @@ import com.gempukku.lotro.bots.simulation.GameCopier;
 import com.gempukku.lotro.framework.LoadedLibraries;
 import com.gempukku.lotro.game.state.GameCommunicationChannel;
 import com.gempukku.lotro.logic.decisions.AwaitingDecision;
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
 import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.Assert.*;
 
 /**
  * The council bot at a real table: a game run by a mediator, with a player's channel listening, as on the server.
@@ -52,21 +52,21 @@ public class CouncilBotMediatorTest {
         sitting.mediator.startGame();
         for (int answers = 0; answers < 3000 && !sitting.mediator.isFinished(); answers++) {
             String player = sitting.asked();
-            assertNotNull(player, "nobody is asked and the game is not over");
+            assertNotNull("nobody is asked and the game is not over", player);
             AwaitingDecision decision = sitting.mediator.awaitingDecision(player);
             String before = sitting.board();
             String answer = bots.get(player).chooseAction(sitting.mediator.getGame().getGameState(), decision,
                     new AssignmentLegality(sitting.mediator.getGame()));
-            assertEquals(before, sitting.board(), "choosing an answer changed the table");
-            assertSame(decision, sitting.mediator.awaitingDecision(player), "choosing an answer answered the game itself");
+            assertEquals("choosing an answer changed the table", before, sitting.board());
+            assertSame("choosing an answer answered the game itself", decision, sitting.mediator.awaitingDecision(player));
             sitting.mediator.botAnswered(player, decision.getAwaitingDecisionId(), answer);
         }
         System.out.println("game at a mediator: " + sitting.endings + ", council sat " + (CouncilBot.considered.get() - consideredBefore)
                 + " times, " + CouncilBot.playOuts.get() + " play-outs, " + CouncilBot.changed.get() + " answers changed");
-        assertTrue(sitting.mediator.isFinished(), "the game did not end");
-        assertEquals(1, sitting.endings.size(), sitting.endings.toString());
-        assertTrue(CouncilBot.considered.get() > consideredBefore + 2, "the council hardly sat");
-        assertEquals(failedBefore, CouncilBot.failed.get(), "copies of the game that could not be played");
+        assertTrue("the game did not end", sitting.mediator.isFinished());
+        assertEquals(sitting.endings.toString(), 1, sitting.endings.size());
+        assertTrue("the council hardly sat", CouncilBot.considered.get() > consideredBefore + 2);
+        assertEquals("copies of the game that could not be played", failedBefore, CouncilBot.failed.get());
     }
 
     @Test
@@ -164,11 +164,11 @@ public class CouncilBotMediatorTest {
         }
         System.out.println("solo game: " + endings + ", council sat " + (CouncilBot.considered.get() - consideredBefore)
                 + " times, longest " + CouncilBot.longest.get() / 1_000_000 + " ms");
-        assertTrue(mediator.isFinished(), "the game did not end");
-        assertEquals(1, endings.size(), endings.toString());
-        assertFalse(endings.get(0).contains("stuck") || endings.get(0).contains("loop"), endings.get(0));
-        assertTrue(CouncilBot.considered.get() > consideredBefore + 2, "the council hardly sat");
-        assertEquals(failedBefore, CouncilBot.failed.get(), "copies of the game that could not be played");
-        assertTrue(CouncilBot.longest.get() < 4_000_000_000L, "a decision was thought over for longer than a table waits");
+        assertTrue("the game did not end", mediator.isFinished());
+        assertEquals(endings.toString(), 1, endings.size());
+        assertFalse(endings.get(0), endings.get(0).contains("stuck") || endings.get(0).contains("loop"));
+        assertTrue("the council hardly sat", CouncilBot.considered.get() > consideredBefore + 2);
+        assertEquals("copies of the game that could not be played", failedBefore, CouncilBot.failed.get());
+        assertTrue("a decision was thought over for longer than a table waits", CouncilBot.longest.get() < 4_000_000_000L);
     }
 }
