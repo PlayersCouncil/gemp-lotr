@@ -24,7 +24,7 @@ Held-out decks from people's GEMP games, bots against bots (+- is two standard e
 |---|---|---|
 | notes bot against the shipped bot | 81.3% +- 1.9 | 67.2% +- 3.5 |
 | council (notes inside) against the shipped bot | 94.4% +- 2.8 | 81.5% +- 5.5 |
-| council against the notes bot | 78.5% +- 5.1 (Fellowship side only) | 83.0% +- 5.1 |
+| council against the notes bot | 82.1% +- 4.7 | 83.0% +- 5.1 |
 | council against the council of 8 December | 69.2% +- 5.4 | |
 
 Fellowships lost, by the site the turn began at (each bot's own turns; the opponent is a bot, and a person's
@@ -601,6 +601,12 @@ system property of the same name (`-Dbot.council=...`) stands in for the environ
 fails if the properties file reads a variable that `docker/.env.example` does not list. What is left as `-D` flags
 only (`council.worlds`, `notes.least`, `council.cards` and the like) is the harness's: experiment settings for
 `bot-vs-bot.sh`, which a server has no use for.
+
+With the server's limit on (`millis=1500`) the harness plays as well as without it (94.0% +- 2.8 against the
+shipped bot, 82.1% +- 4.7 against the notes bot, 252 games each, all formats), and of 39,114 decisions thought
+over the longest took 1.74 seconds and none four: a play-out in hand when the limit passes is finished, and none
+ran away. (With no limit, four worlds and ten assignments, two games in 586 did hang in an assignment for a
+minute. The limit is what a server must not run without, and `BotService` sets it when the options do not.)
 
 `CouncilBotMediatorTest` plays whole games at a real mediator, two of them seated through `BotService` and asked on
 the mediator's own bot thread (one with the race judge and the notes). It has not been run in a running server.
