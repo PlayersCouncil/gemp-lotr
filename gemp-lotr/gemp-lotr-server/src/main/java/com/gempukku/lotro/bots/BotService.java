@@ -189,8 +189,10 @@ public class BotService {
      */
     private BotPlayer newBot(String name) {
         FotrStarterBot bot = plainBot(name);
+        // Alone, it does not take an action the game marks as doing nothing (Ketura, 2026-12-10); its models are
+        // not shown the mark.  A council has its own way with marked actions.
         if (council == null)
-            return bot;
+            return new com.gempukku.lotro.bots.shape.Heed(bot, Map.of());
         return new CouncilBot(bot, council.judge(), council.copier(), this::plainBot, council.belief(), council.options());
     }
 
