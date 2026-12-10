@@ -98,19 +98,23 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                           int opening, int late, int confirm, int refine, String run, String runFrom, String veto,
                           int checkWorlds, int plan, String skip, String bid, String seat, String marginal, int reply,
                           String replyIn, int sound, String side, double build, int stay) {
-        /** The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. */
+        /**
+         * The defaults, each of which a system property council.&lt;name&gt; changes for the whole run. They are what
+         * measured best on the second day (COUNCIL-NOTES.md): Ketura's assigning rules held, each Fellowship answer
+         * tried alone, "another move?" answered by its price on the board as it stands and taken where it is free.
+         */
         public static final Options DEFAULT = new Options(Integer.getInteger("council.worlds", 3),
                 Integer.getInteger("council.answers", 5), Integer.getInteger("council.assignments", 7),
                 Double.parseDouble(System.getProperty("council.margin", "0.02")), Integer.getInteger("council.perGame", 400),
                 Integer.getInteger("council.millis", 0), Integer.getInteger("council.opening", 0),
                 Integer.getInteger("council.late", 0), Integer.getInteger("council.confirm", 0),
-                Integer.getInteger("council.refine", 0), System.getProperty("council.run", "search"),
-                System.getProperty("council.runFrom", "rule"), System.getProperty("council.veto", "-1"),
+                Integer.getInteger("council.refine", 0), System.getProperty("council.run", "price"),
+                System.getProperty("council.runFrom", "rule"), System.getProperty("council.veto", "0"),
                 Integer.getInteger("council.checkWorlds", 6), Integer.getInteger("council.plan", 0),
                 System.getProperty("council.skip", ""), System.getProperty("council.bid", "inner"),
-                System.getProperty("council.seat", "inner"), System.getProperty("council.marginal", ""),
+                System.getProperty("council.seat", "inner"), System.getProperty("council.marginal", "FELLOWSHIP"),
                 Integer.getInteger("council.reply", 0), System.getProperty("council.replyIn", ""),
-                Integer.getInteger("council.sound", 0), System.getProperty("council.side", ""),
+                Integer.getInteger("council.sound", 1), System.getProperty("council.side", ""),
                 Double.parseDouble(System.getProperty("council.build", "-1")), Integer.getInteger("council.stay", 1));
 
         /** These options with those in {@code text} ("worlds=5&answers=8") changed; names it does not know are left to the caller. */

@@ -86,19 +86,34 @@ public class CouncilBotMediatorTest {
      */
     @Test
     public void satByTheServerItAnswersInTimeAndPlaysTheGameOut() throws Exception {
-        File judge = new File("../bot-models/council.json");
-        System.setProperty(BotService.COUNCIL_PROPERTY, (judge.exists() ? judge : new File("bot-models/council.json")).getPath());
+        satByTheServer("council.json", null);
+    }
+
+    /** The same with the race judge, and the notes bot as what the council wraps and what plays its copies (-Dbot.notes). */
+    @Test
+    public void satByTheServerWithItsNotesItAnswersInTimeAndPlaysTheGameOut() throws Exception {
+        satByTheServer("council-race.json", "council-notes.json");
+    }
+
+    private static void satByTheServer(String judgeName, String notesName) throws Exception {
+        File judge = new File("../bot-models/" + judgeName);
+        if (!judge.exists())
+            judge = new File("bot-models/" + judgeName);
+        System.setProperty(BotService.COUNCIL_PROPERTY, judge.getPath());
+        if (notesName != null)
+            System.setProperty(BotService.NOTES_PROPERTY, new File(judge.getParentFile(), notesName).getPath());
         BotService service;
         try {
             service = new BotService(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary,
                     org.mockito.Mockito.mock(com.gempukku.lotro.db.PlayerDAO.class));
         } finally {
             System.clearProperty(BotService.COUNCIL_PROPERTY);
+            System.clearProperty(BotService.NOTES_PROPERTY);
         }
         // the server finds its models in the folder it is started in; a test is started somewhere else
         java.lang.reflect.Field registry = BotService.class.getDeclaredField("modelRegistry");
         registry.setAccessible(true);
-        File models = judge.exists() ? judge.getParentFile() : new File("bot-models");
+        File models = judge.getParentFile();
         for (var trainer : BotService.allTrainers()) {
             var model = com.gempukku.lotro.bots.rl.fotrstarters.models.ModelIO.loadModel(models, trainer.getClass());
             if (model != null)
