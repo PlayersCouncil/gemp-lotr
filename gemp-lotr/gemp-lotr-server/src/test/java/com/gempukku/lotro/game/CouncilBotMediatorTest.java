@@ -81,9 +81,150 @@ public class CouncilBotMediatorTest {
     }
 
     /**
+     * A council whose copies are slow to play (each answer of the bot playing them takes a quarter of a second) and
+     * which has no time limit of its own: told to answer within a second, it does, with an answer the game takes,
+     * and the thinking it left behind stops instead of running on.
+     */
+    @Test
+    public void answersInTimeWithItsBestSoFarWhenItsCopiesAreSlow() throws Exception {
+        MediatorSitting sitting = new MediatorSitting();
+        GameCopier copier = new GameCopier(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary);
+        com.gempukku.lotro.bots.BotRandom.use(new Random(3));
+        Random chance = new Random(7);
+        BotPlayer slow = new CouncilBot(new RandomDecisionBot("Alice", chance), judge(), copier,
+                name -> new RandomDecisionBot(name, new Random(11)) {
+                    @Override
+                    public String chooseAction(com.gempukku.lotro.game.state.GameState gs, AwaitingDecision d) {
+                        try {
+                            Thread.sleep(250);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        return super.chooseAction(gs, d);
+                    }
+                }, Belief.KNOWS_DECK, new CouncilBot.Options(3, 5, 5, 0.02,
+                400, 0, 0, 0, 0, 0, "never", "rule", "0", 2, 1, "", "0", "rule", "FELLOWSHIP", 0, "", 1, "", -1, 1))
+                .answerWithin(1000);
+        Map<String, BotPlayer> bots = Map.of("Alice", slow, "Bob", new RandomDecisionBot("Bob", chance));
+        long cutShortBefore = CouncilBot.cutShort.get(), longestAsked = 0;
+
+        sitting.mediator.startGame();
+        for (int answers = 0; answers < 400 && !sitting.mediator.isFinished() && CouncilBot.cutShort.get() < cutShortBefore + 3; answers++) {
+            String player = sitting.asked();
+            assertNotNull("nobody is asked and the game is not over", player);
+            AwaitingDecision decision = sitting.mediator.awaitingDecision(player);
+            long asked = System.nanoTime();
+            String answer = bots.get(player).chooseAction(sitting.mediator.getGame().getGameState(), decision,
+                    new AssignmentLegality(sitting.mediator.getGame()));
+            longestAsked = Math.max(longestAsked, System.nanoTime() - asked);
+            assertSame("choosing an answer answered the game itself", decision, sitting.mediator.awaitingDecision(player));
+            sitting.mediator.botAnswered(player, decision.getAwaitingDecisionId(), answer);
+            assertNotSame("the answer was not taken: " + answer, decision, sitting.mediator.awaitingDecision(player));
+        }
+        assertTrue("no answer was cut short: the copies were not slow enough for the test to mean anything",
+                CouncilBot.cutShort.get() > cutShortBefore);
+        assertTrue("an answer took " + longestAsked / 1_000_000 + " ms where it was to take a second",
+                longestAsked < 2_000_000_000L);
+        // the thinking left behind stops at its next step: no play-out is begun a moment later
+        Thread.sleep(1500);
+        long playOuts = CouncilBot.playOuts.get();
+        Thread.sleep(1500);
+        assertEquals("thinking that was abandoned went on playing copies", playOuts, CouncilBot.playOuts.get());
+        System.out.println("slow copies: " + (CouncilBot.cutShort.get() - cutShortBefore) + " answers cut short, the longest wait "
+                + longestAsked / 1_000_000 + " ms");
+    }
+
+    /**
      * As the server seats it: a solo game against the bot BotService makes for a profile's name, asked on a thread
      * of its own by the mediator's listener while the person's seat answers on this one.
      */
+    /**
+     * The game goes on as soon as the bot has answered, so thinking that is left behind must not be reading it: a
+     * game asked a question by two threads at once is left broken. Here the reading of the played game is held up
+     * (the table's lock for readers takes most of a second to give) past the time the bot is to answer in. The
+     * answer waits for that reading to end, and nothing reads the game once the answer is given.
+     */
+    @Test
+    public void givesNoAnswerWhileItsThinkingStillReadsThePlayedGame() throws Exception {
+        MediatorSitting sitting = new MediatorSitting();
+        GameCopier copier = new GameCopier(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary);
+        com.gempukku.lotro.bots.BotRandom.use(new Random(3));
+        Random chance = new Random(7);
+        java.util.concurrent.atomic.AtomicInteger reading = new java.util.concurrent.atomic.AtomicInteger(),
+                readings = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.locks.Lock heldUp = new java.util.concurrent.locks.Lock() {
+            @Override
+            public void lock() {
+                readings.incrementAndGet();
+                if (reading.getAndIncrement() == 0)
+                    try {
+                        Thread.sleep(700);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+            }
+
+            @Override
+            public void unlock() {
+                reading.decrementAndGet();
+            }
+
+            @Override
+            public void lockInterruptibly() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public boolean tryLock() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public boolean tryLock(long time, java.util.concurrent.TimeUnit unit) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public java.util.concurrent.locks.Condition newCondition() {
+                throw new UnsupportedOperationException();
+            }
+        };
+        CouncilBot council = new CouncilBot(new RandomDecisionBot("Alice", chance), judge(), copier,
+                name -> new RandomDecisionBot(name, new Random(11)), Belief.KNOWS_DECK, new CouncilBot.Options(3, 5, 5, 0.02,
+                400, 200, 0, 0, 0, 0, "never", "rule", "0", 2, 1, "", "0", "rule", "FELLOWSHIP", 0, "", 1, "", -1, 1))
+                .answerWithin(250);
+        council.readLiveGameUnder(heldUp);
+        Map<String, BotPlayer> bots = Map.of("Alice", council, "Bob", new RandomDecisionBot("Bob", chance));
+        long cutShortBefore = CouncilBot.cutShort.get();
+        int heldUpAnswers = 0;
+
+        sitting.mediator.startGame();
+        for (int answers = 0; answers < 400 && !sitting.mediator.isFinished() && heldUpAnswers < 3; answers++) {
+            String player = sitting.asked();
+            assertNotNull("nobody is asked and the game is not over", player);
+            AwaitingDecision decision = sitting.mediator.awaitingDecision(player);
+            int readingsBefore = readings.get();
+            long asked = System.nanoTime();
+            String answer = bots.get(player).chooseAction(sitting.mediator.getGame().getGameState(), decision,
+                    new AssignmentLegality(sitting.mediator.getGame()));
+            long took = (System.nanoTime() - asked) / 1_000_000;
+            assertEquals("the answer was given while the thinking was still reading the game", 0, reading.get());
+            int readingsAtAnswer = readings.get();
+            if (readingsAtAnswer > readingsBefore) {
+                heldUpAnswers++;
+                assertTrue("the answer came after " + took + " ms, before the reading of the game (700 ms) had ended", took >= 700);
+                Thread.sleep(300); // thinking left behind has had its chance to read the game again
+            }
+            assertEquals("the game was read after the answer was given", readingsAtAnswer, readings.get());
+            assertEquals("the game was being read after the answer was given", 0, reading.get());
+            sitting.mediator.botAnswered(player, decision.getAwaitingDecisionId(), answer);
+            assertNotSame("the answer was not taken: " + answer, decision, sitting.mediator.awaitingDecision(player));
+        }
+        assertEquals("the council never read the game: the test means nothing", 3, heldUpAnswers);
+        assertTrue("no answer was cut short: the reading was not slow enough for the test to mean anything",
+                CouncilBot.cutShort.get() > cutShortBefore);
+    }
+
     @Test
     public void urukSatByTheServerAnswersInTimeAndPlaysTheGameOut() throws Exception {
         satByTheServer(com.gempukku.lotro.bots.BotProfile.URUK.name());

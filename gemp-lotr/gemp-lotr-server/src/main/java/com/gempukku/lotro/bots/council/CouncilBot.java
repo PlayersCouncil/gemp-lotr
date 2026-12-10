@@ -212,7 +212,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 || !(gs.getGame() instanceof DefaultLotroGame) || GameCopier.isCopy(gs.getGame()))
             return own;
         long asked = System.nanoTime();
-        Sitting sitting = new Sitting(options.millis() > 0 ? asked + options.millis() * 1_000_000L : Long.MAX_VALUE, own);
+        Sitting sitting = new Sitting(options.millis() > 0 ? asked + options.millis() * 1_000_000L : Long.MAX_VALUE, own, liveGame);
         try {
             if (answerWithin <= 0)
                 return thinkOver(gs, d, own, sitting);
@@ -220,6 +220,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             // at Options.millis, but only between the steps of a play-out, and on some boards one step of a copy
             // takes seconds; a bot that has not answered when the table's own patience runs out loses the game.
             // What is given then is the best answer so far (the wrapped bot's own, until a copy has said otherwise).
+            // The game goes on as soon as the answer is given, so the thinking left behind must not be reading it:
+            // see Sitting.abandon.
             Random luck = BotRandom.current();
             java.util.concurrent.Future<String> thought = THINKING.submit(() -> {
                 Random before = BotRandom.use(luck);
@@ -232,15 +234,15 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             try {
                 return thought.get(answerWithin, java.util.concurrent.TimeUnit.MILLISECONDS);
             } catch (java.util.concurrent.TimeoutException e) {
-                sitting.abandoned = true;
+                sitting.abandon();
                 cutShort.incrementAndGet();
                 return sitting.guess;
             } catch (InterruptedException e) {
-                sitting.abandoned = true;
+                sitting.abandon();
                 Thread.currentThread().interrupt();
                 return sitting.guess;
             } catch (java.util.concurrent.ExecutionException e) {
-                sitting.abandoned = true;
+                sitting.abandon();
                 if (failed.getAndIncrement() < 3)
                     e.getCause().printStackTrace(System.out);
                 return sitting.guess;
@@ -257,6 +259,11 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * One decision being thought over. {@code deadline}: when no new play-out is begun and one in hand is given up
      * ({@link Options#millis}). {@code abandoned}: the answer has been given without waiting for the thinking to end,
      * which must then stop and touch nothing of the game being played. {@code guess}: the best answer so far.
+     * <p>
+     * The game being played is not the thinking's own: once the answer is given it goes on, on another thread, and a
+     * game asked a question by two threads at once is left broken (what it is working out is kept in the game). So
+     * the thinking reads it only between {@link #reads} and {@link #hasRead}, which is before its copy of the game is
+     * made, and everything after that is asked of the copy; and {@link #abandon} waits for such a reading to end.
      */
     private static final class Sitting {
         final long deadline;
@@ -267,10 +274,47 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         int ownAt = -1;
         double needed;
 
-        Sitting(long deadline, String own) {
+        /** Held by the thinking while it reads the game being played. */
+        private final java.util.concurrent.locks.ReentrantLock reading = new java.util.concurrent.locks.ReentrantLock();
+        /** The table's own lock for those who read its game, if the game is at a table. */
+        private final java.util.concurrent.locks.Lock table;
+
+        Sitting(long deadline, String own, java.util.concurrent.locks.Lock table) {
             this.deadline = deadline;
             this.own = own;
             this.guess = own;
+            this.table = table;
+        }
+
+        /** Before the thinking reads the game being played. False once the answer has been given: it must not. */
+        boolean reads() {
+            reading.lock();
+            if (abandoned) {
+                reading.unlock();
+                return false;
+            }
+            if (table != null)
+                table.lock();
+            return true;
+        }
+
+        /** The thinking has read what it needs of the game being played (its copy is made), or has ended. */
+        void hasRead() {
+            if (!reading.isHeldByCurrentThread())
+                return;
+            if (table != null)
+                table.unlock();
+            reading.unlock();
+        }
+
+        /**
+         * The answer is given without the thinking. When this returns the game being played is not being read and
+         * will not be: a reading under way is waited for (it is short: the copy is what takes the thinking's time).
+         */
+        void abandon() {
+            abandoned = true;
+            reading.lock();
+            reading.unlock();
         }
 
         boolean over() {
@@ -312,6 +356,20 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
 
     /** What {@link #chooseAction} does once the wrapped bot has answered: the second-move check, then the council. */
     private String thinkOver(GameState gs, AwaitingDecision d, String own, Sitting sitting) {
+        if (!sitting.reads())
+            return own;
+        try {
+            return thinkOverReading(gs, d, own, sitting);
+        } finally {
+            sitting.hasRead();
+        }
+    }
+
+    /**
+     * {@link #thinkOver} with the game being played held for reading: {@code gs} is that game until the copy of it is
+     * made ({@link #copyToThinkOn}) and the copy from then on.
+     */
+    private String thinkOverReading(GameState gs, AwaitingDecision d, String own, Sitting sitting) {
         if (!options.run().equals("search") && MoveAgain.isAsked(d)) {
             String answer = moveAgain(gs, d, own, sitting);
             if (answer != null)
@@ -337,9 +395,10 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         long t0 = System.nanoTime();
         try {
             // the one reading of the played game: every world is a copy of this copy
-            DefaultLotroGame base = snapshot((DefaultLotroGame) gs.getGame());
+            DefaultLotroGame base = copyToThinkOn(gs, sitting);
             if (base == null)
                 return own;
+            gs = base.getGameState();
             SplittableRandom luck = new SplittableRandom(BotRandom.current().nextLong());
             // how much further than the turn the answer leaves the game in a copy is played (see playOut)
             int[] horizon = {gs.getTurnNumber(), gs.getTurnNumber() == 0 ? options.opening() : 0,
@@ -484,8 +543,9 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         String taken = wants ? yes : no;
         if (checked) {
             // The board as it stands now that the site has been played: what moving costs, tried on it.
-            DefaultLotroGame base = snapshot((DefaultLotroGame) gs.getGame());
+            DefaultLotroGame base = copyToThinkOn(gs, sitting);
             if (base != null) {
+                gs = base.getGameState();
                 List<String> answers = List.of(no, yes);
                 double[] sum = new double[2], fp = new double[2], shadow = new double[2];
                 int[] n = new int[2], judged = new int[2];
@@ -684,6 +744,18 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
     private double[] judged(DefaultLotroGame copy, String me) {
         CouncilJudge.Opinion o = judge.opinion(copy, me);
         return new double[]{o.value(), o.freePeoples(), o.shadow()};
+    }
+
+    /**
+     * The copy of the played game the thinking goes on with, and the end of its reading of the played game: from here
+     * on everything is asked of the copy. Null if the game cannot be copied.
+     */
+    private DefaultLotroGame copyToThinkOn(GameState played, Sitting sitting) {
+        try {
+            return snapshot((DefaultLotroGame) played.getGame());
+        } finally {
+            sitting.hasRead();
+        }
     }
 
     /** A copy of the played game, read under the table's lock if there is one. Null if it cannot be copied. */

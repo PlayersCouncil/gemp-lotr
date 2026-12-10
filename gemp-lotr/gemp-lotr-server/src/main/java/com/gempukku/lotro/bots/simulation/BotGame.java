@@ -255,7 +255,7 @@ public final class BotGame {
         } catch (RuntimeException e) {
             StringWriter trace = new StringWriter();
             e.printStackTrace(new PrintWriter(trace));
-            String where = trace.toString().lines().skip(1).limit(3).map(String::trim).collect(Collectors.joining(" < "));
+            String where = trace.toString().lines().skip(1).limit(Integer.getInteger("bvb.traceFrames", 3)).map(String::trim).collect(Collectors.joining(" < "));
             return new Result(null, null, null, 0, total, rejected, e + " at " + where, steps);
         } finally {
             if (watchdog != null)

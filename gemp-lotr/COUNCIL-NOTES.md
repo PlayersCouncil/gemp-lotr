@@ -53,11 +53,32 @@ each other with `millis=1500` while other jobs shared the machine (fourteen game
 
 What is true of that matchup: its boards are slow to play out. With no time limit a decision there took up to 130
 seconds; with `millis=1500` and a play-out given up between steps once the time has passed, the longest of 3,729
-decisions took 9.1 seconds and two took over four. So the risk on a server is not a stalled seat but a forfeit:
-`LotroGameMediator` has a bot that has not answered within five seconds lose the game ("Bot got stuck on a
-decision"), and on boards like these Uruk would now and then. Why copies of those boards are so slow to step
-(the dumps show them in `TurnProcedure`'s optional after-responses) is not found. In the all-formats suite and the three-bot tournament (3,200 games) no decision took over four
-seconds; the longest was 1.8.
+decisions took 9.1 seconds and two took over four. What is slow is one step of a copy, not the number of steps:
+each time the thinking was caught late it was inside the engine working out a card's strength for a text that
+holds while a character of some strength can be spotted, which asks every card's strength again, several texts
+deep (from `GameStats.updateGameStats` after a step, or from a question the bot playing the copy asked). Which
+card's text it is was not looked for. In the all-formats suite and the three-bot tournament (3,200 games) no
+decision took over four seconds; the longest was 1.8.
+
+**Answering in time.** At a table `LotroGameMediator` has a bot that has not answered in time lose the game ("Bot
+got stuck on a decision"), so on boards like these Uruk would now and then have forfeited. A council seated by
+`BotService` now thinks on a thread of its own and is waited for five seconds (`BotService.ANSWERS_WITHIN_MILLIS`);
+after that the bot gives the best answer the copies have shown so far (the wrapped bot's own until a copy has
+said otherwise; "stay" while a second move is being checked), and the thinking left behind stops at its next
+step. The table's cut-off for a bot is eight seconds (`LotroGameMediator.BOT_DECISION_SECONDS`), so a bot that
+runs away still loses its game. In the harness the wait is off unless `-Dcouncil.answerWithin=<ms>` is given, and
+the summary line counts the answers cut short.
+
+The first version of this (`58fb87ff2`) broke games: 2 of 6 on that matchup ended in an
+`IndexOutOfBoundsException` inside `ModifiersLogic`. A game keeps what it is working out in itself, so it cannot
+be asked a question by two threads at once, and thinking that had passed its last check could still be reading
+the played game (there, writing its record of the sitting) when the answer was given and the game went on. Now
+the thinking reads the played game only in one guarded stretch before its copy is made and asks everything after
+that of the copy, and giving the answer early waits for that stretch to end (`CouncilBot.Sitting`). With the wait
+shortened to 1.6 seconds to force the case: before, 21 answers cut short in 8 games, one game broken and 16
+play-outs failed; after, 56 cut short in 16 games, none broken and no play-out failed. With five seconds, 8 games,
+none broken, the longest answer 4.7 seconds. A seeded run of 64 games gives the same 55 wins to 9, game for game,
+as before the change, and the same recorded sittings but for four values that differ in the fourth decimal.
 
 What is not known: how any of it plays against a person. Every number here is a bot against a bot, and it has
 not been run in a running server, only seated through `BotService` at a real mediator in tests.
