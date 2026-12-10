@@ -32,6 +32,8 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
      * used until the game calls it a loop.
      */
     private static final int REPEATS = 3;
+    /** -Dnotes.assign=inner leaves assignments to the wrapped bot even where the notes have weights for them. */
+    private static final boolean ASSIGNS = !"inner".equals(System.getProperty("notes.assign"));
     /** -Dnotes.run=inner leaves "another move?" to the wrapped bot; otherwise the notes bot answers no. */
     private static final boolean STAYS = !"inner".equals(System.getProperty("notes.run"));
 
@@ -67,6 +69,8 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
         String own = inner.chooseAction(gs, d, legality);
         if (own == null || !gs.isInit() || gs.getCurrentPhase() == null)
             return own;
+        if (ASSIGNS && notes.assign() != null && d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS)
+            return AssignmentIdeas.byWeights(gs.getGame(), getName(), d, own, notes.assign());
         asked.incrementAndGet();
         String noted;
         try {

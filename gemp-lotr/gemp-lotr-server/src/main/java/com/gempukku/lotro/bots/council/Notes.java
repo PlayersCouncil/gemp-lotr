@@ -36,7 +36,25 @@ public final class Notes {
     /** How many sightings the general note counts for beside a card's own. */
     private final double lean;
 
+    /**
+     * Weights for {@link AssignmentIdeas#FEATURES}, or null: how the Free Peoples player's assignments are told
+     * apart (scripts/council_assign.py fits them to what a council's sittings made of each assignment it tried).
+     */
+    private final double[] assign;
+
+    public double[] assign() {
+        return assign;
+    }
+
     private Notes(JSONObject file) {
+        JSONObject assigning = file.getJSONObject("assign");
+        double[] weights = null;
+        if (assigning != null) {
+            weights = new double[AssignmentIdeas.FEATURES.length];
+            for (int i = 0; i < weights.length; i++)
+                weights[i] = assigning.getDoubleValue(AssignmentIdeas.FEATURES[i]);
+        }
+        assign = weights;
         lean = file.getDoubleValue("lean");
         read(file.getJSONObject("act"), act);
         read(file.getJSONObject("choice"), choice);

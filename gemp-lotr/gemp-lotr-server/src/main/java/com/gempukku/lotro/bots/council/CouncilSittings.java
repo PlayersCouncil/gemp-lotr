@@ -19,7 +19,8 @@ import java.util.Map;
  * q (its text, numbers as N), read (the board, {@link CouncilJudge#read}), own and taken (which answers were the
  * wrapped bot's and the one given), answers: k kind (pass, act, choice, cards, assign, number), bp the blueprints
  * of the cards it names, txt its words, v the chance of winning it came to (absent if it could not be tried), fp
- * and sh the two advocates' scores.
+ * and sh the two advocates' scores; for an assignment, fights and f ({@link AssignmentIdeas#fights} and
+ * {@link AssignmentIdeas#features}).
  */
 final class CouncilSittings {
     private CouncilSittings() {
@@ -117,6 +118,12 @@ final class CouncilSittings {
                 case ASSIGN_MINIONS -> {
                     a.put("k", "assign");
                     a.put("txt", answer);
+                    // the fights as the strengths stand (AssignmentIdeas.fights), and what the bot counts of them
+                    List<int[]> fights = AssignmentIdeas.fights(gs.getGame(), d, answer);
+                    if (fights != null) {
+                        a.put("fights", fights);
+                        a.put("f", AssignmentIdeas.features(fights));
+                    }
                     return a;
                 }
                 case INTEGER -> {

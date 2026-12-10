@@ -300,6 +300,133 @@ final class AssignmentIdeas {
         return new ArrayList<>(out);
     }
 
+    /**
+     * The fights of an assignment as the strengths stand, one row each:
+     * {character's strength, its vitality left, the minions' strength together, how many minions, 1 if it is the
+     * Ring-bearer, 1 if an ally, the strongest minion's strength, the minions' damage bonuses together, the least
+     * vitality among the minions, the character's damage bonus}; and last a row of the strengths of the minions the
+     * assignment leaves for the Shadow player to place (an empty row if none). Null if it cannot be read.
+     */
+    static List<int[]> fights(LotroGame game, AwaitingDecision d, String answer) {
+        try {
+            GameState gs = game.getGameState();
+            ModifiersQuerying q = game.getModifiersQuerying();
+            String[] minions = d.getDecisionParameters().get("minions");
+            Set<String> left = new LinkedHashSet<>(minions == null ? List.of() : List.of(minions));
+            List<int[]> rows = new ArrayList<>();
+            for (Map.Entry<String, List<String>> e : AssignmentLegality.parse(answer == null ? "" : answer).entrySet()) {
+                if (e.getValue().isEmpty())
+                    continue;
+                PhysicalCard c = gs.findCardById(Integer.parseInt(e.getKey()));
+                int against = 0, top = 0, damage = 0, frail = Integer.MAX_VALUE;
+                for (String id : e.getValue()) {
+                    PhysicalCard m = gs.findCardById(Integer.parseInt(id));
+                    int s = q.getStrength(game, m);
+                    against += s;
+                    top = Math.max(top, s);
+                    damage += q.getKeywordCount(game, m, com.gempukku.lotro.common.Keyword.DAMAGE);
+                    frail = Math.min(frail, q.getVitality(game, m));
+                    left.remove(id);
+                }
+                rows.add(new int[]{q.getStrength(game, c), q.getVitality(game, c), against, e.getValue().size(),
+                        c == gs.getRingBearer(c.getOwner()) ? 1 : 0,
+                        c.getBlueprint().getCardType() == com.gempukku.lotro.common.CardType.ALLY ? 1 : 0, top, damage, frail,
+                        q.getKeywordCount(game, c, com.gempukku.lotro.common.Keyword.DAMAGE)});
+            }
+            int[] unassigned = new int[left.size()];
+            int i = 0;
+            for (String id : left)
+                unassigned[i++] = q.getStrength(game, gs.findCardById(Integer.parseInt(id)));
+            rows.add(unassigned);
+            return rows;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** What {@link #features} counts, in its order; scripts/council_assign.py works the same out from {@link #fights}. */
+    static final String[] FEATURES = {"wins", "losses", "overwhelmed", "rbFights", "rbLosses", "rbOverwhelmed", "deaths",
+            "rbDeath", "winMargin", "lossDeficit", "closeLosses", "closeWins", "absorbed", "unassigned", "kills",
+            "woundsTaken", "allyFights", "unassignedStrength"};
+
+    /**
+     * An assignment in numbers, for the Free Peoples player, from its {@link #fights}: a fight is won if the
+     * character is stronger (a tie is the Shadow's), and the character overwhelmed at twice its strength. Nothing
+     * here knows what will be played in the skirmishes: that is in the weights a council's sittings give these.
+     */
+    static double[] features(List<int[]> fights) {
+        double[] f = new double[FEATURES.length];
+        for (int[] x : fights.subList(0, fights.size() - 1)) {
+            int s = x[0], v = x[1], m = x[2], k = x[3], damage = x[7];
+            boolean rb = x[4] == 1, won = s > m, overwhelmed = !won && m >= 2 * s, dies = overwhelmed || (!won && v <= 1 + damage);
+            if (won) {
+                f[0]++;
+                f[8] += Math.min(s - m, 6);
+                if (s - m <= 2)
+                    f[11]++;
+                if (k == 1 && x[8] <= 1 + x[9])
+                    f[14]++;
+            } else {
+                f[overwhelmed ? 2 : 1]++;
+                f[9] += Math.min(m - s, 8);
+                if (m - s <= 2)
+                    f[10]++;
+                f[12] += k - 1;
+                if (!overwhelmed)
+                    f[15] += Math.min(v, 1 + damage);
+            }
+            if (rb) {
+                f[3]++;
+                if (!won)
+                    f[4]++;
+                if (overwhelmed)
+                    f[5]++;
+                if (dies)
+                    f[7]++;
+            } else if (dies)
+                f[6]++;
+            f[16] += x[5];
+        }
+        int[] unassigned = fights.get(fights.size() - 1);
+        f[13] = unassigned.length;
+        for (int s : unassigned)
+            f[17] += s;
+        return f;
+    }
+
+    /**
+     * The Free Peoples player's assignment that {@code weights} (one for each of {@link #FEATURES}) like best among
+     * {@code own} and the sound ideas of {@link #of}; {@code own} where it is not the Free Peoples player assigning,
+     * nothing can be read, or nothing scores higher.
+     */
+    static String byWeights(LotroGame game, String me, AwaitingDecision d, String own, double[] weights) {
+        try {
+            GameState gs = game.getGameState();
+            if (weights == null || weights.length != FEATURES.length || AssignmentLegality.assigningSide(gs, me) != Side.FREE_PEOPLE)
+                return own;
+            // the same few "at random" for the same board, so that the answer is the board's and not the dice's
+            List<String> ideas = of(game, me, d, own, 10, new Random(31L * gs.getTurnNumber() + own.hashCode()), true);
+            String best = own;
+            double bestScore = Double.NEGATIVE_INFINITY;
+            for (String idea : ideas) {
+                List<int[]> fights = fights(game, d, idea);
+                if (fights == null)
+                    continue;
+                double[] f = features(fights);
+                double score = 0;
+                for (int i = 0; i < f.length; i++)
+                    score += weights[i] * f[i];
+                if (score > bestScore + 1e-9) {
+                    bestScore = score;
+                    best = idea;
+                }
+            }
+            return best;
+        } catch (RuntimeException e) {
+            return own;
+        }
+    }
+
     private static Map<String, List<String>> pile(String on, List<String> minions) {
         Map<String, List<String>> plan = new LinkedHashMap<>();
         plan.put(on, new ArrayList<>(minions));
