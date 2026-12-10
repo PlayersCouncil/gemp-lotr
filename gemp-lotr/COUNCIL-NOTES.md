@@ -53,9 +53,10 @@ each other with `millis=1500` while other jobs shared the machine (fourteen game
 
 What is true of that matchup: its boards are slow to play out. With no time limit a decision there took up to 130
 seconds; with `millis=1500` and a play-out given up between steps once the time has passed, the longest of 3,729
-decisions took 9.1 seconds and two took over four. So the risk on a server is a decision that now and then
-overruns the five seconds a table gives a bot (the mediator then answers for it), on boards like these, not a
-stalled seat. In the all-formats suite and the three-bot tournament (3,200 games) no decision took over four
+decisions took 9.1 seconds and two took over four. So the risk on a server is not a stalled seat but a forfeit:
+`LotroGameMediator` has a bot that has not answered within five seconds lose the game ("Bot got stuck on a
+decision"), and on boards like these Uruk would now and then. Why copies of those boards are so slow to step
+(the dumps show them in `TurnProcedure`'s optional after-responses) is not found. In the all-formats suite and the three-bot tournament (3,200 games) no decision took over four
 seconds; the longest was 1.8.
 
 What is not known: how any of it plays against a person. Every number here is a bot against a bot, and it has
