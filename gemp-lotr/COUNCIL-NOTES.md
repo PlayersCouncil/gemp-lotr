@@ -389,6 +389,19 @@ weights; `-Dnotes.assign=inner` in the harness plays without them. Tried on the 
 building: margins in buckets and a few more counts (1.23 points held out against 1.10), and weights that differ
 late in the game, in a small fellowship, or against three or more minions (no difference).
 
+**What search is worth around the notes with the rule** (n4a inside; against n4a alone, held-out decks):
+
+| the council thinks over (its Fellowship's side) | wins against the notes bot | CPU-s a game |
+|---|---|---|
+| "another move?" only | 53.6% +- 2.8 | 0.3 |
+| the assignment only, never moving twice | 53.0% +- 2.6 | 0.4 |
+| assignment, Fellowship phase, skirmish, and "another move?" | 71.7% +- 3.6 (fellowship lost in 4.9% of turns) | 2.3 |
+| everything on its Fellowship's side | 78.5% +- 5.1 (fellowship lost in 3.5% of turns) | 4.3 |
+
+A sitting takes 50 to 90 ms, and a whole game's thinking a handful of CPU-seconds: on a server the council is
+cheap enough to leave on, and `side=fp` or a `skip` list is for a machine that is short of processor, not a
+default. 3.5% of turns is where people's fellowships are lost (2 to 4% a site through site 7).
+
 **The second move does not distil.** The regroup check's two values, from 11,232 asks: yes is better in 6.7% of
 them (29% at site 8), and a linear reading of the board that says yes where it predicts a gain is right to
 (+5.6 points where it does) but says so at 1.3% of asks: 0.08 points an ask against the check's own 0.58. The
@@ -478,9 +491,9 @@ BOT_COUNCIL_TRANSCRIPT=/logs/council.txt
 
 | variable | what it does |
 |---|---|
-| `BOT_NOTES` | Every bot the server seats answers from the council's notes where they have a view. A table lookup a decision: no cost at the table. Against the plain bot it wins 77%. |
+| `BOT_NOTES` | Every bot the server seats answers from the council's notes where they have a view, and assigns by the council's weights. A table lookup a decision: no cost at the table. Against the plain bot it wins 81%. |
 | `BOT_COUNCIL` | Every bot seated is a council around the bot it would have seated (with `BOT_NOTES`, around the notes bot, which also plays its copies). It thinks for at most `millis` a decision. |
-| `BOT_COUNCIL_OPTIONS` | `CouncilBot.Options` as the harness writes them after a `?`, with `&` between. `millis` (1500 unless given; a table drops a bot after five seconds) and `side=fp` (it thinks over its Fellowship's decisions only: about half the cost, 89% against the plain bot where both sides make 92%) are the two a server cares about. A name that is not an option stops the server at start. |
+| `BOT_COUNCIL_OPTIONS` | `CouncilBot.Options` as the harness writes them after a `?`, with `&` between. `millis` is the most it may think over one decision (1500 unless given; a table drops a bot after five seconds); it usually takes 50 to 90 ms, five to ten CPU-seconds over a game. `side=fp` (its Fellowship's decisions only: about half of that, 89% against the plain bot where both sides make 92%) and `skip=<phases, dots between>` are for a machine short of processor. A name that is not an option stops the server at start. |
 | `BOT_COUNCIL_CARDS` | The file of cards decks usually hold. Blank: `council-usual-cards.json` beside the judge. |
 | `BOT_COUNCIL_TRANSCRIPT` | A file to which every decision a council thinks over is added in words: the answers tried, what each advocate made of them, which was taken. |
 | `BOT_MODELS` | A model directory to play in place of `bot-models/` (josnun's sets): the notes and the council then sit around that bot. |
