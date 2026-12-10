@@ -7,6 +7,43 @@ at the board a turn later. Branch `bots/claude/fair-search`, on `feature/yuletid
 
 Code: `gemp-lotr-server/src/main/java/com/gempukku/lotro/bots/council/`.
 
+## Where it stands (10 December)
+
+Two bots come out of this, and a server can run either or both from `docker/.env` (see "Running it"):
+
+- **The notes bot** (`BOT_NOTES`): the shipped bot answering from a table of what a council found each card's
+  actions worth, never moving twice, and assigning by weights fitted to a council's assignments. No search, no
+  cost at the table.
+- **The council** (`BOT_COUNCIL`): the notes bot's answers tried on copies of the game and judged a turn later
+  by how long each fellowship is likely to live and who wins the race. 50 to 90 ms a decision, five to ten
+  CPU-seconds a game.
+
+Held-out decks from people's GEMP games, bots against bots (+- is two standard errors):
+
+| | all formats | Fellowship block |
+|---|---|---|
+| notes bot against the shipped bot | 81.3% +- 1.9 | 67.2% +- 3.5 |
+| council (notes inside) against the shipped bot | 94.4% +- 2.8 | 81.5% +- 5.5 |
+| council against the notes bot | 78.5% +- 5.1 (Fellowship side only) | 83.0% +- 5.1 |
+| council against the council of 8 December | 69.2% +- 5.4 | |
+
+The council's fellowship is lost in 1.6 to 4.7% of its turns in those matches; people lose theirs in 2 to 4% of
+the turns begun at sites 4 to 7. The shipped bot's is lost in 16.6% (Fellowship block, against the council).
+
+What is not known: how any of it plays against a person. Every number here is a bot against a bot, and it has
+not been run in a running server, only seated through `BotService` at a real mediator in tests.
+
+What was learned, shortest first:
+1. Search pays most in the Free Peoples player's assignment, and that distils into a rule ("Where search pays").
+2. A second move costs these bots about 20 points of winning; the regroup check takes the few that are free
+   ("The runner").
+3. The shipped bot's own second moves had poisoned the judge and every copy it played ("The afternoon").
+4. A card and a phase is as much as a table can usefully know, plus how the skirmish stands ("The evening").
+5. Outside Fellowship block the shipped bot is far weaker than in it, so most of the gain is there ("By block").
+6. Did nothing when measured: cards by name in the judge, the opponent's replies, notes for the starting
+   fellowship, bidding to go second against an equal, context outside the skirmish, climbing among
+   assignments, a Fellowship-only training round.
+
 ## How it decides
 
 1. The shipped bot (`FotrStarterBot`) answers first. That answer is always one of those tried.
