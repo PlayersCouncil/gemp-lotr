@@ -8,8 +8,6 @@ import com.gempukku.lotro.game.PhysicalCard;
 import com.gempukku.lotro.game.state.GameState;
 import com.gempukku.lotro.logic.decisions.AwaitingDecision;
 import com.gempukku.lotro.logic.decisions.AwaitingDecisionType;
-import com.gempukku.lotro.logic.decisions.CardActionSelectionDecision;
-import com.gempukku.lotro.logic.decisions.DecisionResultInvalidException;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -163,33 +161,13 @@ public final class Audit implements BotPlayer, ReadsLiveGame {
         if (!anyForbidden || blueprints.length < n)
             return inner.chooseAction(gs, d, legality);
         // forbidden: the wrapped bot is asked with those actions struck out
-        List<String> keptCards = new ArrayList<>(), keptBlueprints = new ArrayList<>(), keptTexts = new ArrayList<>();
-        List<Integer> kept = new ArrayList<>();
-        for (int i = 0; i < n; i++)
-            if (arm[i] != 2) {
-                kept.add(i);
-                keptCards.add(cards[i]);
-                keptBlueprints.add(blueprints[i]);
-                keptTexts.add(texts[i]);
-            }
-        for (int i = 0; i < n; i++)
+        boolean[] keep = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            keep[i] = arm[i] != 2;
             if (arm[i] == 2 && forced.add("forbidden:" + gs.getCurrentPhase() + ":" + cards[i] + ":" + texts[i]))
                 write(gameId.get() + "\t" + getName() + "\t" + cls[i] + "\t2");
-        if (kept.isEmpty())
-            return "";
-        AwaitingDecision filtered = new CardActionSelectionDecision(d.getAwaitingDecisionId(), d.getText(), keptCards, keptBlueprints, keptTexts) {
-            @Override
-            public void decisionMade(String result) throws DecisionResultInvalidException {
-            }
-        };
-        String answer = inner.chooseAction(gs, filtered, legality);
-        if (answer == null || answer.isEmpty())
-            return "";
-        try {
-            return ids[kept.get(Integer.parseInt(answer))];
-        } catch (RuntimeException e) {
-            return "";
         }
+        return Offers.without(inner, gs, d, keep, legality);
     }
 
     @Override
