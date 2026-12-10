@@ -68,7 +68,7 @@ public class BotServiceSettingsTest {
         assertFalse(BotProfile.SNAGA.notes() || BotProfile.SNAGA.mulligans());
         assertNull(BotProfile.SNAGA.council());
         // the starter bots and ~bot play as Snaga, under their own names
-        assertEquals(new BotProfile("~AragornBot", "~AragornBot", true, false, false, false, null), BotProfile.of("~AragornBot"));
+        assertEquals(new BotProfile("~AragornBot", "~AragornBot", true, false, false, false, null, null), BotProfile.of("~AragornBot"));
         assertEquals(java.util.List.of("Snaga - Pathetic", "Goblin - Easy", "Uruk - Medium"),
                 BotProfile.ALL.stream().map(BotProfile::label).toList());
 
@@ -85,5 +85,9 @@ public class BotServiceSettingsTest {
         assertEquals("", uruk.skip());
         assertEquals("", uruk.side());
         assertEquals(BotProfile.URUK, BotProfile.of("~Uruk-bot"));
+        // only Uruk takes the first site's action as a rule
+        assertEquals(Map.of("sites", "1"), BotService.pairs(BotProfile.URUK.sites()));
+        assertNull(BotProfile.GOBLIN.sites());
+        assertNull(BotProfile.SNAGA.sites());
     }
 }

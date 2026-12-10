@@ -219,6 +219,10 @@ public class BotService {
             Council council = council();
             bot = new CouncilBot(bot, council.judge(), council.copier(), policy -> notedBot(policy, profile), council.belief(), options);
         }
+        // outside the council, as a rule: the site's action is taken whatever a council makes of it (it finds the
+        // first site's companion worth about nothing and takes it half the time)
+        if (profile.sites() != null)
+            bot = new com.gempukku.lotro.bots.shape.SiteUse(bot, pairs(profile.sites()));
         // outermost: the rule answers the mulligan whatever a council would make of it (it judges an opening
         // before a card is played, which is noise)
         return profile.mulligans() ? new com.gempukku.lotro.bots.shape.Mulligan(bot, Map.of()) : bot;
@@ -263,6 +267,15 @@ public class BotService {
             council = new Council(CouncilJudge.load(judgeFile), new GameCopier(library, formatLibrary), belief);
         }
         return council;
+    }
+
+    /** {@code name=value} pairs with &amp; between, as a wrapper of bots/shape takes its options. */
+    static Map<String, String> pairs(String text) {
+        Map<String, String> options = new LinkedHashMap<>();
+        for (String pair : text.split("&"))
+            if (pair.contains("="))
+                options.put(pair.substring(0, pair.indexOf('=')).trim(), pair.substring(pair.indexOf('=') + 1).trim());
+        return options;
     }
 
     /**

@@ -640,12 +640,16 @@ bot at a time, and nothing about how a bot plays is read from the environment.
 |---|---|---|---|---|---|
 | `~Snaga-bot`, "Snaga - Pathetic" (and `~bot` and the starter bots, under their own names) | yes | no | no | no | none |
 | `~Goblin-bot`, "Goblin - Easy" | yes | yes | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
-| `~Uruk-bot`, "Uruk - Medium" | yes | yes | yes | yes | every decision of both its sides (the defaults) |
+| `~Uruk-bot`, "Uruk - Medium" | yes | yes | yes | yes | every decision of both its sides (the defaults); and, as a rule outside the council, the first site's action once a turn (`sites=1`) |
 
-Heeding and the mulligan rule are the other instance's (`bots/shape`, SHAPE-NOTES.md). Three more of its rules
-exist as wrappers and are not dials, because measured they do not make these bots better: bidding to go second
-(two or three points against the shipped bot, nothing against an equal, and among people the first player wins),
-the site rule, and the starting fellowship by size (which cost the notes bot what it knows of its cards).
+Heeding, the mulligan rule and the site rule are the other instance's (`bots/shape`, SHAPE-NOTES.md). The site
+rule as written takes the action of whatever site the bot stands at, which is wrong or idle on the later paths;
+Uruk has it for site 1 only, on Ketura's word that using the first site is a must (in Fellowship block it plays
+the companion a deck was built to fetch there). Left to its council Uruk took The Prancing Pony's action in half
+the turns it was offered (33 of 59 and 30 of 60 in two runs) and found it worth -0.3 to -0.5 points against
+passing. Two more rules exist as wrappers and are not dials, because measured they do not make these bots better:
+bidding to go second (two or three points against the shipped bot, nothing against an equal, and among people the
+first player wins) and the starting fellowship by size (which cost the notes bot what it knows of its cards).
 
 A profile's council is `CouncilBot.Options` as the harness writes them after a `?` (`side=fp`, `skip=<phases>`,
 `run=never|price`, `millis`); a name that is not an option is refused. `BotService` adds `millis=1500` where a
