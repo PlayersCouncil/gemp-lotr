@@ -407,6 +407,33 @@ them (29% at site 8), and a linear reading of the board that says yes where it p
 (+5.6 points where it does) but says so at 1.3% of asks: 0.08 points an ask against the check's own 0.58. The
 check is a quarter of a CPU-second a game; it stays a check.
 
+### The Shadow's ways of winning, by the kind of deck
+
+Ketura's list: corruption, beatdown, swarm, archery. The other instance's `suite-arch-*` suites are twenty
+decks of each kind from people's games, and `scripts/archetype_report.py` gives the record of those decks beside
+people's with them. Each bot against itself; the notes bot 1,200 games a suite, the council (notes n4a inside,
+its defaults) 120, so its win rates are +- 9:
+
+| kind of deck | | shipped bot | notes bot | council | people |
+|---|---|---|---|---|---|
+| corruption | the decks win | 47% | 41% | 46% | 44% |
+| | of their Shadow wins, by corruption | 52% | 32% | 41% | 70% |
+| beatdown | win | 54% | 59% | 53% | 66% |
+| | by corruption | 50% | 26% | 20% | 14% |
+| swarm | win | 64% | 40% | 50% | 50% |
+| | by corruption | 34% | 4% | 4% | 0% |
+| archery | win | 51% | 62% | 50% | 48% |
+| | by corruption | 67% | 12% | 11% | 15% |
+
+The shipped bot is corrupted in half its losses whatever it faces (it puts the Ring on and takes burdens), and
+1 to 3% of its wins are at site 9. The notes bot and the council lose the way people do: killed by beatdown,
+swarm and archery decks, corrupted by corruption decks and seldom by anything else, and a fifth to a quarter of
+their wins are at site 9. Two differences from people are left. Both pilot a corruption deck more by killing
+than people do (a third to two fifths of its Shadow wins by corruption against people's 70%). And the notes bot
+alone wins too often with archery decks and too seldom with swarm; under the council both are level with
+people's. Search in the archery phase alone is not what closes the archery gap (52.1% +- 2.3 against the notes
+bot on that suite), so it is not who takes the archery wounds.
+
 ## How its games end, against people's
 
 People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games
