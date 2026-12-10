@@ -27,8 +27,10 @@ import java.util.Objects;
  *     his actions is the one who opened each round;</li>
  *     <li>the board at the start of the second round (taken when its first action was chosen) is the board now,
  *     at the start of the third (BoardFingerprint): a round gives back everything it spends;</li>
- *     <li>the round's first action is on offer again now and is not known to do nothing, and neither ability has
- *     a limit on its uses ({@link ActionSource#isLimited}): an ability with a limit cannot go on for ever.</li>
+ *     <li>the round's first action is on offer again now, and neither ability has a limit on its uses
+ *     ({@link ActionSource#isLimited}): an ability with a limit cannot go on for ever.  The no-effect flag on the
+ *     offer makes no difference: an action that is flagged and taken over and over is as much a loop as one that
+ *     is not (Ketura, 2026-12-09; The One Ring, Answer To All Riddles 4_1 worn, against Morgul Brute 7_188).</li>
  * </ul>
  * <p>
  * A round may also be one player's action with the other player's action taken INSIDE it (a Response, or anything
@@ -165,7 +167,7 @@ public class LoopTracker {
 
         boolean onOffer = false;
         for (Action action : offered) {
-            if (Key.of(game, playerId, action).equals(first.key) && action.getNoEffect() == null) {
+            if (Key.of(game, playerId, action).equals(first.key)) {
                 onOffer = true;
                 break;
             }

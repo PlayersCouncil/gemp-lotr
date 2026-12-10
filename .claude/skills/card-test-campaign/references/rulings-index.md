@@ -136,6 +136,7 @@ finding an entry, not for applying one: read the entry itself before an expectat
 - The no-effect flag (new engine feature) [Q-0034]
 - The no-effect flag, what it covers (Q-0073 follow-up)
 - The no-effect flag: a Ring that is already worn (2026-12-09) [Q-0224]
+- A loop is a loop whatever the no-effect flag says (2026-12-09)
 - What gets tested (2026-10-11, first notes) [Q-0241, Q-0239, Q-0237, Q-0236]
 - The campaign tests cards, not the definition language (2026-10-11, second and third notes; Q-0241 carried further). "I think the main thing we want ...
 - What a card's tests may take as proven (2026-10-11, fifth notes) [Q-0261, Q-0260]

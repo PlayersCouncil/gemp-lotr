@@ -716,6 +716,19 @@ Such a Weight to Carry 7_2, The Binding Ring 9_1's maneuver ability, The Ring of
 30_48). The Great Ring 19_1's maneuver ability costs nothing and carries its own requirement: worn, it is not
 offered. *[2026-12-09]*
 
+**A loop is a loop whatever the no-effect flag says (2026-12-09).** Both loop trackers had refused to open a round
+on an offer that carried the no-effect flag, so two players trading a flagged action against one that undoes its
+cost went on unasked, and the worn Ring's abilities joined that hole the day they were flagged. "The loop detection
+should absolutely still trip on noeffect actions. Like, the point is to detect when someone is clicking on
+something over and over; how does that action having no effect make the loop invalid? That needs fixed." As built:
+`LoopTracker` and `OnePlayerLoopTracker` match a round on the ability and the board alone; an ability with a limit
+is still never part of a loop. Answer To All Riddles 4_1 worn against Morgul Brute 7_188 (a burden added for
+nothing, the burden removed) is put to the players at its third round
+(`VoluntaryLoopTests.AnActionFlaggedAsDoingNothingOpensALoopAsAnyOtherDoes`). The worn Ring used over and over by
+one player alone is no loop: each use leaves a burden, and the board is never the same twice. The one-player
+tracker's half has no test of its own: no printed card was found with a flagged, unlimited action that leaves a
+fellowship or Shadow phase's board as it was. *[2026-12-09]*
+
 **What gets tested (2026-10-11, first notes).** Q-0241, the four cards `adopt` invented for the kinds of effect no
 printed card shows without a hand-written requirement: "This needs reworked. I'm not opposed to inventing new
 cards when testing mechanics or engine code, but I do object to adding them as cards with IDs. The original

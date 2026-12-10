@@ -176,6 +176,21 @@ public class VoluntaryLoopTests
 		);
 	}
 
+	// The One Ring, Answer To All Riddles 4_1: "Skirmish: Add a burden to wear The One Ring until the regroup phase."
+	// Worn, the ability is still offered and is flagged as doing nothing (Card_04_001_Tests).  Against Morgul Brute
+	// 7_188, which removes the burden again, it is the same loop as The Great Ring's.
+	protected VirtualTableScenario GetWornRingScenario() throws CardNotFoundException, DecisionResultInvalidException {
+		return new VirtualTableScenario(
+				new HashMap<>()
+				{{
+					put("brute", "7_188");
+				}},
+				VirtualTableScenario.FellowshipSites,
+				VirtualTableScenario.FOTRFrodo,
+				"4_1"
+		);
+	}
+
 	// Hrethel, Rider of Rohan 6_95 (strength 6): "Skirmish: Heal a minion skirmishing Hrethel to make Hrethel
 	// strength +3 (limit +3)."  Isengard Flanker 5_52, a warg-rider (strength 7, fierce while not exhausted), bearing
 	// a Warg 5_65: "Response: If a skirmish special ability is used in a skirmish involving bearer, exert bearer to
@@ -227,6 +242,64 @@ public class VoluntaryLoopTests
 		// Two more rounds: Frodo 9 + 6, the Brute 12 + 6, no burden; both abilities barred.
 		assertEquals(0, scn.GetBurdens());
 		assertEquals(15, scn.GetStrength(frodo));
+		assertEquals(18, scn.GetStrength(brute));
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertTrue(scn.FreepsActionLoopBanned(ring));
+		// A burden by a cheat, so that the Brute has one to remove when the Shadow player is next asked.
+		scn.AddBurdens(1);
+		scn.FreepsPass();
+		assertTrue(scn.AwaitingShadowSkirmishPhaseActions());
+		assertTrue(scn.ShadowActionAvailable(brute));
+		assertTrue(scn.ShadowActionLoopBanned(brute));
+	}
+
+	// Ketura, 2026-12-09: "the loop detection should absolutely still trip on noeffect actions. Like, the point is to
+	// detect when someone is clicking on something over and over; how does that action having no effect make the
+	// loop invalid?"  The Ring is put on in the first round; from the second its ability is flagged, a burden for
+	// nothing, and the Brute takes the burden off again: the board at the start of the third round is the board at
+	// the start of the second.
+	@Test
+	public void AnActionFlaggedAsDoingNothingOpensALoopAsAnyOtherDoes() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetWornRingScenario();
+
+		var frodo = scn.GetRingBearer();
+		var ring = scn.GetRing();
+		var brute = scn.GetShadowCard("brute");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(brute);
+		scn.SkipToAssignments();
+		scn.FreepsAssignToMinions(frodo, brute);
+		scn.FreepsResolveSkirmish(frodo);
+
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertFalse(scn.RBWearingOneRing());
+		assertEquals("false", scn.FreepsActionNoEffect(ring));
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(1, scn.GetBurdens());
+		scn.ShadowUseCardAction(brute);
+		assertEquals(0, scn.GetBurdens());
+
+		// The second round: the Ring is on, and the offer says the ability will do nothing.
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertFalse(scn.FreepsDecisionAvailable("LOOP DETECTED"));
+		assertEquals("effect", scn.FreepsActionNoEffect(ring));
+		scn.FreepsUseCardAction(ring);
+		assertEquals(1, scn.GetBurdens());
+		scn.ShadowUseCardAction(brute);
+		assertEquals(0, scn.GetBurdens());
+		assertEquals(12, scn.GetStrength(brute));
+
+		// The third time it would be offered, the loop is put to the Free Peoples player instead.
+		assertTrue(scn.FreepsDecisionAvailable("LOOP DETECTED"));
+		assertTrue(scn.FreepsDecisionAvailable("<div class='cardHint' value='7_188'>Morgul Brute</div> can be used forever."));
+		scn.FreepsNameLoopIterations(2);
+		scn.ShadowAgreeToLoop();
+
+		// Two more rounds: the Brute 12 + 6, no burden left, the Ring still on; both abilities barred.
+		assertEquals(0, scn.GetBurdens());
+		assertTrue(scn.RBWearingOneRing());
 		assertEquals(18, scn.GetStrength(brute));
 		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
 		assertTrue(scn.FreepsActionLoopBanned(ring));

@@ -315,7 +315,8 @@ skirmish or in the maneuver, archery, assignment or regroup actions, with no pas
 start of the third round is the board at the start of the second, the player who opened the round is not offered
 his actions: the Free Peoples player is asked how many more times the loop runs (`FreepsNameLoopIterations`), and
 the Shadow player agrees or lowers it (`ShadowAgreeToLoop`, `ShadowLowerLoop`). A round that spends anything (a
-wound, a card, twilight, a token) never matches, and an ability with a limit is never part of a loop. The loop is
+wound, a card, twilight, a token) never matches, and an ability with a limit is never part of a loop. The no-effect
+flag makes no difference to either tracker (Ketura, 2026-12-09: 4_1 worn against Morgul Brute 7_188). The loop is
 then run inside the answer that settles it, before anybody is asked anything: N rounds if the Shadow player agreed
 (he takes the last action) or M if he lowered (the Free Peoples player takes it), with the opener's action once
 more at the end where the rounds end on the wrong player; a choice inside the round is made as it was in the
