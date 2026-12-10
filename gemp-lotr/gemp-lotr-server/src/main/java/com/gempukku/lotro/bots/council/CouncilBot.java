@@ -527,10 +527,10 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 if (System.nanoTime() > deadline)
                     return;
                 boolean[] asked = new boolean[1];
-                v[k] = playOut(base, answers.get(which[k]), world, horizon, replies > 1 ? 0 : -1, asked);
+                v[k] = playOut(base, answers.get(which[k]), world, horizon, replies > 1 ? 0 : -1, asked, deadline);
                 boolean worse = false;
                 for (int r = 1; r < replies && v[k] != null && asked[0] && System.nanoTime() <= deadline; r++) {
-                    double[] other = playOut(base, answers.get(which[k]), world, horizon, r, new boolean[1]);
+                    double[] other = playOut(base, answers.get(which[k]), world, horizon, r, new boolean[1], deadline);
                     if (other == null)
                         break; // no such reply: fewer ways of placing them than were asked for
                     if (other[0] < v[k][0]) {
@@ -598,7 +598,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * are {@link AssignmentIdeas}); {@code replied} is set if that was asked, and null comes back if there is no
      * such answer.
      */
-    private double[] playOut(DefaultLotroGame base, String answer, long world, int[] horizon, int reply, boolean[] replied) {
+    private double[] playOut(DefaultLotroGame base, String answer, long world, int[] horizon, int reply, boolean[] replied,
+                             long deadline) {
         String me = getName();
         Random previous = BotRandom.use(new Random(world ^ 0x5DEECE66DL));
         try {
@@ -637,6 +638,10 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 until += horizon[2]; // in the regroup phase, where the answer did not end the turn
             playOuts.incrementAndGet();
             for (int step = 0; step < MAX_STEPS; step++) {
+                // a copy that is still being played when the time is up is given up, not finished: on some boards
+                // one play-out is hundreds of slow steps, and a table does not wait for it
+                if (System.nanoTime() > deadline)
+                    return null;
                 if (copy.isFinished())
                     return new double[]{me.equals(copy.getWinnerPlayerId()) ? 1.0 : 0.0};
                 if (gs.getTurnNumber() >= until)

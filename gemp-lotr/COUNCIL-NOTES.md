@@ -41,6 +41,21 @@ Shadow is likely harder to live through):
 On 8 December the council lost 18% of its turns begun at site 4 and 46% at site 8. Against a bot it now lives
 as people do through site 5 and dies about twice as often at sites 6 and 7.
 
+**Known to go wrong: the council can hang on one matchup found so far.** With
+`decks/gemp/limited_hunters/67444cac21d3.txt` against `bbc60efca900.txt`, about one game in four has a decision
+in which a single play-out does not come back for over a minute: the copy is inside
+`carryOutPendingActionsUntilDecisionNeeded` (`TurnProcedure$PlayoutOptionalAfterResponsesEffect` asking
+`ActivateResponseAbilitiesRule.getOptionalAfterActions`, over and over), where neither `millis` nor the play-out's
+own step count is looked at. The shipped bot and the notes bot play that matchup without it (60 games each), so
+it is a board the copies reach (they deal the opponent supposed cards) or one the engine loops on; which, is not
+found. A play-out is now given up between steps once the time is up, which took the longest finished decision
+there from 130 seconds to 9, but a step that never returns is not interrupted. In 504 games on the all-formats
+suite with `millis=1500` it did not happen (the longest of 39,114 decisions 1.74 seconds). On a server it would
+stall the bot's seat and hold a thread. **So: `BOT_NOTES` is safe to turn on; `BOT_COUNCIL` wants this found, or
+a way to interrupt a copy, before it meets the public.** To see it:
+`./bot-vs-bot.sh --suite <a file with that one matchup> --a "council@bot-models/council-race.json?inner=notes@bot-models/council-notes.json&policy=notes@bot-models/council-notes.json&millis=1500" --b <the same> --games 40 --seed off`
+and `jstack` the process when a game reports "engine stuck".
+
 What is not known: how any of it plays against a person. Every number here is a bot against a bot, and it has
 not been run in a running server, only seated through `BotService` at a real mediator in tests.
 
@@ -605,8 +620,8 @@ only (`council.worlds`, `notes.least`, `council.cards` and the like) is the harn
 With the server's limit on (`millis=1500`) the harness plays as well as without it (94.0% +- 2.8 against the
 shipped bot, 82.1% +- 4.7 against the notes bot, 252 games each, all formats), and of 39,114 decisions thought
 over the longest took 1.74 seconds and none four: a play-out in hand when the limit passes is finished, and none
-ran away. (With no limit, four worlds and ten assignments, two games in 586 did hang in an assignment for a
-minute. The limit is what a server must not run without, and `BotService` sets it when the options do not.)
+ran away. On one matchup outside that suite a play-out does run away, limit or no limit: "Known to go wrong"
+at the top of this file.
 
 `CouncilBotMediatorTest` plays whole games at a real mediator, two of them seated through `BotService` and asked on
 the mediator's own bot thread (one with the race judge and the notes). It has not been run in a running server.
