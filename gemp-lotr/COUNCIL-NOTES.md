@@ -395,8 +395,8 @@ shipped bot is not the same in all of them (the same 1,506 games, and the 1,506 
 | Expanded and open | 87.1% +- 4.1 | 57.6% +- 6.1 |
 | Limited | 81.5% +- 4.0 | 59.5% +- 5.0 |
 
-On 40 Fellowship block matchups alone (240 games): 66.3% +- 5.9 against shipped, and the rule against no rule
-50.8% +- 3.3. The shipped bot's models were trained on the Fellowship starters, and that is where it is hardest to
+On 100 Fellowship block matchups made of decks in neither suite (600 games): 67.2% +- 3.5 against shipped, and
+the rule against no rule 52.5% +- 2.2. The shipped bot's models were trained on the Fellowship starters, and that is where it is hardest to
 beat and where its assignments need no help; "81%" is the figure across what people play, "64 to 66%" the
 figure in the shipped bot's own block.
 
