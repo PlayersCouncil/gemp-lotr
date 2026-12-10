@@ -25,6 +25,11 @@ import java.util.regex.Pattern;
  * <p>A note is kept per card (by blueprint, whatever the printing), what is done with it (the first word of the
  * action: play, use, transfer...), the phase, and whose turn it is. Behind it stands the note for that kind of
  * action on any card, which a card seen only a few times leans on.
+ *
+ * <p>A note on an action may also know a little of the board it was taken on ({@link #context}): in a skirmish,
+ * whether this player's side of it is winning, losing or about to be overwhelmed (or to overwhelm), and whether it
+ * is the Ring-bearer's. Where a card has been seen often enough on such a board, that note answers; otherwise the
+ * card's note for any board does.
  */
 public final class Notes {
     private final Map<String, double[]> act = new HashMap<>(), choice = new HashMap<>(), cards = new HashMap<>();
@@ -64,6 +69,27 @@ public final class Notes {
         return m.find() ? m.group(1) : blueprintId;
     }
 
+    /**
+     * What a note on an action may know of the board, for {@code me}; "" where there is nothing to say. In a
+     * skirmish: W if this player's side is winning as the strengths stand (a tie is the Shadow's), L if losing, O if
+     * the fellowship's character is about to be overwhelmed (the Shadow has twice its strength), then R if that
+     * character is the Ring-bearer.
+     */
+    public static String context(com.gempukku.lotro.game.state.LotroGame game, String me) {
+        com.gempukku.lotro.game.state.GameState gs = game.getGameState();
+        if (gs.getCurrentPhase() != Phase.SKIRMISH)
+            return "";
+        com.gempukku.lotro.game.state.Skirmish skirmish = gs.getSkirmish();
+        if (skirmish == null || skirmish.getFellowshipCharacter() == null)
+            return "";
+        int fp = com.gempukku.lotro.logic.timing.RuleUtils.getFellowshipSkirmishStrength(game);
+        int shadow = com.gempukku.lotro.logic.timing.RuleUtils.getShadowSkirmishStrength(game);
+        boolean freePeoples = me.equals(gs.getCurrentPlayerId()), overwhelm = shadow > 0 && shadow >= 2 * fp;
+        String how = overwhelm ? "O" : (fp > shadow) == freePeoples ? "W" : "L";
+        com.gempukku.lotro.game.PhysicalCard character = skirmish.getFellowshipCharacter();
+        return how + (character == gs.getRingBearer(character.getOwner()) ? "R" : "");
+    }
+
     /** What an action does with its card, from its text as the game words it: "play", "use", "transfer"... */
     public static String verb(String actionText) {
         if (actionText == null)
@@ -87,11 +113,23 @@ public final class Notes {
      * {@code least} times (the general note alone is not an answer about a card).
      */
     public Double action(String blueprintId, String actionText, Phase phase, boolean mine, int least) {
-        String verb = verb(actionText);
-        double[] own = act.get(card(blueprintId) + "|" + verb + "|" + when(phase, mine));
+        return action(blueprintId, actionText, phase, mine, least, "");
+    }
+
+    /** The same on a board of {@link #context} {@code context}, where the card has been seen often enough on one. */
+    public Double action(String blueprintId, String actionText, Phase phase, boolean mine, int least, String context) {
+        String verb = verb(actionText), when = when(phase, mine);
+        if (context != null && !context.isEmpty()) {
+            double[] there = act.get(card(blueprintId) + "|" + verb + "|" + when + "|" + context);
+            if (there != null && there[0] >= least) {
+                double[] general = act.get("*|" + verb + "|" + when + "|" + context);
+                return (there[0] * there[1] + lean * (general == null ? 0 : general[1])) / (there[0] + lean);
+            }
+        }
+        double[] own = act.get(card(blueprintId) + "|" + verb + "|" + when);
         if (own == null || own[0] < least)
             return null;
-        double[] general = act.get("*|" + verb + "|" + when(phase, mine));
+        double[] general = act.get("*|" + verb + "|" + when);
         return (own[0] * own[1] + lean * (general == null ? 0 : general[1])) / (own[0] + lean);
     }
 

@@ -54,9 +54,13 @@ def main():
                 passing = [x["v"] for x in answers if x["k"] == "pass"]
                 if not passing:
                     continue
+                ctx = s.get("ctx")  # Notes.context: in a skirmish, how it stands and whether it is the Ring-bearer's
                 for x in answers:
                     if x["k"] == "act" and x.get("bp"):
-                        for key in (f"{card(x['bp'][0])}|{verb(x.get('txt'))}|{when}", f"*|{verb(x.get('txt'))}|{when}"):
+                        keys = [f"{card(x['bp'][0])}|{verb(x.get('txt'))}|{when}", f"*|{verb(x.get('txt'))}|{when}"]
+                        if ctx:
+                            keys += [k + "|" + ctx for k in keys]
+                        for key in keys:
                             t = sums["act"][key]
                             t[0] += 1
                             t[1] += x["v"] - passing[0]

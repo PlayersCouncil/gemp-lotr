@@ -37,6 +37,9 @@ final class CouncilSittings {
         o.put("oppSite", (int) read[4]);
         o.put("type", String.valueOf(d.getDecisionType()));
         o.put("q", d.getText() == null ? "" : d.getText().replaceAll("<[^>]*>", "").replaceAll("\\d+", "N"));
+        String context = Notes.context(gs.getGame(), me);
+        if (!context.isEmpty())
+            o.put("ctx", context);
         JSONArray board = new JSONArray();
         for (double v : read)
             board.add(v == Math.rint(v) ? (Object) (long) v : (Object) v);

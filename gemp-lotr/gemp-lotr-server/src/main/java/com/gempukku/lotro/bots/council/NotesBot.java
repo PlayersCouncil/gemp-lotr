@@ -94,13 +94,14 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
                 String best = null, bestKey = null;
                 double bestWorth = worth;
                 boolean any = false, ownKnown = own.isEmpty();
+                String context = Notes.context(gs.getGame(), getName());
                 String now = gs.getTurnNumber() + " " + gs.getCurrentPhase();
                 if (!now.equals(takenIn)) {
                     taken.clear();
                     takenIn = now;
                 }
                 for (int i = 0; i < ids.length && i < texts.length && i < cards.length; i++) {
-                    Double v = notes.action(blueprint(gs, cards[i]), texts[i], gs.getCurrentPhase(), mine, least);
+                    Double v = notes.action(blueprint(gs, cards[i]), texts[i], gs.getCurrentPhase(), mine, least, context);
                     if (v == null)
                         continue;
                     any = true;
