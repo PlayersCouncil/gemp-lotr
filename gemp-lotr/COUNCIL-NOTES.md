@@ -56,9 +56,21 @@ seconds; with `millis=1500` and a play-out given up between steps once the time 
 decisions took 9.1 seconds and two took over four. What is slow is one step of a copy, not the number of steps:
 each time the thinking was caught late it was inside the engine working out a card's strength for a text that
 holds while a character of some strength can be spotted, which asks every card's strength again, several texts
-deep (from `GameStats.updateGameStats` after a step, or from a question the bot playing the copy asked). Which
-card's text it is was not looked for. In the all-formats suite and the three-bot tournament (3,200 games) no
+deep (from `GameStats.updateGameStats` after a step, or from a question the bot playing the copy asked). In the
+all-formats suite and the three-bot tournament (3,200 games) no
 decision took over four seconds; the longest was 1.8.
+
+The engine's kept answers (`-Dgemp.modifierMemo`, on unless set to false; this branch has had the code since it
+was cut) were on in every run here, but on this matchup they are mostly out of use by their own rule: nothing is
+kept while a modifier whose condition spots itself is in the game, and deck `67444cac21d3` plays the two cards
+that have one, Sentry Uruk (15_170) and Ravaging Wild Man (15_91). Counted over six games of the matchup (one
+seeded run each, so indicative): 1.63 billion questions asked of `ModifiersLogic`, 36% answered from kept, 55%
+worked out afresh because a self-spotting condition was in the game, 7% not kept because a left-out modifier was
+met; 315 ms a decision. With kept answers switched off altogether, 338 ms a decision: no real difference. With
+those two cards swapped for a second copy of another minion each: 489 million questions, 80% answered from kept,
+190 ms a decision, and the six games in 131 seconds where they took 202. So most of what makes this matchup slow
+is those two cards turning the kept answers off, in copies and in the played game alike; the rest is that
+hunters boards carry more modifiers (Fellowship block is about 75 ms a decision).
 
 **Answering in time.** At a table `LotroGameMediator` has a bot that has not answered in time lose the game ("Bot
 got stuck on a decision"), so on boards like these Uruk would now and then have forfeited. A council seated by
