@@ -18,6 +18,8 @@ public class CardSelectionAssignedAction extends CardSelectionAction {
         String[] individualCards = answer.split(",");
 
         for (String individualCard : individualCards) {
+            if (individualCard.isBlank()) // nothing chosen: "" split is one empty string
+                continue;
             for (Assignment assignment : gameState.getAssignments()) {
                 if (assignment.getFellowshipCharacter().getCardId() == Integer.parseInt(individualCard)) {
                     minionsOnChosen.add(assignment.getShadowCharacters().size());

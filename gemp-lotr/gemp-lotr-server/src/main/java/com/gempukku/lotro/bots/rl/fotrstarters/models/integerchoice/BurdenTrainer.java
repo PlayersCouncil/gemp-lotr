@@ -21,6 +21,19 @@ public class BurdenTrainer extends AbstractIntegerTrainer {
 
     @Override
     public String getAnswer(GameState gameState, AwaitingDecision decision, String playerName, RLGameStateFeatures features, ModelRegistry modelRegistry) {
+        // No less than the game asks for: a card can raise the least that may be bid, and a lower bid is refused.
+        int bid = Integer.parseInt(bid(gameState, playerName));
+        try {
+            String[] min = decision.getDecisionParameters().get("min");
+            if (min != null && min.length > 0)
+                bid = Math.max(bid, Integer.parseInt(min[0]));
+        } catch (NumberFormatException ignored) {
+            // a minimum that cannot be read: the bid as it was
+        }
+        return String.valueOf(bid);
+    }
+
+    private static String bid(GameState gameState, String playerName) {
         // Was a uniform 0-4, from when the ring-bearer could not be assumed to be Frodo. Against real decks that
         // corrupted low-resistance ring-bearers (Galadriel, Bearer of Wisdom, starts at 3) before the first turn:
         // 277 of 4,800 games between the most-played Movie Block decks. People bid low -- Movie Block, Feb 2025:

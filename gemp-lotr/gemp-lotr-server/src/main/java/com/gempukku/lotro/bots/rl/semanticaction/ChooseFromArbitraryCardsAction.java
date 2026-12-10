@@ -65,15 +65,21 @@ public class ChooseFromArbitraryCardsAction implements SemanticAction {
         List<String> usedCards = new ArrayList<>();
 
 
+        // Of several copies of the card chosen, one that may be chosen (the game shows cards it will not take):
+        // first among the selectable, and only then, as before, any copy.
+        String[] selectable = decision.getDecisionParameters().get("selectable");
         List<String> picked = new ArrayList<>();
         for (String chosenBlueprintId : chosenBlueprintIds) {
-            for (int i = 0; i < blueprintIds.length; i++) {
-                if (blueprintIds[i].equals(chosenBlueprintId) && !usedCards.contains(cardIds[i])) {
-                    picked.add(cardIds[i]);
-                    usedCards.add(cardIds[i]);
-                    break;
+            pick:
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < blueprintIds.length; i++) {
+                    boolean mayBeChosen = selectable == null || i >= selectable.length || "true".equals(selectable[i]);
+                    if (blueprintIds[i].equals(chosenBlueprintId) && !usedCards.contains(cardIds[i]) && (pass == 1 || mayBeChosen)) {
+                        picked.add(cardIds[i]);
+                        usedCards.add(cardIds[i]);
+                        break pick;
+                    }
                 }
-            }
         }
 
         return String.join(",", picked);
