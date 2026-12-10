@@ -246,8 +246,8 @@ public final class BotGame {
             }
 
             if (stuck.get())
-                return new Result(null, null, null, 0, total, rejected, "engine stuck: no decision asked for "
-                        + stuckSeconds + "s, turn " + game.getGameState().getTurnNumber() + ", "
+                return new Result(null, null, null, 0, total, rejected, "engine stuck: game not finished after "
+                        + stuckSeconds + "s (a searching bot's game can simply be slow: -Dbvb.stuckSeconds), turn " + game.getGameState().getTurnNumber() + ", "
                         + game.getGameState().getCurrentPhase(), steps);
             var state = game.getGameState();
             return new Result(game.getWinnerPlayerId(), state.getFirstPlayerId(), reason[0], state.getTurnNumber(),

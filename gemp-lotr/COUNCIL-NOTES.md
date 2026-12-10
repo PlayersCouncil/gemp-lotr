@@ -42,21 +42,21 @@ Shadow is likely harder to live through):
 On 8 December the council lost 18% of its turns begun at site 4 and 46% at site 8. Against a bot it now lives
 as people do through site 5 and dies about twice as often at sites 6 and 7.
 
-**Known to go wrong: the council can hang on one matchup found so far.** With
-`decks/gemp/limited_hunters/67444cac21d3.txt` against `bbc60efca900.txt`, about one game in four has a decision
-in which a single play-out does not come back for over a minute: the copy is inside
-`carryOutPendingActionsUntilDecisionNeeded` (`TurnProcedure$PlayoutOptionalAfterResponsesEffect` asking
-`ActivateResponseAbilitiesRule.getOptionalAfterActions`, over and over), where neither `millis` nor the play-out's
-own step count is looked at. The shipped bot and the notes bot play that matchup without it (60 games each), so
-it is a board the copies reach (they deal the opponent supposed cards) or one the engine loops on; which, is not
-found. A play-out is now given up between steps once the time is up, which took the longest finished decision
-there from 130 seconds to 9, but a step that never returns is not interrupted. In 504 games on the all-formats
-suite with `millis=1500` it did not happen (the longest of 39,114 decisions 1.74 seconds). On a server it would
-stall the bot's seat and hold a thread. **So: a bot that plays no copies is safe; Uruk, and Goblin's regroup
-check (twelve play-outs a turn, the same copies), want this found, or a way to interrupt a copy, before they meet
-the public.** To see it:
-`./bot-vs-bot.sh --suite <a file with that one matchup> --a "council@bot-models/council-race.json?inner=notes@bot-models/council-notes.json&policy=notes@bot-models/council-notes.json&millis=1500" --b <the same> --games 40 --seed off`
-and `jstack` the process when a game reports "engine stuck".
+**Not a hang after all: slow boards, and what was mistaken for one.** On 9 December this section said the council
+hangs on `decks/gemp/limited_hunters/67444cac21d3.txt` against `bbc60efca900.txt`. It does not. The harness ends
+any game that has not finished within 60 seconds of wall time and reports it as "engine stuck: no decision asked
+for 60s" (`BotGame.STUCK_SECONDS`, `-Dbvb.stuckSeconds`); that message was read as a decision that never came
+back. With the limit raised to 900 seconds the same matchup plays its games out with no error (11 of 11 before
+the run was stopped, about 100 seconds of wall time a game on two shared cores), and the thread dumps taken "in
+the hang" show both games inside ordinary play-outs. The same false alarm appeared wherever two councils played
+each other with `millis=1500` while other jobs shared the machine (fourteen games in the site-rule runs).
+
+What is true of that matchup: its boards are slow to play out. With no time limit a decision there took up to 130
+seconds; with `millis=1500` and a play-out given up between steps once the time has passed, the longest of 3,729
+decisions took 9.1 seconds and two took over four. So the risk on a server is a decision that now and then
+overruns the five seconds a table gives a bot (the mediator then answers for it), on boards like these, not a
+stalled seat. In the all-formats suite and the three-bot tournament (3,200 games) no decision took over four
+seconds; the longest was 1.8.
 
 What is not known: how any of it plays against a person. Every number here is a bot against a bot, and it has
 not been run in a running server, only seated through `BotService` at a real mediator in tests.
@@ -645,7 +645,9 @@ bot at a time, and nothing about how a bot plays is read from the environment.
 Heeding, the mulligan rule and the site rule are the other instance's (`bots/shape`, SHAPE-NOTES.md). The site
 rule as written takes the action of whatever site the bot stands at, which is wrong or idle on the later paths;
 Uruk has it for site 1 only, on Ketura's word that using the first site is a must (in Fellowship block it plays
-the companion a deck was built to fetch there). Left to its council Uruk took The Prancing Pony's action in half
+the companion a deck was built to fetch there). Uruk with the rule against Uruk without: Fellowship block
+48.6% +- 4.7 (256 games), Movie block 49.6% +- 4.4, Expanded 48.4% +- 3.2 (128 each): no difference a bot
+match can see, so it is on as how the game is played, not as a measured gain. Left to its council Uruk took The Prancing Pony's action in half
 the turns it was offered (33 of 59 and 30 of 60 in two runs) and found it worth -0.3 to -0.5 points against
 passing. Two more rules exist as wrappers and are not dials, because measured they do not make these bots better:
 bidding to go second (two or three points against the shipped bot, nothing against an equal, and among people the
@@ -669,7 +671,7 @@ list. The harness's `-D` flags (`council.worlds`, `notes.least` and the like) ar
 With the server's limit on (`millis=1500`) the harness plays as well as without it (94.0% +- 2.8 against the
 shipped bot, 82.1% +- 4.7 against the notes bot, 252 games each, all formats), and of 39,114 decisions thought
 over the longest took 1.74 seconds and none four: a play-out in hand when the limit passes is finished, and none
-ran away. On one matchup outside that suite a play-out does run away, limit or no limit: "Known to go wrong"
+ran away. On one matchup outside that suite decisions overran (9.1 seconds at worst): "Not a hang after all"
 at the top of this file.
 
 `CouncilBotMediatorTest` plays whole games at a real mediator, two of them seated through `BotService` by a
