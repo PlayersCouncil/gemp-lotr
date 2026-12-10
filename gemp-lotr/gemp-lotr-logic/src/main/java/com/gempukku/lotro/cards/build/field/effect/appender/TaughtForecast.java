@@ -15,8 +15,10 @@ import java.util.function.Predicate;
 
 /**
  * For the rule of Q-0224 (IdleOffers), which withholds an offer that pays nothing and would do nothing: an effect
- * as it was, with one more thing it can say of itself.  The new forecast is given only while that rule is asking
- * (IdleOffers.isAskingTaught); to the no-effect flag and a prevention the effect answers what it answered before.
+ * as it was, with one more thing it can say of itself.  The new forecast is given while that rule is asking
+ * (IdleOffers.isAskingTaught), and to the no-effect flag where no cost of the action could make what the taught
+ * answers look at (Ketura, 2026-12-10; NoEffectForesight.canForeseeTaught, DefaultActionSource.judge).  To a
+ * prevention the effect answers what it answered before.
  * A choice the effect is a branch of hears it as well (isCertainToDoNothingIfChosen, engine pass 32): a branch
  * taught to say it will do nothing is no reason to put the choice to a player when no other branch would do
  * anything either (F-0116), so "to remove (2) or to draw a card" with an empty pool and an empty draw deck asks

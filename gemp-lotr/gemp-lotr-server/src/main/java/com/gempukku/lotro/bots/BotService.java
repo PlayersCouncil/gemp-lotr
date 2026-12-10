@@ -212,18 +212,27 @@ public class BotService {
     private BotPlayer newBot(String name) {
         BotProfile profile = BotProfile.of(name);
         BotPlayer bot = notedBot(name, profile);
-        if (profile.council() == null)
-            return bot;
-        CouncilBot.Options options = CouncilBot.Options.DEFAULT.with(councilOptions(profile.council()));
-        if (options.millis() == 0) // a table gives a bot five seconds
-            options = options.with(Map.of("millis", "1500"));
-        Council council = council();
-        return new CouncilBot(bot, council.judge(), council.copier(), policy -> notedBot(policy, profile), council.belief(), options);
+        if (profile.council() != null) {
+            CouncilBot.Options options = CouncilBot.Options.DEFAULT.with(councilOptions(profile.council()));
+            if (options.millis() == 0) // a table gives a bot five seconds
+                options = options.with(Map.of("millis", "1500"));
+            Council council = council();
+            bot = new CouncilBot(bot, council.judge(), council.copier(), policy -> notedBot(policy, profile), council.belief(), options);
+        }
+        // outermost: the rule answers the mulligan whatever a council would make of it (it judges an opening
+        // before a card is played, which is noise)
+        return profile.mulligans() ? new com.gempukku.lotro.bots.shape.Mulligan(bot, Map.of()) : bot;
     }
 
-    /** The plain bot, answering from the notes if {@code profile} has them. */
+    /**
+     * The plain bot as {@code profile} has it without a council, which is also what plays a council's copies: not
+     * taking an action the game marks as doing nothing if it heeds (Ketura, 2026-12-10; its models are not shown
+     * the mark), and answering from the notes if it has them.
+     */
     private BotPlayer notedBot(String name, BotProfile profile) {
-        FotrStarterBot bot = plainBot(name);
+        BotPlayer bot = plainBot(name);
+        if (profile.heeds())
+            bot = new com.gempukku.lotro.bots.shape.Heed(bot, Map.of());
         return profile.notes() ? new com.gempukku.lotro.bots.council.NotesBot(bot, notes(), 5, 0, profile.assigns()) : bot;
     }
 

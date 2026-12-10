@@ -64,21 +64,23 @@ public class BotServiceSettingsTest {
 
     @Test
     public void theThreeBotsAreSetApartByTheirDials() {
-        assertFalse(BotProfile.SNAGA.notes());
+        assertTrue(BotProfile.SNAGA.heeds());
+        assertFalse(BotProfile.SNAGA.notes() || BotProfile.SNAGA.mulligans());
         assertNull(BotProfile.SNAGA.council());
         // the starter bots and ~bot play as Snaga, under their own names
-        assertEquals(new BotProfile("~AragornBot", false, false, null), BotProfile.of("~AragornBot"));
-        assertEquals(new BotProfile(BotService.GENERAL_BOT_NAME, false, false, null), BotProfile.of(BotService.GENERAL_BOT_NAME));
+        assertEquals(new BotProfile("~AragornBot", "~AragornBot", true, false, false, false, null), BotProfile.of("~AragornBot"));
+        assertEquals(java.util.List.of("Snaga - Pathetic", "Goblin - Easy", "Uruk - Medium"),
+                BotProfile.ALL.stream().map(BotProfile::label).toList());
 
         // Goblin: the notes, and a council that thinks in no phase and only checks a second move
-        assertTrue(BotProfile.GOBLIN.notes() && BotProfile.GOBLIN.assigns());
+        assertTrue(BotProfile.GOBLIN.notes() && BotProfile.GOBLIN.assigns() && BotProfile.GOBLIN.mulligans());
         CouncilBot.Options goblin = CouncilBot.Options.DEFAULT.with(BotService.councilOptions(BotProfile.GOBLIN.council()));
         assertEquals("price", goblin.run());
         for (com.gempukku.lotro.common.Phase phase : com.gempukku.lotro.common.Phase.values())
             assertTrue(phase.name(), java.util.Arrays.asList(goblin.skip().split("[,.]")).contains(phase.name()));
 
         // Uruk: the notes, and a council everywhere
-        assertTrue(BotProfile.URUK.notes() && BotProfile.URUK.assigns());
+        assertTrue(BotProfile.URUK.heeds() && BotProfile.URUK.notes() && BotProfile.URUK.assigns() && BotProfile.URUK.mulligans());
         CouncilBot.Options uruk = CouncilBot.Options.DEFAULT.with(BotService.councilOptions(BotProfile.URUK.council()));
         assertEquals("", uruk.skip());
         assertEquals("", uruk.side());

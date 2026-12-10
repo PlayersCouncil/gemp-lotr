@@ -13,7 +13,8 @@ import java.util.Set;
  * The ruling: an optional trigger, or an ability, with NO COST whose whole effect would do nothing is not offered;
  * an event, and anything with a cost, is offered whatever its effect will do.  The game withholds the offer itself,
  * from what its effects forecast of themselves (EffectForecast, which is what the no-effect flag is judged from)
- * and from what some kinds of effect were taught to say to this rule alone (TaughtForecast).  A kind of effect
+ * and from what some kinds of effect were taught to say for this rule (TaughtForecast; the no-effect flag hears
+ * it as well where no cost stands in the way: askingTaught).  A kind of effect
  * that cannot say it will do nothing keeps its offer: a card with such an offer still wants a requirement in its
  * definition.
  *
@@ -75,7 +76,8 @@ public final class IdleOffers {
          * may draw no more (the Rule of 4 spent, or a bar on drawing: Q-0262), the switch on the first sentence
          * of Saruman's text with no other card in play that reads it (engine pass 32), the fellowship's next site
          * played where no site can be played (F-0496, engine pass 36).  Each answers so to this
-         * rule and to a choice it is a branch of; the no-effect flag is judged as it was.  (An assignment with
+         * rule and to a choice it is a branch of, and in this mode to the no-effect flag of an action none of
+         * whose costs could make what the answer looks at (askingTaught).  (An assignment with
          * nobody to assign was taught here until engine pass 32, and now says it in its own forecast.)  This is
          * the default, and the mode the game is played in.
          */
@@ -87,6 +89,26 @@ public final class IdleOffers {
     /** Whether the rule is asking, in the mode TAUGHT: an effect that was taught something for the rule says it. */
     public static boolean isAskingTaught() {
         return ASKING_TAUGHT.get();
+    }
+
+    /**
+     * For the no-effect flag (DefaultActionSource.judge; Ketura, 2026-12-10): what the effects answer with those
+     * that were taught something for this rule saying it, in the mode TAUGHT.  In any other mode, or where a
+     * taught answer cannot be made, the answer is what the effects said before they were taught.
+     */
+    public static <T> T askingTaught(java.util.function.Supplier<T> taught, java.util.function.Supplier<T> untaught) {
+        if (mode != Mode.TAUGHT)
+            return untaught.get();
+        final boolean before = ASKING_TAUGHT.get();
+        ASKING_TAUGHT.set(true);
+        try {
+            return taught.get();
+        } catch (RuntimeException exp) {
+            ASKING_TAUGHT.set(before);
+            return untaught.get();
+        } finally {
+            ASKING_TAUGHT.set(before);
+        }
     }
 
     private static volatile Mode mode = readMode();

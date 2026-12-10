@@ -315,7 +315,8 @@ skirmish or in the maneuver, archery, assignment or regroup actions, with no pas
 start of the third round is the board at the start of the second, the player who opened the round is not offered
 his actions: the Free Peoples player is asked how many more times the loop runs (`FreepsNameLoopIterations`), and
 the Shadow player agrees or lowers it (`ShadowAgreeToLoop`, `ShadowLowerLoop`). A round that spends anything (a
-wound, a card, twilight, a token) never matches, and an ability with a limit is never part of a loop. The loop is
+wound, a card, twilight, a token) never matches, and an ability with a limit is never part of a loop. The no-effect
+flag makes no difference to either tracker (Ketura, 2026-12-09: 4_1 worn against Morgul Brute 7_188). The loop is
 then run inside the answer that settles it, before anybody is asked anything: N rounds if the Shadow player agreed
 (he takes the last action) or M if he lowered (the Free Peoples player takes it), with the opener's action once
 more at the end where the rounds end on the wrong player; a choice inside the round is made as it was in the
@@ -470,7 +471,7 @@ once the Ring is on (O Elbereth! Gilthoniel! 2_108; F-0370, engine pass 25; two 
 round: a Ring whose ability is paid for and does nothing else reads `"false"` while it is not worn and `"effect"`
 once it is, and is offered either way (Answer To All Riddles 4_1, 7_2, 9_1, 15_1, 30_48; Ketura, 2026-12-09;
 `WornThe...AbilityIsStillOfferedAndIsFlaggedAsDoingNothing` in each card's tests). Which cards assert the flag: test-generation,
-"Rulings, interactions and formats".
+"Rulings, interactions and formats". An event, or an ability with a cost, whose effects are of the kinds taught for Q-0224 reads `"effect"` on a board where they would do nothing: twilight to remove from an empty pool (Dínendal 3_12), a draw with the Rule of 4 spent (Elrond 1_40), no site to play (Galadriel 3_17), an empty hand or draw deck to discard from (3_90, 3_91), no token to reinforce (17_35); not where a cost of the action could make what the effect needs (Ketura, 2026-12-10; `NoEffectForesight.canForeseeTaught`). `GEMP_IDLE_OFFERS=resolution` before `cardtest.py run` turns the taught answers off for the flag and the rule alike.
 
 **An action's own exertions count against what it then needs.** "Exert X twice to play ... from your discard
 pile" is not offered when X's exertions would leave the only candidate unplayable, and "exert A and B" is not

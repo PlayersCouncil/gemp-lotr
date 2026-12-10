@@ -531,6 +531,8 @@ public class Card_17_035_Tests
 
 		assertEquals(0, scn.GetWoundsOn(arwen));
 		assertTrue(scn.FreepsActionAvailable(cache1));
+		// The no-effect flag hears what the effect was taught to say for Q-0224 (Ketura, 2026-12-10).
+		assertEquals("effect", scn.FreepsActionNoEffect(cache1));
 		scn.FreepsUseCardAction(cache1);
 
 		// The one ranger exerts unasked, and there is no [gondor] token to reinforce.

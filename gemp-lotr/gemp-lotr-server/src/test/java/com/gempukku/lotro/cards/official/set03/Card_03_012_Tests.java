@@ -93,6 +93,41 @@ public class Card_03_012_Tests
 		assertTrue(scn.AwaitingShadowRegroupPhaseActions());
 	}
 
+	// The no-effect flag hears what the removal was taught to say for Q-0224 (Ketura, 2026-12-10): nothing is
+	// removed from an empty twilight pool.  Exerting him puts nothing in the pool.
+	@Test
+	public void WithNoTwilightInThePoolItIsStillOfferedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var dinendal = scn.GetFreepsCard("dinendal");
+		scn.MoveAlliesToTable(dinendal);
+
+		var troop = scn.GetShadowCard("troop");
+
+		scn.StartGame();
+		scn.FreepsPass();
+		scn.MoveMinionsToTable(troop);
+		scn.SkipToPhase(Phase.REGROUP);
+		scn.SetTwilight(1);
+		scn.FreepsRefreshDecision();
+
+		assertTrue(scn.AwaitingFreepsRegroupPhaseActions());
+		assertTrue(scn.FreepsActionAvailable(dinendal));
+		assertEquals("false", scn.FreepsActionNoEffect(dinendal));
+
+		scn.SetTwilight(0);
+		scn.FreepsRefreshDecision();
+
+		assertEquals(0, scn.GetTwilight());
+		assertTrue(scn.FreepsActionAvailable(dinendal));
+		assertEquals("effect", scn.FreepsActionNoEffect(dinendal));
+
+		scn.FreepsUseCardAction(dinendal);
+		assertEquals(1, scn.GetWoundsOn(dinendal));
+		assertEquals(0, scn.GetTwilight());
+		assertTrue(scn.AwaitingShadowRegroupPhaseActions());
+	}
+
 	@Test
 	public void ExhaustedDinendalCannotUseIt() throws DecisionResultInvalidException, CardNotFoundException {
 		var scn = GetScenario();

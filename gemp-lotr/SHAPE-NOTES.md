@@ -437,6 +437,26 @@ Against the shipped bot, 1,200 games a cell, +-2.8:
   235 times in 600 games; Morgul Brute), a weapon's ability that changes nothing (Elven Sword, Sting), Sam's
   burden removal with no burden to remove.
 
+**2026-12-10: the mark now also hears the effects "taught" for Q-0224** (engine, `6b82ee3a7b`). Twenty-one kinds
+of effect had told only the rule that withholds free offers that they would do nothing; behind a cost, or in an
+event, such an action was offered unmarked. They now tell the mark too, where no cost of the action could make
+what they look at. What turns up marked in bot games that did not before: Galadriel 3_17 exerting to play a
+site that is already down (offered 61 times in 600 Fellowship games, wanted 36; 87 and 46 in Movie), Hobbiton
+Woods, Pathfinder, Follow Sméagol, Spider Poison and the Gondor fortifications transferred to nobody (Spider
+Poison wanted 28 times of 37), Úlairë Otsëa exerting for a Blade Tip that is not there (23 of 23), Hall of the
+Kings and Elrond drawing with the Rule of 4 spent, Dínendal on an empty pool. A few hundred offers in 600 games
+beside some 8,500 already marked.
+
+| `heed[fotr]` against `fotr` | Fellowship | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| engine of 2026-12-09 (worn Ring marked) | 51.6% | 69.8% | 64.8% | 70.9% |
+| engine of 2026-12-10 (taught kinds marked too) | 51.6% | 69.9% | 65.0% | 70.8% |
+
+Same seeds, same decks: **nothing for the bots**; the Fellowship run came out at the same count (619 of 1,200).
+These are an exertion wasted, not a burden; the Ring was the whole of the gain. The change is for people reading
+the board. The shipped bot now sits inside `heed` on the server where no council is configured
+(`BotService.newBot`), which is the 2026-12-10 row.
+
 ## Two traps
 
 1. **A fellowship lost on a second move has no next board.** A hazard fitted from "is there a board as the next

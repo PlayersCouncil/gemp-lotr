@@ -136,6 +136,8 @@ finding an entry, not for applying one: read the entry itself before an expectat
 - The no-effect flag (new engine feature) [Q-0034]
 - The no-effect flag, what it covers (Q-0073 follow-up)
 - The no-effect flag: a Ring that is already worn (2026-12-09) [Q-0224]
+- A loop is a loop whatever the no-effect flag says (2026-12-09)
+- The no-effect flag hears what the effects were taught for Q-0224 (2026-12-10)
 - What gets tested (2026-10-11, first notes) [Q-0241, Q-0239, Q-0237, Q-0236]
 - The campaign tests cards, not the definition language (2026-10-11, second and third notes; Q-0241 carried further). "I think the main thing we want ...
 - What a card's tests may take as proven (2026-10-11, fifth notes) [Q-0261, Q-0260]
@@ -560,7 +562,7 @@ finding an entry, not for applying one: read the entry itself before an expectat
 
 ## What is offered and what is asked
 
-- The no-effect flag: which cards assert it (Q-0034, Q-0111, Q-0127)
+- The no-effect flag: which cards assert it (Q-0034, Q-0111, Q-0127) [Q-0224]
 - An optional trigger or ability that costs nothing and would do nothing is withheld by the engine (Q-0224: A2; Q-0231: B; F-0061, F-0069, F-0075, F-0092, F-0096, F-0103, F-0122, F-0129, F-0134, F-0282, F-0365, F-0393, F-0394, F-0395, F-0396, F-0397, F-0400, F-0403, F-0404, F-0405) [Q-0337, F-0407, F-0408, F-0402, F-0406, Q-0262, F-0426, Q-0246, F-0423, F-0476, F-0496, Q-0238, F-0604, Q-0033, F-0411, F-0417, F-0590, F-0694, F-0703, F-0708, F-0633, F-0638, F-0641, F-0642, F-0646, F-0649, F-0651, Q-0348, Q-0248, F-0428, F-0420, F-0707, F-0526, F-0413, F-0698, F-0607, Q-0104, F-0410, F-0506, F-0788, Q-0243, Q-0112, F-0473, Q-0102, Q-0245, Q-0062, Q-0029, F-0379, Q-0107]
 - A choice whose every branch has nothing to act on is not put to the player (F-0116, F-0293; Q-0220: D; F-0124, F-0142, F-0149, F-0154, F-0171, F-0218, F-0236, F-0251, F-0338, F-0567, F-0568, F-0579, F-0580) [Q-0224, F-0471, F-0626, F-0628, F-0525, F-0581, Q-0255, Q-0102, F-0370, F-0366, Q-0337, F-0560]
 - "Heal Sméagol (or cancel Sméagol's skirmish if ...)" with Sméagol the Ring-bearer (Q-0359, Sneaking! 7_73)

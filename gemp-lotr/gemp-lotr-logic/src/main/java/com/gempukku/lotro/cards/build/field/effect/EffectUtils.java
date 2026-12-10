@@ -208,6 +208,9 @@ public class EffectUtils {
         // could make what its effects need.
         actionSource.setJudgeable(NoEffectForesight.canForesee(costArray, effectArray));
         actionSource.setRevealAndNothingElse(NoEffectForesight.isARevealAndWhatIsDoneWithTheCards(costArray, effectArray));
+        // Whether the flag may also be judged from what effects were taught to say for the rule of Q-0224.
+        actionSource.setTaughtJudgeable(NoEffectForesight.canForeseeTaught(costArray, effectArray),
+                NoEffectForesight.removesTwilight(effectArray));
         // For the rule of Q-0224: whether anything is paid for the action (IdleOffers).
         actionSource.setPayingSomething(IdleOffers.paysSomething(costArray, effectArray));
         actionSource.setCostsRemembering(IdleOffers.remember(costArray));

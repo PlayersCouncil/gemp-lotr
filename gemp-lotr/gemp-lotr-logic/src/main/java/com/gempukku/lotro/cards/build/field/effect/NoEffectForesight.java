@@ -54,6 +54,9 @@ public final class NoEffectForesight {
     private static final class Footprint {
         boolean wounds, burdens, threats, removals, unknown;
         boolean heals, removesBurdens, removesThreats;
+        // For what some kinds of effect were taught to say (canForeseeTaught).
+        boolean addsTwilight, addsTokens;
+        boolean removesTwilight, reinforces;
         final StringBuilder selects = new StringBuilder();
     }
 
@@ -63,12 +66,52 @@ public final class NoEffectForesight {
      * @return Whether what the effects will find can be told before the costs are paid.
      */
     public static boolean canForesee(JSONObject[] costs, JSONObject[] effects) {
+        return canForesee(read(costs, effects));
+    }
+
+    /**
+     * Whether the no-effect flag may also be judged from what some kinds of effect were taught to say of
+     * themselves for the rule of Q-0224 (TaughtForecast; Ketura, 2026-12-10).  Those answers were written for
+     * offers that pay nothing, where the board an effect is offered on is the board it will find, and they look
+     * at more than a choice of cards in play: the twilight pool, the tokens on a card, a hand or a draw deck
+     * with nothing in it, a bar another card lays on drawing, discarding or touching tokens.  So they are told
+     * to the flag only where the action is judged at all (canForesee) and none of its costs
+     * <ul>
+     * <li>takes a card out of play (which may be the card that lays the bar, or may come back to a hand);</li>
+     * <li>adds twilight, where an effect removes twilight;</li>
+     * <li>adds a culture token, where an effect reinforces one or chooses by tokens.</li>
+     * </ul>
+     * The play of a Free Peoples event adds twilight too: DefaultActionSource leaves out one that removes twilight
+     * and costs any to play (removesTwilight).
+     */
+    public static boolean canForeseeTaught(JSONObject[] costs, JSONObject[] effects) {
+        final Footprint footprint = read(costs, effects);
+        if (!canForesee(footprint))
+            return false;
+        if (footprint.removals)
+            return false;
+        if (footprint.addsTwilight && footprint.removesTwilight)
+            return false;
+        if (footprint.addsTokens && (footprint.reinforces || footprint.selects.toString().contains("token")))
+            return false;
+        return true;
+    }
+
+    /** Whether any of the effects, or anything they hold, removes twilight. */
+    public static boolean removesTwilight(JSONObject[] effects) {
+        return read(new JSONObject[0], effects).removesTwilight;
+    }
+
+    private static Footprint read(JSONObject[] costs, JSONObject[] effects) {
         final Footprint footprint = new Footprint();
         for (JSONObject cost : costs)
             readCost(cost, footprint);
         for (JSONObject effect : effects)
             readEffect(effect, footprint);
+        return footprint;
+    }
 
+    private static boolean canForesee(Footprint footprint) {
         if (footprint.unknown)
             return false;
 
@@ -242,6 +285,10 @@ public final class NoEffectForesight {
             return;
         }
         boolean known = INERT.contains(type);
+        if (type.equals("addtwilight"))
+            footprint.addsTwilight = true;
+        if (type.equals("addculturetokens"))
+            footprint.addsTokens = true;
         if (WOUNDS.contains(type)) {
             footprint.wounds = true;
             known = true;
@@ -275,6 +322,10 @@ public final class NoEffectForesight {
                 footprint.removesBurdens = true;
             if (type.equals("removethreats"))
                 footprint.removesThreats = true;
+            if (type.equals("removetwilight"))
+                footprint.removesTwilight = true;
+            if (type.equals("reinforcetokens"))
+                footprint.reinforces = true;
 
             for (Object entryObject : object.entrySet()) {
                 final Map.Entry<?, ?> entry = (Map.Entry<?, ?>) entryObject;

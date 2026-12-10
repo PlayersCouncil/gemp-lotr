@@ -27,8 +27,10 @@ import java.util.List;
  *     <li>the board at the start of each of the three rounds, and now, is the same, the order of the draw decks
  *     left out (BoardFingerprint.ignoringDeckOrder): Sam looks through the deck and shuffles it, and has done
  *     nothing;</li>
- *     <li>the round's first action is on offer again now and is not known to do nothing, and no ability of the
- *     round has a limit on its uses ({@link ActionSource#isLimited}).</li>
+ *     <li>the round's first action is on offer again now, and no ability of the round has a limit on its uses
+ *     ({@link ActionSource#isLimited}).  The no-effect flag on the offer makes no difference (Ketura, 2026-12-09:
+ *     "the point is to detect when someone is clicking on something over and over; how does that action having
+ *     no effect make the loop invalid?").</li>
  * </ul>
  * So the fourth use is not offered: the prompt is asked in its place.  An action that moves a card between zones,
  * spends a wound, a token, a threat or twilight that it does not give back, changes the board and is never part of
@@ -103,7 +105,7 @@ public class OnePlayerLoopTracker {
 
             boolean onOffer = false;
             for (Action action : offered) {
-                if (LoopTracker.Key.of(game, playerId, action).equals(last.get(0).key) && action.getNoEffect() == null) {
+                if (LoopTracker.Key.of(game, playerId, action).equals(last.get(0).key)) {
                     onOffer = true;
                     break;
                 }

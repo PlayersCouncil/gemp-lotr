@@ -119,6 +119,39 @@ public class Card_01_077_Tests
 		assertTrue(scn.AwaitingFellowshipPhaseActions());
 	}
 
+	// The no-effect flag hears what the removal was taught to say for Q-0224 (Ketura, 2026-12-10): nothing is
+	// removed from an empty twilight pool, however many exert.  The event costs (0) to play.
+	@Test
+	public void WithNoTwilightInThePoolItMayBePlayedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetTwoCompanionsScenario();
+
+		var folly = scn.GetFreepsCard("folly");
+		var aragorn = scn.GetFreepsCard("aragorn");
+		var frodo = scn.GetRingBearer();
+		scn.MoveCompanionsToTable(aragorn);
+		scn.MoveCardsToHand(folly);
+
+		scn.StartGame();
+		scn.SetTwilight(1);
+		scn.FreepsRefreshDecision();
+		assertTrue(scn.FreepsPlayAvailable(folly));
+		assertEquals("false", scn.FreepsActionNoEffect(folly));
+
+		scn.SetTwilight(0);
+		scn.FreepsRefreshDecision();
+		assertEquals(0, scn.GetTwilight());
+		assertTrue(scn.FreepsPlayAvailable(folly));
+		assertEquals("effect", scn.FreepsActionNoEffect(folly));
+
+		scn.FreepsPlayCard(folly);
+		scn.FreepsChooseCards(frodo);
+		assertEquals(1, scn.GetWoundsOn(frodo));
+		assertEquals(0, scn.GetWoundsOn(aragorn));
+		assertEquals(0, scn.GetTwilight());
+		assertInDiscard(folly);
+		assertTrue(scn.AwaitingFellowshipPhaseActions());
+	}
+
 	@Test
 	public void OnlyCompanionsAbleToExertAreOfferedAndOneExertingRemovesOne() throws DecisionResultInvalidException, CardNotFoundException {
 		var scn = GetScenario();
