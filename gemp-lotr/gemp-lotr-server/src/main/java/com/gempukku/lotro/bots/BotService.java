@@ -70,6 +70,13 @@ public class BotService {
     public static final String MODELS_PROPERTY = "bot.models";
 
     /**
+     * The longest a bot that thinks takes over an answer at a table: when it is up it gives the best answer it has
+     * so far (CouncilBot.answerWithin). Past this the table itself steps in: LotroGameMediator has a bot that has
+     * still not answered after BOT_DECISION_SECONDS lose the game, so that nothing runs away.
+     */
+    public static final int ANSWERS_WITHIN_MILLIS = 5000;
+
+    /**
      * The setting (BOT_COUNCIL_TRANSCRIPT) naming a file to which every decision a council thinks over is added in
      * words: the answers tried, what each advocate made of them and which was taken.
      */
@@ -214,10 +221,11 @@ public class BotService {
         BotPlayer bot = notedBot(name, profile);
         if (profile.council() != null) {
             CouncilBot.Options options = CouncilBot.Options.DEFAULT.with(councilOptions(profile.council()));
-            if (options.millis() == 0) // a table gives a bot five seconds
+            if (options.millis() == 0) // what it thinks for of its own accord; ANSWERS_WITHIN_MILLIS is the most it takes
                 options = options.with(Map.of("millis", "1500"));
             Council council = council();
-            bot = new CouncilBot(bot, council.judge(), council.copier(), policy -> notedBot(policy, profile), council.belief(), options);
+            bot = new CouncilBot(bot, council.judge(), council.copier(), policy -> notedBot(policy, profile), council.belief(), options)
+                    .answerWithin(ANSWERS_WITHIN_MILLIS);
         }
         // outside the council, as a rule: the site's action is taken whatever a council makes of it (it finds the
         // first site's companion worth about nothing and takes it half the time)

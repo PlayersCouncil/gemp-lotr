@@ -34,6 +34,9 @@ import java.util.*;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class LotroGameMediator {
+    /** How long a bot may take over one decision before the table has it lose: see cleanup(). */
+    public static final int BOT_DECISION_SECONDS = 8;
+
     private static final Logger LOG = LogManager.getLogger(LotroGameMediator.class);
 
     private final Map<String, GameCommunicationChannel> _communicationChannels = Collections.synchronizedMap(new HashMap<>());
@@ -1296,8 +1299,10 @@ public class LotroGameMediator {
                         addTimeSpentOnDecisionToUserClock(player);
                         _lotroGame.playerLost(player, "Player decision timed-out");
                     }
-                    // Bot player 5 secs time out
-                    if (player.startsWith("~") && (currentTime > decisionSent + 5 * 1000L)) {
+                    // A bot answers within BotService.ANSWERS_WITHIN_MILLIS of its own accord (one that thinks
+                    // gives its best answer so far); one that has still not answered some seconds after that is
+                    // stuck, and loses, so that nothing runs away.
+                    if (player.startsWith("~") && (currentTime > decisionSent + BOT_DECISION_SECONDS * 1000L)) {
                         addTimeSpentOnDecisionToUserClock(player);
                         _lotroGame.playerLost(player, "Bot got stuck on a decision");
                     }

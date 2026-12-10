@@ -149,7 +149,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
     public static final AtomicLong replied = new AtomicLong(), repliedWorse = new AtomicLong();
     /** The longest any decision has been thought over, in nanoseconds. */
     public static final AtomicLong longest = new AtomicLong();
-    /** How many decisions were thought over for more than four seconds: a table waits five for a bot. */
+    /** How many answers took more than four seconds to give. */
     public static final AtomicLong slow = new AtomicLong();
 
     /**
@@ -211,8 +211,109 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         if (own == null || !gs.isInit() || gs.getCurrentPhase() == null
                 || !(gs.getGame() instanceof DefaultLotroGame) || GameCopier.isCopy(gs.getGame()))
             return own;
+        long asked = System.nanoTime();
+        Sitting sitting = new Sitting(options.millis() > 0 ? asked + options.millis() * 1_000_000L : Long.MAX_VALUE, own);
+        try {
+            if (answerWithin <= 0)
+                return thinkOver(gs, d, own, sitting);
+            // At a table: the thinking is done on another thread and waited for only so long. Thinking stops itself
+            // at Options.millis, but only between the steps of a play-out, and on some boards one step of a copy
+            // takes seconds; a bot that has not answered when the table's own patience runs out loses the game.
+            // What is given then is the best answer so far (the wrapped bot's own, until a copy has said otherwise).
+            Random luck = BotRandom.current();
+            java.util.concurrent.Future<String> thought = THINKING.submit(() -> {
+                Random before = BotRandom.use(luck);
+                try {
+                    return thinkOver(gs, d, own, sitting);
+                } finally {
+                    BotRandom.use(before);
+                }
+            });
+            try {
+                return thought.get(answerWithin, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                sitting.abandoned = true;
+                cutShort.incrementAndGet();
+                return sitting.guess;
+            } catch (InterruptedException e) {
+                sitting.abandoned = true;
+                Thread.currentThread().interrupt();
+                return sitting.guess;
+            } catch (java.util.concurrent.ExecutionException e) {
+                sitting.abandoned = true;
+                if (failed.getAndIncrement() < 3)
+                    e.getCause().printStackTrace(System.out);
+                return sitting.guess;
+            }
+        } finally {
+            long took = System.nanoTime() - asked;
+            longest.accumulateAndGet(took, Math::max);
+            if (took > 4_000_000_000L)
+                slow.incrementAndGet();
+        }
+    }
+
+    /**
+     * One decision being thought over. {@code deadline}: when no new play-out is begun and one in hand is given up
+     * ({@link Options#millis}). {@code abandoned}: the answer has been given without waiting for the thinking to end,
+     * which must then stop and touch nothing of the game being played. {@code guess}: the best answer so far.
+     */
+    private static final class Sitting {
+        final long deadline;
+        final String own;
+        volatile boolean abandoned;
+        volatile String guess;
+        /** Where the wrapped bot's answer is among those tried, and what another must be better by; -1 not to guess. */
+        int ownAt = -1;
+        double needed;
+
+        Sitting(long deadline, String own) {
+            this.deadline = deadline;
+            this.own = own;
+            this.guess = own;
+        }
+
+        boolean over() {
+            return abandoned || System.nanoTime() > deadline;
+        }
+
+        /** After a world has been played for every answer: the answer that would be taken if thinking stopped here. */
+        void note(List<String> answers, double[] sum, int[] n) {
+            if (ownAt < 0 || ownAt >= n.length)
+                return;
+            int bestAt = best(sum, n);
+            guess = bestAt >= 0 && bestAt != ownAt && bestAt < answers.size()
+                    && (n[ownAt] == 0 || sum[bestAt] / n[bestAt] >= sum[ownAt] / n[ownAt] + needed) ? answers.get(bestAt) : own;
+        }
+    }
+
+    /** The threads thinking is done on where an answer is waited for only so long ({@link #answerWithin}). */
+    private static final java.util.concurrent.ExecutorService THINKING = java.util.concurrent.Executors.newCachedThreadPool(r -> {
+        Thread thread = new Thread(r, "council-thinking");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** How many answers were given before the thinking had ended ({@link #answerWithin}). */
+    public static final AtomicLong cutShort = new AtomicLong();
+
+    /**
+     * The most this bot takes over an answer, in milliseconds; 0, as the harness has it, thinks on the thread that
+     * asks and takes as long as {@link Options#millis} and the play-out in hand allow. -Dcouncil.answerWithin sets
+     * it for a harness run.
+     */
+    private int answerWithin = Integer.getInteger("council.answerWithin", 0);
+
+    /** At a table: answer within this many milliseconds, with the best answer so far if the thinking is not done. */
+    public CouncilBot answerWithin(int millis) {
+        answerWithin = millis;
+        return this;
+    }
+
+    /** What {@link #chooseAction} does once the wrapped bot has answered: the second-move check, then the council. */
+    private String thinkOver(GameState gs, AwaitingDecision d, String own, Sitting sitting) {
         if (!options.run().equals("search") && MoveAgain.isAsked(d)) {
-            String answer = moveAgain(gs, d, own);
+            String answer = moveAgain(gs, d, own, sitting);
             if (answer != null)
                 return answer;
         }
@@ -235,7 +336,6 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         considered.incrementAndGet();
         long t0 = System.nanoTime();
         try {
-            long deadline = options.millis() > 0 ? t0 + options.millis() * 1_000_000L : Long.MAX_VALUE;
             // the one reading of the played game: every world is a copy of this copy
             DefaultLotroGame base = snapshot((DefaultLotroGame) gs.getGame());
             if (base == null)
@@ -254,7 +354,11 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     == com.gempukku.lotro.common.Side.FREE_PEOPLE) || options.replyIn().equals("all")
                     || Arrays.asList(options.replyIn().toUpperCase().split("[,.]")).contains(gs.getCurrentPhase().name()))
                     ? options.reply() : 0;
-            tryOut(base, answers, all, worlds, horizon, deadline, sum, n, fp, shadow, judged, replies);
+            sitting.ownAt = answers.indexOf(own);
+            sitting.needed = options.margin();
+            tryOut(base, answers, all, worlds, horizon, sitting, sum, n, fp, shadow, judged, replies);
+            if (sitting.abandoned)
+                return own; // nobody is waiting, and the game has moved on: nothing more of it is read
             int ownAt = answers.indexOf(own), bestAt = best(sum, n);
             if (assigning && options.refine() > 0 && bestAt >= 0) {
                 // a second look, around the best way of assigning found: the ways one step from it, in the same worlds
@@ -272,10 +376,12 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     shadow = Arrays.copyOf(shadow, answers.size());
                     n = Arrays.copyOf(n, answers.size());
                     judged = Arrays.copyOf(judged, answers.size());
-                    tryOut(base, answers, added, worlds, horizon, deadline, sum, n, fp, shadow, judged, replies);
+                    tryOut(base, answers, added, worlds, horizon, sitting, sum, n, fp, shadow, judged, replies);
                     bestAt = best(sum, n);
                 }
             }
+            if (sitting.abandoned)
+                return own;
             String taken = own;
             // what another answer must be better by: more, for passing on what the wrapped bot would play in its own Fellowship phase
             double needed = options.build() >= 0 && mine && gs.getCurrentPhase() == com.gempukku.lotro.common.Phase.FELLOWSHIP
@@ -290,13 +396,16 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                     // is as often luck as not
                     if (options.confirm() > 0)
                         tryOut(base, answers, new int[]{ownAt, bestAt}, luck.longs(options.confirm()).toArray(), horizon,
-                                deadline, sum, n, fp, shadow, judged, replies);
+                                sitting, sum, n, fp, shadow, judged, replies);
                     if (sum[bestAt] / n[bestAt] >= sum[ownAt] / n[ownAt] + needed) {
                         taken = answers.get(bestAt);
                         changed.incrementAndGet();
                     }
                 }
             }
+            if (sitting.abandoned)
+                return own;
+            sitting.guess = taken;
             java.util.function.Consumer<String> reader = transcript, program = sittings;
             if (reader != null || program != null) {
                 double[] value = new double[n.length];
@@ -312,11 +421,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             }
             return taken;
         } finally {
-            long took = System.nanoTime() - t0;
-            nanos.addAndGet(took);
-            longest.accumulateAndGet(took, Math::max);
-            if (took > 4_000_000_000L)
-                slow.incrementAndGet();
+            nanos.addAndGet(System.nanoTime() - t0);
         }
     }
 
@@ -351,7 +456,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
     public static final Map<String, long[]> moves = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** The answer to "another move?" as {@link Options#run} has it; null to leave it to the search. */
-    private String moveAgain(GameState gs, AwaitingDecision d, String own) {
+    private String moveAgain(GameState gs, AwaitingDecision d, String own, Sitting sitting) {
         String yes = MoveAgain.answer(d, true), no = MoveAgain.answer(d, false);
         if (yes == null || no == null)
             return null;
@@ -385,12 +490,16 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 double[] sum = new double[2], fp = new double[2], shadow = new double[2];
                 int[] n = new int[2], judged = new int[2];
                 long t0 = System.nanoTime();
-                long deadline = options.millis() > 0 ? t0 + options.millis() * 1_000_000L : Long.MAX_VALUE;
+                // until the check has been made the answer to give, if nobody waits for it, is to stay
+                sitting.guess = no;
                 tryOut(base, answers, new int[]{0, 1}, new SplittableRandom(BotRandom.current().nextLong())
-                        .longs(options.checkWorlds()).toArray(), new int[]{gs.getTurnNumber(), 0, 0}, deadline, sum, n, fp, shadow, judged, 0);
+                        .longs(options.checkWorlds()).toArray(), new int[]{gs.getTurnNumber(), 0, 0}, sitting, sum, n, fp, shadow, judged, 0);
                 nanos.addAndGet(System.nanoTime() - t0);
+                if (sitting.abandoned)
+                    return no;
                 if (n[0] > 0 && n[1] > 0 && sum[0] / n[0] - sum[1] / n[1] > veto)
                     taken = no;
+                sitting.guess = taken;
                 java.util.function.Consumer<String> reader = transcript, program = sittings;
                 if (reader != null || program != null) {
                     double[] value = new double[2];
@@ -519,18 +628,19 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * every one of them has been tried on the same luck; adds what came of it to the tallies. With {@code replies}
      * ({@link Options#reply}) an answer is worth the least it comes to over that many replies of the opponent's.
      */
-    private void tryOut(DefaultLotroGame base, List<String> answers, int[] which, long[] worlds, int[] horizon, long deadline,
+    private void tryOut(DefaultLotroGame base, List<String> answers, int[] which, long[] worlds, int[] horizon, Sitting sitting,
                         double[] sum, int[] n, double[] fp, double[] shadow, int[] judged, int replies) {
+        long deadline = sitting.deadline;
         for (long world : worlds) {
             double[][] v = new double[which.length][];
             for (int k = 0; k < which.length; k++) {
-                if (System.nanoTime() > deadline)
+                if (sitting.over())
                     return;
                 boolean[] asked = new boolean[1];
-                v[k] = playOut(base, answers.get(which[k]), world, horizon, replies > 1 ? 0 : -1, asked, deadline);
+                v[k] = playOut(base, answers.get(which[k]), world, horizon, replies > 1 ? 0 : -1, asked, sitting);
                 boolean worse = false;
                 for (int r = 1; r < replies && v[k] != null && asked[0] && System.nanoTime() <= deadline; r++) {
-                    double[] other = playOut(base, answers.get(which[k]), world, horizon, r, new boolean[1], deadline);
+                    double[] other = playOut(base, answers.get(which[k]), world, horizon, r, new boolean[1], sitting);
                     if (other == null)
                         break; // no such reply: fewer ways of placing them than were asked for
                     if (other[0] < v[k][0]) {
@@ -544,6 +654,9 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                         repliedWorse.incrementAndGet();
                 }
             }
+            // a world in which the time ran out on an answer is no world at all: the others were not tried on it alone
+            if (sitting.over() && Arrays.asList(v).contains(null))
+                return;
             for (int k = 0; k < which.length; k++)
                 if (v[k] != null) {
                     int i = which[k];
@@ -555,6 +668,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                         judged[i]++;
                     }
                 }
+            sitting.note(answers, sum, n);
         }
     }
 
@@ -599,7 +713,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
      * such answer.
      */
     private double[] playOut(DefaultLotroGame base, String answer, long world, int[] horizon, int reply, boolean[] replied,
-                             long deadline) {
+                             Sitting sitting) {
         String me = getName();
         Random previous = BotRandom.use(new Random(world ^ 0x5DEECE66DL));
         try {
@@ -640,7 +754,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             for (int step = 0; step < MAX_STEPS; step++) {
                 // a copy that is still being played when the time is up is given up, not finished: on some boards
                 // one play-out is hundreds of slow steps, and a table does not wait for it
-                if (System.nanoTime() > deadline)
+                if (sitting.over())
                     return null;
                 if (copy.isFinished())
                     return new double[]{me.equals(copy.getWinnerPlayerId()) ? 1.0 : 0.0};
