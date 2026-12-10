@@ -442,6 +442,15 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
         }
     }
 
+    /**
+     * Whether the game marks the {@code i}th action of a card-action decision "loopBanned": an ability barred for
+     * the phase after a loop, still offered and refused if taken (CardActionSelectionDecision). Not an answer.
+     */
+    static boolean loopBanned(Map<String, String[]> parameters, int i) {
+        String[] banned = parameters.get("loopBanned");
+        return banned != null && i < banned.length && "true".equals(banned[i]);
+    }
+
     static List<String> answers(AwaitingDecision d, String own, int most) {
         Map<String, String[]> p = d.getDecisionParameters();
         LinkedHashSet<String> out = new LinkedHashSet<>();
@@ -454,7 +463,7 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 // an action the game itself flags as changing nothing waits behind the ones that do something
                 for (int pass = 0; pass < 2; pass++)
                     for (int i = 0; i < ids.length; i++)
-                        if ((idle != null && i < idle.length && !"false".equals(idle[i])) == (pass == 1))
+                        if (!loopBanned(p, i) && (idle != null && i < idle.length && !"false".equals(idle[i])) == (pass == 1))
                             out.add(ids[i]);
             }
             case ACTION_CHOICE -> {

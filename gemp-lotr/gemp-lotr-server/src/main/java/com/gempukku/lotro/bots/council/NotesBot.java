@@ -105,6 +105,8 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
                     takenIn = now;
                 }
                 for (int i = 0; i < ids.length && i < texts.length && i < cards.length; i++) {
+                    if (CouncilBot.loopBanned(p, i)) // the game would refuse it
+                        continue;
                     Double v = notes.action(blueprint(gs, cards[i]), texts[i], gs.getCurrentPhase(), mine, least, context);
                     if (v == null)
                         continue;
