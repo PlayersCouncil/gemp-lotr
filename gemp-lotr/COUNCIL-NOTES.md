@@ -383,6 +383,23 @@ strength left unassigned -3, another character's death -3, a minion absorbed bey
 | weights refitted with that round's sittings, against n4a | 50.1% +- 0.5 |
 | the best idea, then climbing to the best assignment one change away, by the same weights | 49.9% +- 0.8 |
 
+**By block.** The held-out decks are of every format people play on GEMP, and the notes bot's lead over the
+shipped bot is not the same in all of them (the same 1,506 games, and the 1,506 of the rule against no rule):
+
+| formats | notes with the rule against shipped | the rule against no rule |
+|---|---|---|
+| Fellowship block (fotr_block, its PC, poorman and highlander forms) | 63.9% +- 7.2 | 51.7% +- 7.4 |
+| Towers (ttt_block, towers_standard, rev_tow_sta) | 83.7% +- 4.4 | 56.6% +- 5.8 |
+| King and Movie (king_block, movie, movie_exp, rotk_sta) | 84.8% +- 5.0 | 58.6% +- 6.8 |
+| War of the Ring and after (war_block, war_standard, standard) | 80.1% +- 5.9 | 58.6% +- 7.2 |
+| Expanded and open | 87.1% +- 4.1 | 57.6% +- 6.1 |
+| Limited | 81.5% +- 4.0 | 59.5% +- 5.0 |
+
+On 40 Fellowship block matchups alone (240 games): 66.3% +- 5.9 against shipped, and the rule against no rule
+50.8% +- 3.3. The shipped bot's models were trained on the Fellowship starters, and that is where it is hardest to
+beat and where its assignments need no help; "81%" is the figure across what people play, "64 to 66%" the
+figure in the shipped bot's own block.
+
 So the rule takes most of what the search found, and with these counts there is no more to take: what is left
 (three points) wants to know what the cards in the skirmish will do. `bot-models/council-notes.json` carries the
 weights; `-Dnotes.assign=inner` in the harness plays without them. Tried on the recorded fights and not worth
