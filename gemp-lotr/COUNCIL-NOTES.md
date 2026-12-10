@@ -597,18 +597,25 @@ After a `?`, options for that bot alone: `belief=seen|deck|file:<usual-cards.jso
 On the server each bot plays by its `BotProfile` (`bots/BotProfile.java`): the dials are set there, in code, a
 bot at a time, and nothing about how a bot plays is read from the environment.
 
-| bot | notes | assignment weights | council |
-|---|---|---|---|
-| `~Snaga-bot` (and `~bot` and the starter bots, under their own names) | no | no | none |
-| `~Goblin-bot` | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
-| `~Uruk-bot` | yes | yes | every decision of both its sides (the defaults) |
+| bot, as the Play screen lists it | heeds the no-effect mark | notes | assignment weights | people's mulligan | council |
+|---|---|---|---|---|---|
+| `~Snaga-bot`, "Snaga - Pathetic" (and `~bot` and the starter bots, under their own names) | yes | no | no | no | none |
+| `~Goblin-bot`, "Goblin - Easy" | yes | yes | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
+| `~Uruk-bot`, "Uruk - Medium" | yes | yes | yes | yes | every decision of both its sides (the defaults) |
+
+Heeding and the mulligan rule are the other instance's (`bots/shape`, SHAPE-NOTES.md). Three more of its rules
+exist as wrappers and are not dials, because measured they do not make these bots better: bidding to go second
+(two or three points against the shipped bot, nothing against an equal, and among people the first player wins),
+the site rule, and the starting fellowship by size (which cost the notes bot what it knows of its cards).
 
 A profile's council is `CouncilBot.Options` as the harness writes them after a `?` (`side=fp`, `skip=<phases>`,
 `run=never|price`, `millis`); a name that is not an option is refused. `BotService` adds `millis=1500` where a
 profile gives none. The notes (`bot-models/council-notes.json`), the judge (`council-race.json`) and the usual
 cards (`council-usual-cards.json`) are read from `bot-models/` the first time a bot that needs them is seated,
 and a profile's bot is given its account then too. `LotroGameMediator` seats a participant with a profile's name
-as it seats `~bot`; **the hall still only ever adds `~bot`**, so nothing offers Goblin or Uruk to a player yet.
+as it seats `~bot`. Play > Play Against Bots has a Choose Bot field with the three, sent to `/hall/solo` as
+`botName`; a client that sends none (the legacy hall) gets the bot it always got. `db/2026-12-10_bot-names.sql`
+gives the three their accounts.
 
 What `docker/.env` still holds is where files are, not how anything plays: `BOT_MODELS` (a model directory in
 place of `bot-models/`) and `BOT_COUNCIL_TRANSCRIPT` (a file every decision a council thinks over is written out
