@@ -102,15 +102,14 @@ public class AppConfigTest {
             while (variable.find())
                 read.add(variable.group(1));
         }
-        assertTrue("the bots' settings are among them: " + read, read.contains("BOT_COUNCIL_OPTIONS"));
+        assertTrue("the bots' settings are among them: " + read, read.contains("BOT_MODELS"));
         read.removeAll(listed);
         assertEquals("read by gemp-lotr.properties and missing from docker/.env.example", java.util.Set.of(), read);
     }
 
     @Test
     public void theBotsAreThePlainOnesWithNothingInTheEnvironment() {
-        for (String name : new String[]{"bot.models", "bot.notes", "bot.council", "bot.council.cards",
-                "bot.council.options", "bot.council.transcript"})
+        for (String name : new String[]{"bot.models", "bot.council.transcript"})
             assertEquals(name, "", AppConfig.getProperty(name));
     }
 

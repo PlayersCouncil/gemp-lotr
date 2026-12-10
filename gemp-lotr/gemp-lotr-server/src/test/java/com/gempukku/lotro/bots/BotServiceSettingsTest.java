@@ -1,51 +1,87 @@
 package com.gempukku.lotro.bots;
 
+import com.gempukku.lotro.bots.council.CouncilBot;
 import org.junit.Test;
 
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-/** How BotService reads what docker/.env says of the bots. */
+/** What BotService reads from docker/.env (where its files are), and what it does not (how a bot plays: BotProfile). */
 public class BotServiceSettingsTest {
     @Test
     public void aSettingNobodySetIsNull() {
-        // gemp-lotr.properties gives each an empty default: outside Docker the bots are the plain ones
-        assertNull(BotService.setting(BotService.COUNCIL_PROPERTY));
-        assertNull(BotService.setting(BotService.NOTES_PROPERTY));
+        // gemp-lotr.properties gives each an empty default
         assertNull(BotService.setting(BotService.MODELS_PROPERTY));
-        assertNull(BotService.setting(BotService.COUNCIL_PROPERTY + ".options"));
+        assertNull(BotService.setting(BotService.TRANSCRIPT_PROPERTY));
     }
 
     @Test
     public void aSystemPropertyStandsInForTheEnvironment() {
-        System.setProperty(BotService.NOTES_PROPERTY, " bot-models/council-notes.json ");
+        System.setProperty(BotService.TRANSCRIPT_PROPERTY, " /logs/council.txt ");
         try {
-            assertEquals("bot-models/council-notes.json", BotService.setting(BotService.NOTES_PROPERTY));
-            System.setProperty(BotService.NOTES_PROPERTY, "  ");
-            assertNull(BotService.setting(BotService.NOTES_PROPERTY));
+            assertEquals("/logs/council.txt", BotService.setting(BotService.TRANSCRIPT_PROPERTY));
+            System.setProperty(BotService.TRANSCRIPT_PROPERTY, "  ");
+            assertNull(BotService.setting(BotService.TRANSCRIPT_PROPERTY));
         } finally {
-            System.clearProperty(BotService.NOTES_PROPERTY);
+            System.clearProperty(BotService.TRANSCRIPT_PROPERTY);
         }
     }
 
     @Test
-    public void theCouncilsOptionsAreNamesAndValues() {
+    public void aCouncilsOptionsAreNamesAndValues() {
         assertEquals(Map.of(), BotService.councilOptions(null));
+        assertEquals(Map.of(), BotService.councilOptions(""));
         assertEquals(Map.of("millis", "1000", "side", "fp"), BotService.councilOptions("millis=1000&side=fp"));
         assertEquals(Map.of("millis", "1000", "veto", "1:0.3/3:0.15/*:0"),
                 BotService.councilOptions(" millis=1000 veto=1:0.3/3:0.15/*:0 "));
     }
 
     @Test
-    public void anOptionThatIsNotOneStopsTheServerAndSaysWhichVariable() {
+    public void anOptionThatIsNotOneIsRefused() {
         IllegalStateException misspelt = assertThrows(IllegalStateException.class,
                 () -> BotService.councilOptions("milis=1000"));
-        assertTrue(misspelt.getMessage(), misspelt.getMessage().contains("BOT_COUNCIL_OPTIONS"));
         assertTrue(misspelt.getMessage(), misspelt.getMessage().contains("millis"));
         assertThrows(IllegalStateException.class, () -> BotService.councilOptions("side"));
+    }
+
+    @Test
+    public void everyProfilesOptionsAreOptionsAndItsNameABotsName() {
+        for (BotProfile profile : BotProfile.ALL) {
+            assertTrue(profile.name(), profile.name().startsWith("~"));
+            assertTrue(profile.name(), BotService.playsAnyDeck(profile.name()));
+            if (profile.council() != null)
+                assertNotNull(CouncilBot.Options.DEFAULT.with(BotService.councilOptions(profile.council())));
+        }
+        assertTrue(BotService.playsAnyDeck(BotService.GENERAL_BOT_NAME));
+        assertFalse(BotService.playsAnyDeck("Alice"));
+    }
+
+    @Test
+    public void theThreeBotsAreSetApartByTheirDials() {
+        assertFalse(BotProfile.SNAGA.notes());
+        assertNull(BotProfile.SNAGA.council());
+        // the starter bots and ~bot play as Snaga, under their own names
+        assertEquals(new BotProfile("~AragornBot", false, false, null), BotProfile.of("~AragornBot"));
+        assertEquals(new BotProfile(BotService.GENERAL_BOT_NAME, false, false, null), BotProfile.of(BotService.GENERAL_BOT_NAME));
+
+        // Goblin: the notes, and a council that thinks in no phase and only checks a second move
+        assertTrue(BotProfile.GOBLIN.notes() && BotProfile.GOBLIN.assigns());
+        CouncilBot.Options goblin = CouncilBot.Options.DEFAULT.with(BotService.councilOptions(BotProfile.GOBLIN.council()));
+        assertEquals("price", goblin.run());
+        for (com.gempukku.lotro.common.Phase phase : com.gempukku.lotro.common.Phase.values())
+            assertTrue(phase.name(), java.util.Arrays.asList(goblin.skip().split("[,.]")).contains(phase.name()));
+
+        // Uruk: the notes, and a council everywhere
+        assertTrue(BotProfile.URUK.notes() && BotProfile.URUK.assigns());
+        CouncilBot.Options uruk = CouncilBot.Options.DEFAULT.with(BotService.councilOptions(BotProfile.URUK.council()));
+        assertEquals("", uruk.skip());
+        assertEquals("", uruk.side());
+        assertEquals(BotProfile.URUK, BotProfile.of("~Uruk-bot"));
     }
 }

@@ -34,6 +34,7 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
     private static final int REPEATS = 3;
     /** -Dnotes.assign=inner leaves assignments to the wrapped bot even where the notes have weights for them. */
     private static final boolean ASSIGNS = !"inner".equals(System.getProperty("notes.assign"));
+    private final boolean assigns;
     /** -Dnotes.run=inner leaves "another move?" to the wrapped bot; otherwise the notes bot answers no. */
     private static final boolean STAYS = !"inner".equals(System.getProperty("notes.run"));
 
@@ -42,6 +43,12 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
      * @param worth how much an action must be worth against passing to be taken
      */
     public NotesBot(BotPlayer inner, Notes notes, int least, double worth) {
+        this(inner, notes, least, worth, ASSIGNS);
+    }
+
+    /** @param assigns whether the Free Peoples player's assignments go by the notes' weights, where they have any */
+    public NotesBot(BotPlayer inner, Notes notes, int least, double worth, boolean assigns) {
+        this.assigns = assigns;
         this.inner = inner;
         this.notes = notes;
         this.least = least;
@@ -69,7 +76,7 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
         String own = inner.chooseAction(gs, d, legality);
         if (own == null || !gs.isInit() || gs.getCurrentPhase() == null)
             return own;
-        if (ASSIGNS && notes.assign() != null && d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS)
+        if (assigns && notes.assign() != null && d.getDecisionType() == com.gempukku.lotro.logic.decisions.AwaitingDecisionType.ASSIGN_MINIONS)
             return AssignmentIdeas.byWeights(gs.getGame(), getName(), d, own, notes.assign());
         asked.incrementAndGet();
         String noted;

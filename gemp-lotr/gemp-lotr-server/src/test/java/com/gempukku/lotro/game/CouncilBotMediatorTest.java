@@ -81,35 +81,27 @@ public class CouncilBotMediatorTest {
     }
 
     /**
-     * As the server seats it: a solo game whose bot BotService makes with -Dbot.council, asked on a thread of its own
-     * by the mediator's listener while the person's seat answers on this one.
+     * As the server seats it: a solo game against the bot BotService makes for a profile's name, asked on a thread
+     * of its own by the mediator's listener while the person's seat answers on this one.
      */
     @Test
-    public void satByTheServerItAnswersInTimeAndPlaysTheGameOut() throws Exception {
-        satByTheServer("council.json", null);
+    public void urukSatByTheServerAnswersInTimeAndPlaysTheGameOut() throws Exception {
+        satByTheServer(com.gempukku.lotro.bots.BotProfile.URUK.name());
     }
 
-    /** The same with the race judge, and the notes bot as what the council wraps and what plays its copies (-Dbot.notes). */
+    /** The same for the bot whose council only checks a second move in the regroup phase. */
     @Test
-    public void satByTheServerWithItsNotesItAnswersInTimeAndPlaysTheGameOut() throws Exception {
-        satByTheServer("council-race.json", "council-notes.json");
+    public void goblinSatByTheServerAnswersInTimeAndPlaysTheGameOut() throws Exception {
+        satByTheServer(com.gempukku.lotro.bots.BotProfile.GOBLIN.name());
     }
 
-    private static void satByTheServer(String judgeName, String notesName) throws Exception {
-        File judge = new File("../bot-models/" + judgeName);
+    private static void satByTheServer(String botName) throws Exception {
+        File judge = new File("../bot-models/council-race.json");
         if (!judge.exists())
-            judge = new File("bot-models/" + judgeName);
-        System.setProperty(BotService.COUNCIL_PROPERTY, judge.getPath());
-        if (notesName != null)
-            System.setProperty(BotService.NOTES_PROPERTY, new File(judge.getParentFile(), notesName).getPath());
-        BotService service;
-        try {
-            service = new BotService(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary,
-                    org.mockito.Mockito.mock(com.gempukku.lotro.db.PlayerDAO.class));
-        } finally {
-            System.clearProperty(BotService.COUNCIL_PROPERTY);
-            System.clearProperty(BotService.NOTES_PROPERTY);
-        }
+            judge = new File("bot-models/council-race.json");
+        System.setProperty("bot.files", judge.getParent());
+        BotService service = new BotService(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary,
+                org.mockito.Mockito.mock(com.gempukku.lotro.db.PlayerDAO.class));
         // the server finds its models in the folder it is started in; a test is started somewhere else
         java.lang.reflect.Field registry = BotService.class.getDeclaredField("modelRegistry");
         registry.setAccessible(true);
@@ -120,7 +112,9 @@ public class CouncilBotMediatorTest {
                 ((com.gempukku.lotro.bots.rl.fotrstarters.models.ModelRegistry) registry.get(service)).registerModel(trainer.getClass(), model);
         }
         LotroGameParticipant[] people = {new LotroGameParticipant("Alice",
-                DeckSerialization.buildDeckFromContents("Alice's", Boards.ARAGORN_STARTER, MediatorSitting.FORMAT, "Alice's"))};
+                DeckSerialization.buildDeckFromContents("Alice's", Boards.ARAGORN_STARTER, MediatorSitting.FORMAT, "Alice's")),
+                new LotroGameParticipant(botName,
+                        DeckSerialization.buildDeckFromContents("the bot's", Boards.GANDALF_STARTER, MediatorSitting.FORMAT, "the bot's"))};
         LotroGameMediator mediator = new LotroGameMediator("1", LoadedLibraries._formatLibrary.getFormat(MediatorSitting.FORMAT),
                 people, LoadedLibraries._cardLibrary, new GameTimer(false, "Test", 60 * 80, 60 * 5), true, false, false,
                 "Casual", new MarkdownParser(), service, true, null, new com.gempukku.lotro.packs.PackOpener() {
@@ -147,6 +141,7 @@ public class CouncilBotMediatorTest {
                 endings.add("cancelled");
             }
         });
+        long playOutsBefore = CouncilBot.playOuts.get();
         RandomDecisionBot alice = new RandomDecisionBot("Alice", new Random(5));
         long failedBefore = CouncilBot.failed.get(), consideredBefore = CouncilBot.considered.get();
         CouncilBot.longest.set(0);
@@ -163,11 +158,16 @@ public class CouncilBotMediatorTest {
             mediator.botAnswered("Alice", decision.getAwaitingDecisionId(), answer);
         }
         System.out.println("solo game: " + endings + ", council sat " + (CouncilBot.considered.get() - consideredBefore)
-                + " times, longest " + CouncilBot.longest.get() / 1_000_000 + " ms");
+                + " times, " + (CouncilBot.playOuts.get() - playOutsBefore) + " play-outs, longest "
+                + CouncilBot.longest.get() / 1_000_000 + " ms");
         assertTrue("the game did not end", mediator.isFinished());
         assertEquals(endings.toString(), 1, endings.size());
         assertFalse(endings.get(0), endings.get(0).contains("stuck") || endings.get(0).contains("loop"));
-        assertTrue("the council hardly sat", CouncilBot.considered.get() > consideredBefore + 2);
+        // a council that only checks second moves thinks over nothing else
+        if (com.gempukku.lotro.bots.BotProfile.of(botName).council().isEmpty())
+            assertTrue("the council hardly sat", CouncilBot.considered.get() > consideredBefore + 2);
+        else
+            assertEquals("a council told to think in no phase thought one over", consideredBefore, CouncilBot.considered.get());
         assertEquals("copies of the game that could not be played", failedBefore, CouncilBot.failed.get());
         assertTrue("a decision was thought over for longer than a table waits", CouncilBot.longest.get() < 4_000_000_000L);
     }

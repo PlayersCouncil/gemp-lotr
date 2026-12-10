@@ -184,8 +184,8 @@ public class LotroGameMediator {
                 for (LotroGameParticipant participant : participants) {
                     String participantId = participant.getPlayerId();
                     var deck = participant.getDeck();
-                    if (participantId.equals(BotService.GENERAL_BOT_NAME)) {
-                        BotService.BotWithDeck bot = botService.getBotForDeck(deck);
+                    if (BotService.playsAnyDeck(participantId)) {
+                        BotService.BotWithDeck bot = botService.getBotForDeck(participantId, deck);
                         tmpBot = bot.getBotPlayer();
                         tmpDeck = bot.getLotroDeck();
                     }

@@ -9,12 +9,13 @@ Code: `gemp-lotr-server/src/main/java/com/gempukku/lotro/bots/council/`.
 
 ## Where it stands (10 December)
 
-Two bots come out of this, and a server can run either or both from `docker/.env` (see "Running it"):
+Two bots come out of this, and the server's named bots are built from them (`BotProfile`; see "Running it":
+Snaga is the shipped bot, Goblin the notes bot with the regroup check, Uruk the council):
 
-- **The notes bot** (`BOT_NOTES`): the shipped bot answering from a table of what a council found each card's
+- **The notes bot**: the shipped bot answering from a table of what a council found each card's
   actions worth, never moving twice, and assigning by weights fitted to a council's assignments. No search, no
   cost at the table.
-- **The council** (`BOT_COUNCIL`): the notes bot's answers tried on copies of the game and judged a turn later
+- **The council**: the notes bot's answers tried on copies of the game and judged a turn later
   by how long each fellowship is likely to live and who wins the race. 50 to 90 ms a decision, five to ten
   CPU-seconds a game.
 
@@ -51,8 +52,9 @@ it is a board the copies reach (they deal the opponent supposed cards) or one th
 found. A play-out is now given up between steps once the time is up, which took the longest finished decision
 there from 130 seconds to 9, but a step that never returns is not interrupted. In 504 games on the all-formats
 suite with `millis=1500` it did not happen (the longest of 39,114 decisions 1.74 seconds). On a server it would
-stall the bot's seat and hold a thread. **So: `BOT_NOTES` is safe to turn on; `BOT_COUNCIL` wants this found, or
-a way to interrupt a copy, before it meets the public.** To see it:
+stall the bot's seat and hold a thread. **So: a bot that plays no copies is safe; Uruk, and Goblin's regroup
+check (twelve play-outs a turn, the same copies), want this found, or a way to interrupt a copy, before they meet
+the public.** To see it:
 `./bot-vs-bot.sh --suite <a file with that one matchup> --a "council@bot-models/council-race.json?inner=notes@bot-models/council-notes.json&policy=notes@bot-models/council-notes.json&millis=1500" --b <the same> --games 40 --seed off`
 and `jstack` the process when a game reports "engine stuck".
 
@@ -592,30 +594,27 @@ In the harness (kinds as in BOT-NOTES.md, plus `council@<judge file>`):
 After a `?`, options for that bot alone: `belief=seen|deck|file:<usual-cards.json>`, `worlds=3`, `answers=5`,
 `assignments=7`, `margin=0.02`, `perGame=400`, `millis=0`, `inner=fotr`, `policy=fotr`.
 
-On the server, off unless asked for, and asked for in `docker/.env` (each is listed, with what it does, in
-`docker/.env.example`; restart the app container after a change, no rebuild):
+On the server each bot plays by its `BotProfile` (`bots/BotProfile.java`): the dials are set there, in code, a
+bot at a time, and nothing about how a bot plays is read from the environment.
 
-```
-BOT_NOTES=bot-models/council-notes.json
-BOT_COUNCIL=bot-models/council-race.json
-BOT_COUNCIL_OPTIONS=millis=1500&side=fp
-BOT_COUNCIL_TRANSCRIPT=/logs/council.txt
-```
+| bot | notes | assignment weights | council |
+|---|---|---|---|
+| `~Snaga-bot` (and `~bot` and the starter bots, under their own names) | no | no | none |
+| `~Goblin-bot` | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
+| `~Uruk-bot` | yes | yes | every decision of both its sides (the defaults) |
 
-| variable | what it does |
-|---|---|
-| `BOT_NOTES` | Every bot the server seats answers from the council's notes where they have a view, and assigns by the council's weights. A table lookup a decision: no cost at the table. Against the plain bot it wins 81%. |
-| `BOT_COUNCIL` | Every bot seated is a council around the bot it would have seated (with `BOT_NOTES`, around the notes bot, which also plays its copies). It thinks for at most `millis` a decision. |
-| `BOT_COUNCIL_OPTIONS` | `CouncilBot.Options` as the harness writes them after a `?`, with `&` between. `millis` is the most it may think over one decision (1500 unless given; a table drops a bot after five seconds); it usually takes 50 to 90 ms, five to ten CPU-seconds over a game. `side=fp` (its Fellowship's decisions only: about half of that, 89% against the plain bot where both sides make 92%) and `skip=<phases, dots between>` are for a machine short of processor. A name that is not an option stops the server at start. |
-| `BOT_COUNCIL_CARDS` | The file of cards decks usually hold. Blank: `council-usual-cards.json` beside the judge. |
-| `BOT_COUNCIL_TRANSCRIPT` | A file to which every decision a council thinks over is added in words: the answers tried, what each advocate made of them, which was taken. |
-| `BOT_MODELS` | A model directory to play in place of `bot-models/` (josnun's sets): the notes and the council then sit around that bot. |
+A profile's council is `CouncilBot.Options` as the harness writes them after a `?` (`side=fp`, `skip=<phases>`,
+`run=never|price`, `millis`); a name that is not an option is refused. `BotService` adds `millis=1500` where a
+profile gives none. The notes (`bot-models/council-notes.json`), the judge (`council-race.json`) and the usual
+cards (`council-usual-cards.json`) are read from `bot-models/` the first time a bot that needs them is seated,
+and a profile's bot is given its account then too. `LotroGameMediator` seats a participant with a profile's name
+as it seats `~bot`; **the hall still only ever adds `~bot`**, so nothing offers Goblin or Uruk to a player yet.
 
-Each is a property in `gemp-lotr.properties` (`bot.council=${BOT_COUNCIL:-}`), which `BotService.setting` reads; a
-system property of the same name (`-Dbot.council=...`) stands in for the environment in a test. `AppConfigTest`
-fails if the properties file reads a variable that `docker/.env.example` does not list. What is left as `-D` flags
-only (`council.worlds`, `notes.least`, `council.cards` and the like) is the harness's: experiment settings for
-`bot-vs-bot.sh`, which a server has no use for.
+What `docker/.env` still holds is where files are, not how anything plays: `BOT_MODELS` (a model directory in
+place of `bot-models/`) and `BOT_COUNCIL_TRANSCRIPT` (a file every decision a council thinks over is written out
+to, in words). `AppConfigTest` fails if `gemp-lotr.properties` reads a variable `docker/.env.example` does not
+list. The harness's `-D` flags (`council.worlds`, `notes.least` and the like) are experiment settings for
+`bot-vs-bot.sh`.
 
 With the server's limit on (`millis=1500`) the harness plays as well as without it (94.0% +- 2.8 against the
 shipped bot, 82.1% +- 4.7 against the notes bot, 252 games each, all formats), and of 39,114 decisions thought
@@ -623,10 +622,10 @@ over the longest took 1.74 seconds and none four: a play-out in hand when the li
 ran away. On one matchup outside that suite a play-out does run away, limit or no limit: "Known to go wrong"
 at the top of this file.
 
-`CouncilBotMediatorTest` plays whole games at a real mediator, two of them seated through `BotService` and asked on
-the mediator's own bot thread (one with the race judge and the notes). It has not been run in a running server.
-One thing seen there: the notes bot will take an action up to three times in a phase, which is also where the
-engine's own loop check steps in and asks how many times to repeat; the bot answers and the engine blocks the
+`CouncilBotMediatorTest` plays whole games at a real mediator, two of them seated through `BotService` by a
+profile's name (Uruk and Goblin) and asked on the mediator's own bot thread. Neither has been run in a running
+server. One thing seen there: the notes bot will take an action up to three times in a phase, which is also where
+the engine's own loop check steps in and asks how many times to repeat; the bot answers and the engine blocks the
 action, so nothing hangs, but the server prints "Unknown integer action" when it happens.
 
 ## Decks
