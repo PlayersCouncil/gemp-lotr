@@ -149,6 +149,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
     public static final AtomicLong replied = new AtomicLong(), repliedWorse = new AtomicLong();
     /** The longest any decision has been thought over, in nanoseconds. */
     public static final AtomicLong longest = new AtomicLong();
+    /** How many decisions were thought over for more than four seconds: a table waits five for a bot. */
+    public static final AtomicLong slow = new AtomicLong();
 
     /**
      * When set, every sitting is written out for a person to read and handed to it: where the game stood, whom the
@@ -313,6 +315,8 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
             long took = System.nanoTime() - t0;
             nanos.addAndGet(took);
             longest.accumulateAndGet(took, Math::max);
+            if (took > 4_000_000_000L)
+                slow.incrementAndGet();
         }
     }
 

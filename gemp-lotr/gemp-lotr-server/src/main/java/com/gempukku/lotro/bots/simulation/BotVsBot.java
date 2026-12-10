@@ -500,9 +500,11 @@ public class BotVsBot {
             System.out.println(com.gempukku.lotro.bots.shape.EagerFellowship.tally());
         var council = com.gempukku.lotro.bots.council.CouncilBot.considered;
         if (council.get() > 0)
-            System.out.printf("council: %d decisions thought over, %d answers changed, %.1f ms each, %d play-outs, %d failed%n",
+            System.out.printf("council: %d decisions thought over, %d answers changed, %.1f ms each (the longest %.0f ms, %d over four seconds), %d play-outs, %d failed%n",
                     council.get(), com.gempukku.lotro.bots.council.CouncilBot.changed.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.nanos.get() / 1e6 / council.get(),
+                    com.gempukku.lotro.bots.council.CouncilBot.longest.get() / 1e6,
+                    com.gempukku.lotro.bots.council.CouncilBot.slow.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.playOuts.get(),
                     com.gempukku.lotro.bots.council.CouncilBot.failed.get());
         if (com.gempukku.lotro.bots.council.CouncilBot.replied.get() > 0)
