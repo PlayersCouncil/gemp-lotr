@@ -259,6 +259,8 @@ public class Card_03_017_Tests
 
 		// With his own site lying next she may still exert, and nothing is played: he has no other site 2.
 		assertTrue(scn.FreepsActionAvailable(galadriel));
+		// The no-effect flag hears what the effect was taught to say for Q-0224 (Ketura, 2026-12-10).
+		assertEquals("effect", scn.FreepsActionNoEffect(galadriel));
 		scn.FreepsUseCardAction(galadriel);
 		assertSame(forestSite, scn.GetSite(2));
 		assertInZone(Zone.ADVENTURE_DECK, shadowSite2);
@@ -285,6 +287,9 @@ public class Card_03_017_Tests
 		assertEquals(0, scn.GetWoundsOn(galadriel));
 		// The condition stands after the "to": the ability is offered, and its cost is paid for nothing.
 		assertTrue(scn.FreepsActionAvailable(galadriel));
+		// The no-effect flag hears what the effect was taught to say for Q-0224 (Ketura, 2026-12-10).
+		// The next site is her owner's own to look at.
+		assertEquals("effect", scn.FreepsActionNoEffect(galadriel));
 		scn.FreepsUseCardAction(galadriel);
 
 		// The next site is a plains.  The forest after it is not the next site.

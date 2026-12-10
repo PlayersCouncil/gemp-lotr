@@ -187,6 +187,9 @@ public class Card_03_090_Tests
 		int discard = scn.GetFreepsDiscardCount();
 		assertEquals(0, scn.GetWoundsOn(soldier));
 		assertTrue(scn.ShadowPlayAvailable(hand));
+		// The no-effect flag hears what the effect was taught to say for Q-0224 (Ketura, 2026-12-10).
+		// How many cards a hand holds is no secret.
+		assertEquals("effect", scn.ShadowActionNoEffect(hand));
 
 		// Orc Soldier is the one [sauron] minion: he exerts unasked.
 		scn.ShadowPlayCard(hand);

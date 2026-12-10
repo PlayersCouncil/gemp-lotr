@@ -84,6 +84,7 @@ public class Card_01_088_Tests
 		assertEquals(0, scn.GetWoundsOn(aragorn));
 		assertTrue(scn.AwaitingFreepsRegroupPhaseActions());
 		assertTrue(scn.FreepsPlayAvailable(guide));
+		assertEquals("false", scn.FreepsActionNoEffect(guide));
 
 		scn.FreepsPlayCard(guide);
 
@@ -117,6 +118,33 @@ public class Card_01_088_Tests
 		// CR 4.2 "effect": as much as can be removed is removed.
 		assertEquals(0, scn.GetTwilight());
 		assertEquals(0, scn.GetWoundsOn(arwen));
+		assertInZone(Zone.DISCARD, guide);
+		assertTrue(scn.AwaitingShadowRegroupPhaseActions());
+	}
+
+	// The no-effect flag hears what the removal was taught to say for Q-0224 (Ketura, 2026-12-10): nothing is
+	// removed from an empty twilight pool.  The event costs (0), so its play puts nothing in the pool.
+	@Test
+	public void WithNoTwilightInThePoolItMayBePlayedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var guide = scn.GetFreepsCard("guide");
+		var aragorn = scn.GetFreepsCard("aragorn");
+		scn.MoveCompanionsToTable(aragorn);
+		scn.MoveCardsToHand(guide);
+
+		scn.StartGame();
+		scn.SkipToPhase(Phase.REGROUP);
+		scn.SetTwilight(0);
+		scn.FreepsRefreshDecision();
+
+		assertEquals(0, scn.GetTwilight());
+		assertTrue(scn.AwaitingFreepsRegroupPhaseActions());
+		assertTrue(scn.FreepsPlayAvailable(guide));
+		assertEquals("effect", scn.FreepsActionNoEffect(guide));
+
+		scn.FreepsPlayCard(guide);
+		assertEquals(0, scn.GetTwilight());
 		assertInZone(Zone.DISCARD, guide);
 		assertTrue(scn.AwaitingShadowRegroupPhaseActions());
 	}

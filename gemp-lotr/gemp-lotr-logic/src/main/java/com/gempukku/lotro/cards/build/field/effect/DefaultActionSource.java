@@ -9,6 +9,7 @@ import com.gempukku.lotro.cards.build.UnpaidCostsContext;
 import com.gempukku.lotro.cards.build.field.effect.appender.AbstractEffectAppender;
 import com.gempukku.lotro.common.CardType;
 import com.gempukku.lotro.common.Phase;
+import com.gempukku.lotro.common.Side;
 import com.gempukku.lotro.common.Timeword;
 import com.gempukku.lotro.filters.Filters;
 import com.gempukku.lotro.game.PhysicalCard;
@@ -67,6 +68,11 @@ public class DefaultActionSource implements ActionSource {
     // else (NoEffectForesight.isARevealAndWhatIsDoneWithTheCards), and whether its definition writes a cost.
     private boolean revealAndNothingElse;
     private boolean costWritten;
+    // Whether the flag may also be judged from what some kinds of effect were taught to say of themselves for the
+    // rule of Q-0224 (NoEffectForesight.canForeseeTaught), and whether an effect removes twilight: the play of an
+    // event adds twilight of its own, which no written cost shows.
+    private boolean taughtJudgeable;
+    private boolean removingTwilight;
     // A special ability used in the skirmish phase, or the playing of an event: the two kinds of action that
     // may be a skirmish action, which is flagged when it reaches nobody in the skirmish being fought.
     private boolean skirmishAbility;
@@ -110,6 +116,11 @@ public class DefaultActionSource implements ActionSource {
 
     public void setRevealAndNothingElse(boolean revealAndNothingElse) {
         this.revealAndNothingElse = revealAndNothingElse;
+    }
+
+    public void setTaughtJudgeable(boolean taughtJudgeable, boolean removingTwilight) {
+        this.taughtJudgeable = taughtJudgeable;
+        this.removingTwilight = removingTwilight;
     }
 
     public void setSkirmishAbility(boolean skirmishAbility) {
@@ -517,10 +528,11 @@ public class DefaultActionSource implements ActionSource {
         if (!judgeable || hasCostsOfItsCardsPlay(actionContext))
             return null;
 
-        final List<EffectForecast> forecasts = new LinkedList<>();
-        for (EffectAppender effect : effects)
-            forecasts.add(effect.forecast(actionContext));
-        final EffectForecast forecast = EffectForecast.together(forecasts);
+        // What some kinds of effect were taught to say for the rule of Q-0224 is told to the flag as well
+        // (Ketura, 2026-12-10), where no cost could make what those answers look at.
+        final EffectForecast forecast = taughtJudgeable && !(removingTwilight && addsTwilightByItsPlay(actionContext))
+                ? IdleOffers.askingTaught(() -> forecastOfEffects(actionContext), () -> forecastOfEffects(actionContext))
+                : forecastOfEffects(actionContext);
 
         // Every effect will do nothing: there is nobody to give it to, or nothing for it to act on.  An action
         // that is all bookkeeping says nothing either way.
@@ -546,6 +558,24 @@ public class DefaultActionSource implements ActionSource {
         }
 
         return null;
+    }
+
+    // A Free Peoples event adds its twilight cost to the pool as it is played, before its effect removes any: an
+    // empty pool is then no sign that nothing will be removed.  (A Shadow event pays out of the pool, which makes
+    // nothing for a removal to find.)
+    private boolean addsTwilightByItsPlay(ActionContext actionContext) {
+        final PhysicalCard source = actionContext.getSource();
+        if (!event || source == null || source.getBlueprint().getSide() != Side.FREE_PEOPLE)
+            return false;
+        final LotroGame game = actionContext.getGame();
+        return game.getModifiersQuerying().getTwilightCostToPlay(game, source, null, 0, false) > 0;
+    }
+
+    private EffectForecast forecastOfEffects(ActionContext actionContext) {
+        final List<EffectForecast> forecasts = new LinkedList<>();
+        for (EffectAppender effect : effects)
+            forecasts.add(effect.forecast(actionContext));
+        return EffectForecast.together(forecasts);
     }
 
     // Whether the action is being offered as a skirmish action in a skirmish that is being fought: a skirmish

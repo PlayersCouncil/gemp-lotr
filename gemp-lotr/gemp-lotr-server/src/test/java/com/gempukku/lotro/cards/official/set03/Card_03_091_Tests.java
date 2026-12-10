@@ -192,6 +192,8 @@ public class Card_03_091_Tests
 		assertEquals(shadowGuard, scn.GetShadowTopOfDeck());
 		assertEquals(0, scn.GetWoundsOn(soldier));
 		assertTrue(scn.ShadowActionAvailable(cruelty));
+		// The no-effect flag hears what the effect was taught to say for Q-0224 (Ketura, 2026-12-10).
+		assertEquals("effect", scn.ShadowActionNoEffect(cruelty));
 
 		// Orc Soldier is the one [sauron] minion: he exerts unasked.
 		scn.ShadowUseCardAction(cruelty);

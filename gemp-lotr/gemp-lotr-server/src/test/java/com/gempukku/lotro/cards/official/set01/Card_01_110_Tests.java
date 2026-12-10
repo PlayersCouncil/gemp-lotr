@@ -212,6 +212,8 @@ public class Card_01_110_Tests
 
 		// CR 4.2 "effect": the second copy may be played though it will do nothing.
 		assertTrue(scn.FreepsPlayAvailable(pathfinder2));
+		// The no-effect flag hears what the effect was taught to say for Q-0224 (Ketura, 2026-12-10).
+		assertEquals("effect", scn.FreepsActionNoEffect(pathfinder2));
 		scn.FreepsPlayCard(pathfinder2);
 
 		// His own site 2 stays; he has no other site 2, and the other player's is not played either.

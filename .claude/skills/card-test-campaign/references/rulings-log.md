@@ -729,6 +729,24 @@ one player alone is no loop: each use leaves a burden, and the board is never th
 tracker's half has no test of its own: no printed card was found with a flagged, unlimited action that leaves a
 fellowship or Shadow phase's board as it was. *[2026-12-09]*
 
+**The no-effect flag hears what the effects were taught for Q-0224 (2026-12-10).** The kinds of effect taught to say
+they will do nothing had said it to the withholding rule and to a choice, and not to the flag, so a taught effect
+behind a cost, or in an event, was offered unflagged. "So we 'taught' twenty-something effects how to report that
+they have no effect, but then only the withholding rule consumes that teaching. /facepalm. Yes, let's go ahead and
+extend the taught effects to also affect noeffect reporting. I suspect that this will benefit both bots and players
+(for whom noeffect was initially designed), but if this causes any unit tests to fail let's halt and review rather
+than push forward." No test failed. As built: the flag is judged with the taught answers where the action is judged
+at all and no cost of it takes a card out of play, adds twilight ahead of a removal of twilight, or adds a culture
+token ahead of a reinforcement or a choice by tokens; a Free Peoples event that removes twilight and costs any to
+play is left out, its own play filling the pool (`NoEffectForesight.canForeseeTaught`). The taught answers are
+asked as the offer stands, so they read cards in play, tokens, the twilight pool, an empty hand or draw deck, the
+Rule of 4 and the bars other cards lay, and not what lies in a discard pile or a hand. These cards assert it, each
+reading `"effect"`: Dínendal 3_12, An Able Guide 1_88 and Let Folly Be Our Cloak 1_77 with the pool empty; Elrond
+1_40 with the Rule of 4 spent; Galadriel 3_17 and Pathfinder 1_110 with no site to play; Soldier's Cache 17_35 with
+no [gondor] token; His Cruelty and Malice 3_91 with the draw deck empty; Hand of Sauron 3_90 with the hand empty.
+The three bars on what the answers reach are exercised by no test: no printed card was looked for that has such a
+cost before such an effect. *[2026-12-10]*
+
 **What gets tested (2026-10-11, first notes).** Q-0241, the four cards `adopt` invented for the kinds of effect no
 printed card shows without a hand-written requirement: "This needs reworked. I'm not opposed to inventing new
 cards when testing mechanics or engine code, but I do object to adding them as cards with IDs. The original

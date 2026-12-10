@@ -169,6 +169,76 @@ public class Card_01_040_Tests
 		assertTrue(scn.AwaitingFellowshipPhaseActions());
 	}
 
+	// Elrond, five copies of Old Toby 1_305 ("When you play this possession, you may draw a card"), and one card more.
+	protected VirtualTableScenario GetRuleOfFourScenario() throws CardNotFoundException, DecisionResultInvalidException {
+		return new VirtualTableScenario(
+				new HashMap<>()
+				{{
+					put("elrond", "1_40");
+					put("toby1", "1_305");
+					put("toby2", "1_305");
+					put("toby3", "1_305");
+					put("toby4", "1_305");
+					put("toby5", "1_305");
+					put("elf", "1_53");         // Lórien Elf: a card left in the draw deck
+				}},
+				VirtualTableScenario.FellowshipSites,
+				VirtualTableScenario.FOTRFrodo,
+				VirtualTableScenario.RulingRing
+		);
+	}
+
+	// The Rule of 4 (CR 4.2): "You cannot draw (or take into hand) more than 4 cards during your fellowship phase."
+	// The no-effect flag hears what the draw was taught to say for Q-0224 (Ketura on Q-0262; Ketura, 2026-12-10):
+	// with the four drawn he still exerts, and draws nothing.
+	@Test
+	public void WithTheRuleOfFourSpentItIsStillOfferedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetRuleOfFourScenario();
+
+		var elrond = scn.GetFreepsCard("elrond");
+		var toby1 = scn.GetFreepsCard("toby1");
+		var toby2 = scn.GetFreepsCard("toby2");
+		var toby3 = scn.GetFreepsCard("toby3");
+		var toby4 = scn.GetFreepsCard("toby4");
+		var toby5 = scn.GetFreepsCard("toby5");
+		var elf = scn.GetFreepsCard("elf");
+		scn.MoveAlliesToTable(elrond);
+
+		scn.StartGame();
+		scn.SetFreepsHand(toby1);
+		scn.MoveCardsToTopOfDeck(elf, toby5, toby4, toby3, toby2);
+		scn.FreepsRefreshDecision();
+
+		assertTrue(scn.FreepsActionAvailable(elrond));
+		assertEquals("false", scn.FreepsActionNoEffect(elrond));
+
+		// Each Old Toby draws the next: three drawn so, and the fourth by Elrond.
+		scn.FreepsPlayCard(toby1);
+		scn.FreepsAcceptOptionalTrigger();
+		scn.FreepsPlayCard(toby2);
+		scn.FreepsAcceptOptionalTrigger();
+		scn.FreepsPlayCard(toby3);
+		scn.FreepsAcceptOptionalTrigger();
+		assertInHand(toby4);
+		assertEquals("false", scn.FreepsActionNoEffect(elrond));
+		scn.FreepsUseCardAction(elrond);
+		assertInHand(toby4, toby5);
+		assertEquals(1, scn.GetWoundsOn(elrond));
+
+		// Four drawn.  There is a card in the deck yet, and he may not draw it.
+		int deck = scn.GetFreepsDeckCount();
+		assertEquals(1, deck);
+		assertInZone(Zone.DECK, elf);
+		assertTrue(scn.FreepsActionAvailable(elrond));
+		assertEquals("effect", scn.FreepsActionNoEffect(elrond));
+
+		scn.FreepsUseCardAction(elrond);
+		assertEquals(2, scn.GetWoundsOn(elrond));
+		assertEquals(2, scn.GetFreepsHandCount());
+		assertEquals(deck, scn.GetFreepsDeckCount());
+		assertTrue(scn.AwaitingFellowshipPhaseActions());
+	}
+
 	@Test
 	public void FellowshipActionExertsElrondToDrawACardUntilHeIsExhausted() throws DecisionResultInvalidException, CardNotFoundException {
 		var scn = GetScenario();
