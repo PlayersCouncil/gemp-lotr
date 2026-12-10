@@ -397,14 +397,19 @@ from what the wrapped bot is shown, and counts them.
 marked actions out of its candidates and his any-phase model skips them given a `skip-no-effect` file. The council
 tries them last, and still tries them.
 
-**The second use of the Ring is not marked.** In 600 Movie Block games of the shipped bot against itself, Answer
-to All Riddles was offered 3,016 times with the Ring already worn, marked "false" every time, and taken 2,068
-times: two thirds of all its uses, each a burden for nothing. The Binding Ring and Such a Weight to Carry the
-same in the maneuver phase. Its only mark was "loopBanned", 18 times. The game does know: `PutOnRing` forecasts
-nothing while the Ring is worn, but through `TaughtForecast`, which tells the rule of Q-0224 (an offer that pays
-nothing and does nothing is withheld) and not the flag, and this action pays a burden. Whether the flag should
-hear it is Ketura's ruling; nothing in the engine was changed. `heed[kind]?ring=worn` has the bot read it off the
-game instead, which is what heeding the flag would do if the game set it.
+**The second use of the Ring was not marked; it is now.** In 600 Movie Block games of the shipped bot against
+itself, Answer to All Riddles was offered 3,016 times with the Ring already worn, marked "false" every time, and
+taken 2,068 times: two thirds of all its uses, each a burden for nothing. The Binding Ring and Such a Weight to
+Carry the same in the maneuver phase. The game knew: `PutOnRing` forecast nothing while the Ring is worn, but only
+to the rule of Q-0224 (an offer that pays nothing and does nothing is withheld), through the wrapper that rule's
+thirteen kinds of effect were taught with (`TaughtForecast`), and these abilities pay a burden or an exertion.
+Ketura, the same evening: "ATAR, SAWTC, and TROD should have noeffect if the Ring is already being worn. The
+Binding Ring should have the same treatment on the Maneuver action ... This is a good fix for the engine, not just
+for the bot." `PutOnRing` now says it to every asker, as `TakeOffRing` always has; 4_1, 7_2, 9_1, 15_1 and 30_48
+each have a test of it; all 26,456 tests of the server module pass but one that this runner cannot run and that
+the change does not touch. The table's "worn Ring" rows were first measured with the bot reading the worn Ring off
+the game itself (`heed[kind]?ring=worn`); on the changed engine plain `heed[fotr]` plays the same games: 51.6%,
+69.8%, 64.8%, 70.9%.
 
 Against the shipped bot, 1,200 games a cell, +-2.8:
 
@@ -412,17 +417,18 @@ Against the shipped bot, 1,200 games a cell, +-2.8:
 |---|---|---|---|---|
 | marked actions the shipped bot wants, a game | 4.3 | 2.6 | 4.1 | 2.5 |
 | ... and uses of the Ring while it is worn | | 5.8 | 4.7 | 6.6 |
-| `heed[fotr]`: the marks as the game sets them | 51.6% | 50.1% | **39.7%** | 46.2% |
+| `heed[fotr]`: the marks as the game set them before the change | 51.6% | 50.1% | **39.7%** | 46.2% |
 | `heed[fotr]?ring=worn&words=worn`: the worn Ring alone | 50.0% | 67.5% | 62.9% | 69.5% |
-| `heed[fotr]?ring=worn`: both | 51.6% | **69.8%** | **64.8%** | **70.8%** |
+| both (`heed[fotr]` on the engine as it now is) | 51.6% | **69.8%** | **64.8%** | **70.8%** |
 | the Ring never used (section 8) | 50.2% | 69.2% | 58.1% | 68.5% |
 | both, against the Ring never used | 51.4% | 50.5% | 56.5% | 51.6% |
 | both, with the five rules | 69.1% | 81.7% | 79.2% | 84.9% |
 
-- **Marking the worn Ring would be worth as much to the shipped bot as never using the Ring**, and more in Towers
-  Standard: 13 to 20 points. The Ring is then used 5.0, 3.5 and 5.3 times a game where it was 8.7, 7.0 and 9.9
+- **Marking the worn Ring is worth as much to a bot that heeds it as never using the Ring**, and more in Towers
+  Standard: 13 to 20 points. The shipped bot's models still do not look: something has to strike or down-rank
+  marked actions for it, as `heed` does. The Ring is then used 5.0, 3.5 and 5.3 times a game where it was 8.7, 7.0 and 9.9
   (people: 0.9), so the first use of a turn is still far too free.
-- **The marks the game sets today are worth about two points, and only once the Ring is dealt with.** Alone they
+- **The other marks are worth about two points, and only once the Ring is dealt with.** Alone they
   cost the shipped bot ten points in Towers Standard: struck from what it is shown, it takes its next choice,
   and its next choice is the Ring (7.6 uses a game for 7.0, in shorter games; corruption 69% for 53%). An idle
   action costs little; what the bot does instead can cost more. A mark is a reason to rank an action last, as

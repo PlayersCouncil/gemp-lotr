@@ -25,11 +25,10 @@ import java.util.concurrent.locks.Lock;
  * known pothole: its first use in a skirmish puts the Ring on for a burden, and every use after is a burden for
  * nothing, which the tag says.
  * <p>
- * As of 2026-12-09 the game does not in fact mark that second use: the effect that puts the Ring on can say it will
- * do nothing while the Ring is worn, but says so only to the rule that withholds offers which pay nothing
- * (TaughtForecast, Q-0224), not to this flag, and Answer to All Riddles pays a burden. {@code ring=worn} has this
- * bot read it off the game itself (a use of the Ring while the Ring is worn, marked "worn"), which is what heeding
- * the flag would do if the game set it.
+ * Until 2026-12-09 the game did not mark that second use: the effect that puts the Ring on told only the rule that
+ * withholds offers paying nothing (Q-0224) that it would do nothing while the Ring was worn. It now tells the flag
+ * too (PutOnRing), and such a use reads "effect". {@code ring=worn} has this bot read the worn Ring off the game
+ * itself (marked "worn"), which gives the same games on an engine without that change.
  * <p>
  * {@code heed[kind]}: every marked action struck from what the wrapped bot is shown. {@code heed[kind]?words=effect}:
  * only those marked with one of the words named. {@code heed[kind]?watch=1}: nothing struck, only counted. BotVsBot
