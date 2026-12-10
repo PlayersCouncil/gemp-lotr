@@ -76,6 +76,37 @@ public class AppConfigTest {
         assertEquals("p$1\\w${MYSQL_USER:-x}", resolve("${MYSQL_PASSWORD:-gemppassword}"));
     }
 
+    /**
+     * docker/.env is the one place a server is set up, and docker/.env.example is what it is copied from: a
+     * variable gemp-lotr.properties reads that is not listed there is a setting nobody will find.
+     */
+    @Test
+    public void everyVariableThePropertiesFileReadsIsListedInTheDockerEnvExample() throws Exception {
+        java.nio.file.Path example = java.nio.file.Path.of("../docker/.env.example");
+        org.junit.Assume.assumeTrue(java.nio.file.Files.isRegularFile(example));
+        java.util.Set<String> listed = new java.util.TreeSet<>();
+        for (String line : java.nio.file.Files.readAllLines(example))
+            if (!line.startsWith("#") && line.contains("="))
+                listed.add(line.substring(0, line.indexOf('=')).trim());
+
+        java.util.Set<String> read = new java.util.TreeSet<>();
+        try (java.io.InputStream in = AppConfig.class.getResourceAsStream("/gemp-lotr.properties")) {
+            java.util.regex.Matcher variable = java.util.regex.Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*):-")
+                    .matcher(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            while (variable.find())
+                read.add(variable.group(1));
+        }
+        read.removeAll(listed);
+        assertEquals("read by gemp-lotr.properties and missing from docker/.env.example", java.util.Set.of(), read);
+    }
+
+    @Test
+    public void theBotsAreThePlainOnesWithNothingInTheEnvironment() {
+        for (String name : new String[]{"bot.models", "bot.notes", "bot.council", "bot.council.cards",
+                "bot.council.options", "bot.council.transcript"})
+            assertEquals(name, "", AppConfig.getProperty(name));
+    }
+
     @Test
     public void thePropertiesFileItselfResolvesWithNothingInTheEnvironment() {
         // what a run outside Docker gets (an IDE, these tests): the container's own addresses

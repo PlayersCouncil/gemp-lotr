@@ -351,20 +351,36 @@ In the harness (kinds as in BOT-NOTES.md, plus `council@<judge file>`):
 After a `?`, options for that bot alone: `belief=seen|deck|file:<usual-cards.json>`, `worlds=3`, `answers=5`,
 `assignments=7`, `margin=0.02`, `perGame=400`, `millis=0`, `inner=fotr`, `policy=fotr`.
 
-On the server, off unless asked for. In `docker/docker-compose.yml` (or an override file), the app's command
-gains two properties, and the transcript lands in the logs folder:
+On the server, off unless asked for, and asked for in `docker/.env` (each is listed, with what it does, in
+`docker/.env.example`; restart the app container after a change, no rebuild):
 
 ```
-java -jar -Dbot.council=bot-models/council.json -Dcouncil.transcript=/logs/council.txt ... web.jar
+BOT_NOTES=bot-models/council-notes.json
+BOT_COUNCIL=bot-models/council-race.json
+BOT_COUNCIL_OPTIONS=millis=1500&side=fp
+BOT_COUNCIL_TRANSCRIPT=/logs/council.txt
 ```
 
-Every bot the server seats is then a council around the bot it would have seated. It reads
-`bot-models/council-usual-cards.json` beside the judge, and thinks for at most 1.5 s a decision
-(`-Dcouncil.millis`); a table drops a bot after five. `-Dcouncil.transcript=<file>` adds every decision it thinks
-over to a file in words: the answers tried, what each advocate made of them, which was taken. With josnun's
-`-Dbot.models=<directory>` as well, the council sits around his bot instead of the shipped one. `CouncilBotMediatorTest` plays whole games at a real
-mediator, one of them seated through `BotService` and asked on the mediator's own bot thread. It has not been
-run in a running server.
+| variable | what it does |
+|---|---|
+| `BOT_NOTES` | Every bot the server seats answers from the council's notes where they have a view. A table lookup a decision: no cost at the table. Against the plain bot it wins 77%. |
+| `BOT_COUNCIL` | Every bot seated is a council around the bot it would have seated (with `BOT_NOTES`, around the notes bot, which also plays its copies). It thinks for at most `millis` a decision. |
+| `BOT_COUNCIL_OPTIONS` | `CouncilBot.Options` as the harness writes them after a `?`, with `&` between. `millis` (1500 unless given; a table drops a bot after five seconds) and `side=fp` (it thinks over its Fellowship's decisions only: about half the cost, 89% against the plain bot where both sides make 92%) are the two a server cares about. A name that is not an option stops the server at start. |
+| `BOT_COUNCIL_CARDS` | The file of cards decks usually hold. Blank: `council-usual-cards.json` beside the judge. |
+| `BOT_COUNCIL_TRANSCRIPT` | A file to which every decision a council thinks over is added in words: the answers tried, what each advocate made of them, which was taken. |
+| `BOT_MODELS` | A model directory to play in place of `bot-models/` (josnun's sets): the notes and the council then sit around that bot. |
+
+Each is a property in `gemp-lotr.properties` (`bot.council=${BOT_COUNCIL:-}`), which `BotService.setting` reads; a
+system property of the same name (`-Dbot.council=...`) stands in for the environment in a test. `AppConfigTest`
+fails if the properties file reads a variable that `docker/.env.example` does not list. What is left as `-D` flags
+only (`council.worlds`, `notes.least`, `council.cards` and the like) is the harness's: experiment settings for
+`bot-vs-bot.sh`, which a server has no use for.
+
+`CouncilBotMediatorTest` plays whole games at a real mediator, two of them seated through `BotService` and asked on
+the mediator's own bot thread (one with the race judge and the notes). It has not been run in a running server.
+One thing seen there: the notes bot will take an action up to three times in a phase, which is also where the
+engine's own loop check steps in and asks how many times to repeat; the bot answers and the engine blocks the
+action, so nothing hangs, but the server prints "Unknown integer action" when it happens.
 
 ## Decks
 

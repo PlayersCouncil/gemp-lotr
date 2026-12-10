@@ -51,12 +51,11 @@ import java.util.*;
  * The bots people play on the server: ~bot, which plays any deck, and the starter bots offered per format.
  * <p>
  * By default they are the FotR starters bot on the models shipped in bot-models/, read relative to the working
- * directory. Started with {@code -Dbot.models=<model directory>} they are instead the bot BotVsBot calls
+ * directory. What else they can be is set in docker/.env (BOT_MODELS, BOT_NOTES, BOT_COUNCIL and the rest: each is
+ * a property of the same name in lower case with dots, in gemp-lotr.properties); see {@link #setting}. With
+ * {@code BOT_MODELS=<model directory>} they are instead the bot BotVsBot calls
  * {@code general@<model directory>}: FotrStarterBot with its extensions on, on that directory's models, read through
- * {@link ModelDirectory} exactly as the harness reads them, markers and all. For example
- * <pre>
- *   java -Dbot.models=/srv/gemp/bot-models-exp/sel10-d -jar web.jar
- * </pre>
+ * {@link ModelDirectory} exactly as the harness reads them, markers and all.
  * A directory that is missing a required model, or does not exist, stops the server at startup rather than playing a
  * bot that answers every decision of that kind with the fallback.
  * <p>
@@ -66,27 +65,45 @@ public class BotService {
     private static final boolean START_SIMULATIONS_AT_STARTUP = false;
     private static final boolean LOAD_MODELS_FROM_FILES = true;
 
-    /** The system property naming a model directory to play instead of bot-models/; see the class comment. */
+    /** The setting (BOT_MODELS) naming a model directory to play instead of bot-models/; see the class comment. */
     public static final String MODELS_PROPERTY = "bot.models";
 
     /**
-     * The system property naming a council's judge file (bot-models/council.json): with it, every bot seated is a
-     * CouncilBot around the bot that would have been seated, and tries its answers on copies of the game before it
-     * gives one. bot.council.cards names the file of cards decks usually hold, from which it supposes what it cannot
-     * see (otherwise council-usual-cards.json beside the judge, if there is one). council.millis is how long it may
-     * think over one decision (1500 unless given): a table gives a bot five seconds. council.transcript names a
-     * file to which every decision it thinks over is added in words: the answers tried, what each advocate made of
-     * them and which was taken.
+     * The setting (BOT_COUNCIL) naming a council's judge file (bot-models/council-race.json): with it, every bot
+     * seated is a CouncilBot around the bot that would have been seated, and tries its answers on copies of the game
+     * before it gives one. bot.council.cards (BOT_COUNCIL_CARDS) names the file of cards decks usually hold, from
+     * which it supposes what it cannot see (otherwise council-usual-cards.json beside the judge, if there is one).
+     * bot.council.options (BOT_COUNCIL_OPTIONS) is CouncilBot.Options as BotVsBot writes them after a kind's "?",
+     * {@code millis=1500&side=fp}: millis is how long it may think over one decision (1500 unless given; a table
+     * gives a bot five seconds). bot.council.transcript (BOT_COUNCIL_TRANSCRIPT) names a file to which every
+     * decision it thinks over is added in words: the answers tried, what each advocate made of them and which was
+     * taken.
      */
     public static final String COUNCIL_PROPERTY = "bot.council";
 
     /**
-     * The system property naming a notes file (bot-models/council-notes.json): with it, every bot seated answers
+     * The setting (BOT_NOTES) naming a notes file (bot-models/council-notes.json): with it, every bot seated answers
      * from a council's notes on cards where they have a view (NotesBot), which costs nothing at the table: a table
      * lookup a decision. With bot.council as well, the council sits around that bot and plays its copies with it.
-     * notes.least (5) and notes.worth (0) say when a note is gone by.
      */
     public static final String NOTES_PROPERTY = "bot.notes";
+
+    /**
+     * A setting of the bots, or null when it is not set: the system property of that name if there is one (a test,
+     * or -D on a command line), otherwise the property of that name in gemp-lotr.properties, each of which is an
+     * environment variable (bot.council is BOT_COUNCIL), so that a server is set up in docker/.env alone.
+     */
+    static String setting(String name) {
+        String value = System.getProperty(name);
+        if (value == null || value.isBlank())
+            value = AppConfig.getProperty(name);
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    /** A setting as a person changing it knows it: its environment variable and its property. */
+    private static String named(String name) {
+        return name.toUpperCase().replace('.', '_') + " (" + name + ")";
+    }
 
     public static final String GENERAL_BOT_NAME = "~bot";
 
@@ -99,11 +116,11 @@ public class BotService {
 
     private final ReplayBuffer replayBuffer = new ReplayBuffer(100_000);
     private final ModelRegistry modelRegistry;
-    /** The -Dbot.models directory the bots play from, or null for the shipped bot-models/. */
+    /** The BOT_MODELS directory the bots play from, or null for the shipped bot-models/. */
     private final Path modelDirectory;
-    /** What -Dbot.council asks for, or null: the bots answer alone. */
+    /** What BOT_COUNCIL asks for, or null: the bots answer alone. */
     private final Council council;
-    /** What -Dbot.notes names, or null: the bots answer without notes. */
+    /** What BOT_NOTES names, or null: the bots answer without notes. */
     private final com.gempukku.lotro.bots.council.Notes notes;
 
     private record Council(CouncilJudge judge, GameCopier copier, Belief belief, CouncilBot.Options options) {
@@ -113,7 +130,7 @@ public class BotService {
         this(library, formatLibrary, playerDAO, configuredModelDirectory());
     }
 
-    /** {@code modelDirectory} as -Dbot.models would give it; null plays the shipped bot-models/. */
+    /** {@code modelDirectory} as BOT_MODELS would give it; null plays the shipped bot-models/. */
     public BotService(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary, PlayerDAO playerDAO,
                       Path modelDirectory) {
         this.library = library;
@@ -161,14 +178,14 @@ public class BotService {
     }
 
     private static Path configuredModelDirectory() {
-        String dir = System.getProperty(MODELS_PROPERTY);
-        return dir == null || dir.isBlank() ? null : Path.of(dir.trim());
+        String dir = setting(MODELS_PROPERTY);
+        return dir == null ? null : Path.of(dir);
     }
 
     private static ModelRegistry loadModelDirectory(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary,
                                                     Path dir) {
         if (!Files.isDirectory(dir))
-            throw new IllegalStateException("-D" + MODELS_PROPERTY + "=" + dir + ": no such directory");
+            throw new IllegalStateException(named(MODELS_PROPERTY) + "=" + dir + ": no such directory");
         System.out.println("Loading bot models from " + dir.toAbsolutePath());
         // Without this the skirmish probe has no copier and gives every option zeros, and a set-3 directory reads
         // zeros where card abilities go: the bot plays, just not the bot the directory was measured as.
@@ -195,7 +212,7 @@ public class BotService {
     }
 
     /**
-     * A bot named {@code name}: the FotR starters bot on bot-models/, or with -Dbot.models what BotVsBot's
+     * A bot named {@code name}: the FotR starters bot on bot-models/, or with BOT_MODELS what BotVsBot's
      * general@ kind builds, extensions on.
      */
     private BotPlayer newBot(String name) {
@@ -205,7 +222,7 @@ public class BotService {
         return new CouncilBot(bot, council.judge(), council.copier(), this::notedBot, council.belief(), council.options());
     }
 
-    /** The plain bot, answering from the notes -Dbot.notes names where they have a view. */
+    /** The plain bot, answering from the notes BOT_NOTES names where they have a view. */
     private BotPlayer notedBot(String name) {
         FotrStarterBot bot = plainBot(name);
         return notes == null ? bot : new com.gempukku.lotro.bots.council.NotesBot(bot, notes,
@@ -213,40 +230,62 @@ public class BotService {
     }
 
     private static com.gempukku.lotro.bots.council.Notes configuredNotes() {
-        String file = System.getProperty(NOTES_PROPERTY);
-        if (file == null || file.isBlank())
+        String file = setting(NOTES_PROPERTY);
+        if (file == null)
             return null;
-        Path notesFile = Path.of(file.trim());
+        Path notesFile = Path.of(file);
         if (!Files.isRegularFile(notesFile))
-            throw new IllegalStateException("-D" + NOTES_PROPERTY + "=" + notesFile + ": no such file");
+            throw new IllegalStateException(named(NOTES_PROPERTY) + "=" + notesFile + ": no such file");
         System.out.println("Bots answer from notes: " + notesFile.toAbsolutePath());
         return com.gempukku.lotro.bots.council.Notes.load(notesFile);
     }
 
     private static Council configuredCouncil(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary) {
-        String file = System.getProperty(COUNCIL_PROPERTY);
-        if (file == null || file.isBlank())
+        String file = setting(COUNCIL_PROPERTY);
+        if (file == null)
             return null;
-        Path judgeFile = Path.of(file.trim());
+        Path judgeFile = Path.of(file);
         if (!Files.isRegularFile(judgeFile))
-            throw new IllegalStateException("-D" + COUNCIL_PROPERTY + "=" + judgeFile + ": no such file");
-        String cards = System.getProperty(COUNCIL_PROPERTY + ".cards");
-        Path cardsFile = cards == null || cards.isBlank() ? judgeFile.resolveSibling("council-usual-cards.json")
-                : Path.of(cards.trim());
-        if (cards != null && !cards.isBlank() && !Files.isRegularFile(cardsFile))
-            throw new IllegalStateException("-D" + COUNCIL_PROPERTY + ".cards=" + cardsFile + ": no such file");
+            throw new IllegalStateException(named(COUNCIL_PROPERTY) + "=" + judgeFile + ": no such file");
+        String cards = setting(COUNCIL_PROPERTY + ".cards");
+        Path cardsFile = cards == null ? judgeFile.resolveSibling("council-usual-cards.json") : Path.of(cards);
+        if (cards != null && !Files.isRegularFile(cardsFile))
+            throw new IllegalStateException(named(COUNCIL_PROPERTY + ".cards") + "=" + cardsFile + ": no such file");
         // without the file it supposes hidden cards from what its opponent has shown in the game alone
         Belief belief = Files.isRegularFile(cardsFile) ? Belief.Seen.fromFile(library, cardsFile)
                 : new Belief.Seen(library, Map.of());
-        CouncilBot.Options options = CouncilBot.Options.DEFAULT;
+        CouncilBot.Options options = CouncilBot.Options.DEFAULT.with(councilOptions(setting(COUNCIL_PROPERTY + ".options")));
         if (options.millis() == 0)
             options = options.with(Map.of("millis", "1500"));
-        String transcript = System.getProperty("council.transcript");
-        if (transcript != null && !transcript.isBlank())
-            writeTranscriptTo(Path.of(transcript.trim()));
+        String transcript = setting(COUNCIL_PROPERTY + ".transcript");
+        if (transcript != null)
+            writeTranscriptTo(Path.of(transcript));
         System.out.println("Bots sit as a council: judge " + judgeFile.toAbsolutePath() + ", usual cards "
                 + (Files.isRegularFile(cardsFile) ? cardsFile.toAbsolutePath() : "none") + ", " + options);
         return new Council(CouncilJudge.load(judgeFile), new GameCopier(library, formatLibrary), belief, options);
+    }
+
+    /**
+     * bot.council.options as CouncilBot.Options.with takes them: {@code name=value} pairs with &amp; or spaces
+     * between. A name that is not one of the options stops the server at startup, as a file that is not there
+     * does: misspelt, it would otherwise be a council that quietly plays as if nothing had been asked.
+     */
+    static Map<String, String> councilOptions(String text) {
+        Map<String, String> options = new LinkedHashMap<>();
+        if (text == null)
+            return options;
+        Set<String> known = new TreeSet<>();
+        for (java.lang.reflect.RecordComponent component : CouncilBot.Options.class.getRecordComponents())
+            known.add(component.getName());
+        for (String pair : text.trim().split("[&\\s]+")) {
+            int equals = pair.indexOf('=');
+            String name = equals < 0 ? pair : pair.substring(0, equals);
+            if (equals < 0 || !known.contains(name))
+                throw new IllegalStateException(named(COUNCIL_PROPERTY + ".options") + "=" + text + ": \"" + pair
+                        + "\" is not name=value with a name among " + known);
+            options.put(name, pair.substring(equals + 1));
+        }
+        return options;
     }
 
     /** Every sitting of a council bot, written out for a person to read (CouncilBot.transcript), added to a file. */
@@ -260,7 +299,7 @@ public class BotService {
                 }
             };
         } catch (IOException e) {
-            throw new UncheckedIOException("-Dcouncil.transcript=" + file, e);
+            throw new UncheckedIOException(named(COUNCIL_PROPERTY + ".transcript") + "=" + file, e);
         }
     }
 
