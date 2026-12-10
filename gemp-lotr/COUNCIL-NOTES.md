@@ -339,6 +339,61 @@ without. Picking a starting fellowship by size alone costs the notes bot what it
 Notes for the starting fellowship itself (cards picked before the game) were tried and lost four points
 (69.8% against 73.8%): the council judges an opening before a card is played, and that judgement is noise.
 
+### Where search pays: the Free Peoples assignment, and a rule distilled from it
+
+**One phase at a time.** The council (judge r8, notes n4 inside and playing its copies) thinking over its own
+side's decisions in one phase only (`side=fp&skip=<every other phase>`), against the notes bot n4 alone; 502
+games each on held-out decks. All but the last two also make the regroup check for a second move (`run=price`),
+which is the first row:
+
+| the council thinks over | wins against the notes bot | CPU-s a game |
+|---|---|---|
+| nothing but "another move?" at regroup | 52.8% +- 2.6 | 0.27 |
+| + the assignment | **65.3% +- 3.5** | 0.61 |
+| + the Fellowship phase | 57.8% +- 3.5 | 0.98 |
+| + the skirmish | 57.8% +- 3.2 | 0.62 |
+| + the regroup phase (reconciling, what to discard) | 56.6% +- 3.2 | 0.58 |
+| the assignment, never moving twice | 58.2% +- 3.1 | 0.37 |
+| its Shadow phase alone (`side=shadow`) | 56.2% +- 3.4 | 0.84 |
+
+Who fights whom is worth more than any other one thing, at 50 ms a decision; its fellowship is lost in 5.9% of
+its turns against 8.9%. The shipped bot's assignments are already sound (every minion given to someone:
+`AssignmentIdeas.sound` changed 11 in 883) and are still the weakest thing it does.
+
+**The rule.** `AssignmentIdeas.fights` puts an assignment in numbers as the strengths stand, a row a fight
+(strength, vitality left, the minions' strength, how many, whether it is the Ring-bearer or an ally, damage
+bonuses), and `AssignmentIdeas.features` counts eighteen things of them: fights won, lost, overwhelmed; the
+Ring-bearer's fights, losses, being overwhelmed, dying; other deaths; margins; close fights either way; minions
+absorbed by one character beyond the first; minions left unassigned and their strength. A sitting records both
+for every assignment tried. `scripts/council_assign.py` fits a weight a feature so that, within a sitting, the
+weighted counts follow the council's values (a ridge regression on differences from the sitting's mean) and
+writes them into the notes file as `"assign"`. `NotesBot` then picks, among the wrapped bot's own answer and the
+sound ideas the council would have tried, the one the weights like best. No play-outs.
+
+From 8,480 assignments thought over (a round of the assignment-only council, four worlds, ten ideas each): held
+out, the pick is worth 1.1 +- 0.14 points an assignment in the council's own values. The weights, in points of
+winning: the Ring-bearer overwhelmed -25, the Ring-bearer dying -8, a loss by two or less -4, each point of
+strength left unassigned -3, another character's death -3, a minion absorbed beyond the first -2.6.
+
+| 1,506 games, held-out decks | wins |
+|---|---|
+| notes with the assignment weights (n4a) against notes without (n4) | **57.4% +- 1.6** |
+| the same against the shipped bot | **81.3% +- 1.9** (n4: 77.0%) |
+| assignment search around n4a, against n4a (502 games) | 53.0% +- 2.6: what search still adds |
+| weights refitted with that round's sittings, against n4a | 50.1% +- 0.5 |
+| the best idea, then climbing to the best assignment one change away, by the same weights | 49.9% +- 0.8 |
+
+So the rule takes most of what the search found, and with these counts there is no more to take: what is left
+(three points) wants to know what the cards in the skirmish will do. `bot-models/council-notes.json` carries the
+weights; `-Dnotes.assign=inner` in the harness plays without them. Tried on the recorded fights and not worth
+building: margins in buckets and a few more counts (1.23 points held out against 1.10), and weights that differ
+late in the game, in a small fellowship, or against three or more minions (no difference).
+
+**The second move does not distil.** The regroup check's two values, from 11,232 asks: yes is better in 6.7% of
+them (29% at site 8), and a linear reading of the board that says yes where it predicts a gain is right to
+(+5.6 points where it does) but says so at 1.3% of asks: 0.08 points an ask against the check's own 0.58. The
+check is a quarter of a CPU-second a game; it stays a check.
+
 ## How its games end, against people's
 
 People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games
