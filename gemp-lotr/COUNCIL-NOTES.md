@@ -279,6 +279,66 @@ of living make it. With people's chances (2 to 4% a site) it is nearly everythin
 little. The race judge works that out from its own survival models, which is the driver choosing between running
 and hiding.
 
+### The evening: the loop's rounds, which side the council is for, and notes that see the skirmish
+
+**The loop plateaus without context.** Rounds of the loop above, each notes bot against the shipped bot and
+against the round before (1,506 games on held-out decks):
+
+| notes | against shipped | against the round before |
+|---|---|---|
+| n1 (the day's sittings) | 70.8% +- 2.2 | |
+| n2 (+ a round with n1 inside) | 73.8% +- 2.1 | 54.1% +- 2.1 |
+| n3 (+ a round with n2 inside) | 74.0% +- 2.0 | 50.7% +- 1.6 |
+| **n4: n3's data and one round more, notes knowing how the skirmish stands** | **77.0% +- 2.0** | **55.2% +- 1.7** |
+| n5: n4 with context in the other phases too (fellowship size, minions on the table) | 76.0% +- 2.0 | 48.5% +- 1.7 |
+
+A card and a phase is as much as the first three know, and more sittings of the same kind stop adding.
+`Notes.context` gives a note on a skirmish action two letters more: W or L (this player's side winning or losing
+as the strengths stand; a tie is the Shadow's), or O (the fellowship's character about to be overwhelmed), and R
+when that character is the Ring-bearer. With them the table says what a player would: a Free Peoples play with
+the Ring-bearer about to be overwhelmed is worth 10.8 points, an ability used when the skirmish is already won
+costs 2.2. `bot-models/council-notes.json` is n4. The same idea in the other phases (n5) found differences in the
+averages (a Shadow play with three or more minions already out +4.7 points, with one or two +2.4) and no wins, so
+it is not in. Not tried: a second round of skirmish-context games; context for cards picked and choices.
+
+**Which side the council is for.** The council (judge r8, notes n1 inside) against the shipped bot, thinking over
+only one side's decisions and leaving the other to the notes bot (`side=fp`, `side=shadow`; 250 games each):
+
+| the council thinks over | wins against shipped |
+|---|---|
+| nothing (the notes bot alone) | 70.8% +- 2.2 |
+| its Shadow's decisions | 74.2% +- 4.9 |
+| its Fellowship's decisions | 89.3% +- 3.6 |
+| both | 91.7% +- 3.4 |
+
+Nearly all of what search adds is on the Fellowship side: keeping the fellowship alive is where a wrong answer
+costs a game, and it is where the notes know least. `side=fp` is about half the thinking for that.
+
+**Tonight's council against last night's**: 69.4% +- 5.4 (245 games). Its fellowship is lost in 5.0% of its
+turns against 11.9%; it moved twice 66 times in 1,085 asks. That is the day: sound assigning, a judge that counts
+turns to live and the race, a companion at people's worth, the notes bot inside, never moving twice in a copy and
+moving twice at the table only where the regroup check finds it free.
+
+**Bids and going first.** Among people the first player wins 56 to 58%. Between shipped bots it is 30% (my guess at
+why, not measured: its second moves, which it makes 13% of the time and loses a third of, come a turn sooner for
+whoever goes first). Measured tonight:
+
+| | |
+|---|---|
+| notes bot against notes bot (neither moves twice) | first player wins 50 to 51% (3,012 games) |
+| council choosing to go second against council choosing to go first, both bidding nothing | second wins 45.7% +- 6.0 (247 games); the one behind in the race moved twice at 16% of asks against 7%, and lost its fellowship in 9.4% of turns against 7.4% |
+| notes bot bidding 1 to go second (the other instance's `seat[...]`), against shipped | n2: 76.8% +- 2.0 against 73.8% without; n4: 79.1% +- 2.0 against 77.0% |
+
+So going second is worth two or three points against the shipped bot and nothing, perhaps less than nothing,
+against an equal; and people's games say first. The council's `bid` and `seat` stay as its inside bot gives them.
+A bot that knew it was playing the shipped bot would go second; one playing people should not pay to.
+
+**The other instance's opening rules around the notes bot** (`mull[sites[start[...]?by=count]]`): 71.6% +- 2.2
+with n1, no better than n1 alone, and with `start[...]?by=count` around the seat rule 74.2% against 76.8%
+without. Picking a starting fellowship by size alone costs the notes bot what it knows about which companions.
+Notes for the starting fellowship itself (cards picked before the game) were tried and lost four points
+(69.8% against 73.8%): the council judges an opening before a card is played, and that judgement is noise.
+
 ## How its games end, against people's
 
 People's games are GEMP's published summaries, September 2024 to February 2025 (44,458 games; conceded games
@@ -416,7 +476,8 @@ those months.
 ## Not done
 
 - Picking several cards at once is left to the shipped bot.
-- The bid and who goes first are left to the shipped bot. The starting fellowship and the mulligan are thought
+- The bid and who goes first are left to the shipped bot (measured, and left there on purpose: "Bids and going
+  first" above). The starting fellowship and the mulligan are thought
   over, but judged as the first turn opens, before a card is played (`opening=1` plays a turn first).
 - PC formats: the decks in the GEMP summaries carry current ids, but most have been made illegal by errata
   since, so there is no suite of them yet.
