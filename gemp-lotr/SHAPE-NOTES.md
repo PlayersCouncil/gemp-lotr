@@ -34,6 +34,9 @@ People: `GEMP-LOTR-Replays_2022-11.zip` from https://files.lotrtcgpc.net/replays
    worth, on which boards); every class of action forced or forbidden by a toss (what a policy's habits are worth);
    a bot's counts of what it does beside people's; the share of fellowships lost at each site.
 7. **Real decklists predict hidden cards two to four times better** than the council's card-by-card belief.
+8. **Past Fellowship block the shipped bot corrupts itself with the Ring**: 53-74% of its games end that way,
+   by turn four. Never using it is worth 8 to 19 points; with the five rules, 73-83% against the shipped bot in
+   Movie Block, Towers Standard and Movie Block (PC).
 
 ## 1. People
 
@@ -315,6 +318,75 @@ random, the asked deck's own list left out:
 `Belief.Seen` is no better than the format's bag at the next card; decklists give it 2.5 times the chance from
 four cards on (Movie block: 3 to 4 times). Whether it changes play is not measured.
 
+## 8. Three more formats: Movie Block, Towers Standard, Movie Block (PC)
+
+At Ketura's asking, the same battery on people's GEMP decks of 2024-25 in each (60, 43 and 60 test matchups; 1,200
+games a row against the shipped bot or the bot named; mirrors and trials on the 150 training matchups, `--seed off`).
+
+**Getting a PC suite.** Every Movie Block (PC) deck in the summaries is illegal today: the format now wants a Map,
+and the decks hold cards that have had errata since. `scripts/pc_deck_maps.py` gives a deck the Map of its site
+path, and `BotVsBot.loadDeck` now applies the format's errata as the hall does when a deck is brought to a table.
+421 of 423 one-path decks are then legal.
+
+**The shipped bot corrupts itself with the Ring.** In Fellowship block the Ring was a habit worth nothing either
+way (section 5). With the later Rings in the pool it is the first thing wrong:
+
+| the shipped bot against itself | Fellowship | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| games ending in corruption | 14% | 74% | 53% | 68% |
+| a game's turns | 6.0 | 3.8 | 4.5 | 4.4 |
+| the Ring used, a game (both players) | 1.4 | 8.7 | 7.0 | 9.9 |
+| fellowships through site 9 | 8% | 1% | 3% | 5% |
+| the player going first wins | 33% | 40% | 30% | 39% |
+| a site's Fellowship action: taken / offered | 0 / 1,605 | 0 / 2,099 | 131 / 2,304 | 0 / 2,628 |
+| a maneuver event: played / offered | 0 / 440 | 0 / 660 | 0 / 372 | 3 / 641 |
+| companions as own turns 1-3 open | 2.2, 2.6, 2.9 | 2.5, 2.8, 2.9 | 2.4, 2.7, 2.9 | 2.5, 2.8, 3.1 |
+| people, November 2022: the same | 2.8, 3.8, 4.0 | 3.3, 3.9, 4.3 | 3.4, 4.3, 4.5 | |
+| people: the player going first wins | 58% | 55% | 63% | |
+
+People in Movie Block use the Ring 0.9 times a game, in games twice as long (`replay_repertoire.py`): 0.4 of
+those are The Binding Ring's Fellowship action, which the bot never takes, and 0.3 in a skirmish, where the bot
+uses it 5 times.
+
+**Rules, against the shipped bot** (`+-` 2.1 to 2.8):
+
+| | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|
+| the Ring never used (`patch[fotr]?forbid=` every phase's `use.THE_ONE_RING`) | **69.2%** | 58.1% | **68.5%** |
+| the five rules (the starting fellowship by `by=count`) | 61.3% | 62.1% | 65.3% |
+| both | **82.6%** | **73.1%** | **82.9%** |
+
+With the Ring off, games end in corruption 18%, 9% and 10% of the time and last 5.4, 5.2 and 6.0 turns.
+
+**Each rule around the no-Ring bot, against the no-Ring bot** (points over 50, each +-2.8):
+
+| | Fellowship (around `fotr`) | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| go second, bid a burden | +9.2 | +6.8 | +7.2 | +10.9 |
+| never move again | +7.8 | +7.8 | +5.5 | +8.4 |
+| the starting fellowship | +2.0 (`by=count`) | +3.9 | +1.0 | +3.6 |
+| the mulligan | +1.2 | +0.8 | +1.0 | +2.0 |
+| the site | +1.0 | -1.2 | -0.5 | +0.8 |
+| all five | +20.1 (with people's starting table) | +12.5 | +11.1 | +16.6 |
+
+**The second move by toss** (a yes, in points of winning):
+
+| | Fellowship | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| the shipped bot | -22.6 | -31.8 +- 1.7 | -28.2 +- 1.5 | -28.3 +- 1.5 |
+| the Ring never used | | -23.5 +- 1.3 | -27.5 +- 1.4 | -20.1 +- 1.3 |
+| ... no minion in play / three or more | -16 / -30 | -14 / -46 | -18 / -47 | -12 / -39 |
+
+- **The Fellowship block picture carries over**: the seat and the second move are the two big rules everywhere,
+  the opening rules small and positive, no board where a second move pays, the first player losing.
+- **The site rule does not carry**: "take the site's action once a turn" is right where the action fetches a
+  companion and wrong or idle on the later paths' sites. It wants the site's own text, not a blanket rule.
+- **The Ring rule is the bot's, like the seat**: "never" is right for a bot that cannot tell when; people use it
+  a little. A judge that can price a burden (the race does) should take it over.
+- Not done in these formats: a people's starting-fellowship table (the summaries' list of what was started cannot
+  be cut cleanly where costs are discounted; the 2022 replays have it exactly), a people's row for Movie Block (PC)
+  (32 games in the month held), and any council: the judges here were fitted on Fellowship block.
+
 ## Two traps
 
 1. **A fellowship lost on a second move has no next board.** A hazard fitted from "is there a board as the next
@@ -349,7 +421,7 @@ four cards on (Movie block: 3 to 4 times). Whether it changes play is not measur
 - What closes the last half companion on a fellowship's first two turns.
 - The seat worked out from the bot's own hazard instead of fixed.
 - The audit at a finer grain, and on a council.
-- Bots in any format but Fellowship block.
+- Councils and judges in any format but Fellowship block (section 8 is the shipped bot and rules only).
 
 ## Tools
 

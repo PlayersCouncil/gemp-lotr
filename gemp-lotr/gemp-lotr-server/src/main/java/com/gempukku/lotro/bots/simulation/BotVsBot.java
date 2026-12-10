@@ -1035,7 +1035,11 @@ public class BotVsBot {
                 }
             }
         }
-        return checked(DeckSerialization.buildDeckFromContents(name, contents, format, ""), ctx.library());
+        LotroDeck deck = DeckSerialization.buildDeckFromContents(name, contents, format, "");
+        // as the hall does when a deck is brought to a table: a card the format has errata for becomes that errata
+        // (a no-op where the format has none; people's PC decks of a year ago are illegal today without it)
+        com.gempukku.lotro.game.LotroFormat rules = format == null ? null : ctx.formats().getFormat(format);
+        return checked(rules == null ? deck : rules.applyErrata(deck), ctx.library());
     }
 
     private static LotroDeck checked(LotroDeck deck, LotroCardBlueprintLibrary library) {
