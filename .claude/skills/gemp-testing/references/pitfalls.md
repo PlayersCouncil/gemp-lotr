@@ -466,7 +466,10 @@ reveal from a draw deck and what is done with the cards revealed reads `"effect"
 before reading it (`FreepsRefreshDecision()`). At site 2 of `FellowshipSites` (Ettenmoors) each player
 is also offered the site's own skirmish action in every skirmish. "Take off The One Ring" says that it will
 do nothing while the Ring is not on: an ability with nothing else it can do then reads `"effect"`, and `"false"`
-once the Ring is on (O Elbereth! Gilthoniel! 2_108; F-0370, engine pass 25; two tests of `mechanics/actions/NoEffectFlagTests`). Which cards assert the flag: test-generation,
+once the Ring is on (O Elbereth! Gilthoniel! 2_108; F-0370, engine pass 25; two tests of `mechanics/actions/NoEffectFlagTests`). "Put on The One Ring" says the same the other way
+round: a Ring whose ability is paid for and does nothing else reads `"false"` while it is not worn and `"effect"`
+once it is, and is offered either way (Answer To All Riddles 4_1, 7_2, 9_1, 15_1, 30_48; Ketura, 2026-12-09;
+`WornThe...AbilityIsStillOfferedAndIsFlaggedAsDoingNothing` in each card's tests). Which cards assert the flag: test-generation,
 "Rulings, interactions and formats".
 
 **An action's own exertions count against what it then needs.** "Exert X twice to play ... from your discard

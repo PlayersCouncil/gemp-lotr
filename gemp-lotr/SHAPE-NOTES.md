@@ -34,6 +34,9 @@ People: `GEMP-LOTR-Replays_2022-11.zip` from https://files.lotrtcgpc.net/replays
    worth, on which boards); every class of action forced or forbidden by a toss (what a policy's habits are worth);
    a bot's counts of what it does beside people's; the share of fellowships lost at each site.
 7. **Real decklists predict hidden cards two to four times better** than the council's card-by-card belief.
+8. **Past Fellowship block the shipped bot corrupts itself with the Ring**: 53-74% of its games end that way,
+   by turn four. Never using it is worth 8 to 19 points; with the five rules, 73-83% against the shipped bot in
+   Movie Block, Towers Standard and Movie Block (PC).
 
 ## 1. People
 
@@ -315,6 +318,125 @@ random, the asked deck's own list left out:
 `Belief.Seen` is no better than the format's bag at the next card; decklists give it 2.5 times the chance from
 four cards on (Movie block: 3 to 4 times). Whether it changes play is not measured.
 
+## 8. Three more formats: Movie Block, Towers Standard, Movie Block (PC)
+
+At Ketura's asking, the same battery on people's GEMP decks of 2024-25 in each (60, 43 and 60 test matchups; 1,200
+games a row against the shipped bot or the bot named; mirrors and trials on the 150 training matchups, `--seed off`).
+
+**Getting a PC suite.** Every Movie Block (PC) deck in the summaries is illegal today: the format now wants a Map,
+and the decks hold cards that have had errata since. `scripts/pc_deck_maps.py` gives a deck the Map of its site
+path, and `BotVsBot.loadDeck` now applies the format's errata as the hall does when a deck is brought to a table.
+421 of 423 one-path decks are then legal.
+
+**The shipped bot corrupts itself with the Ring.** In Fellowship block the Ring was a habit worth nothing either
+way (section 5). With the later Rings in the pool it is the first thing wrong:
+
+| the shipped bot against itself | Fellowship | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| games ending in corruption | 14% | 74% | 53% | 68% |
+| a game's turns | 6.0 | 3.8 | 4.5 | 4.4 |
+| the Ring used, a game (both players) | 1.4 | 8.7 | 7.0 | 9.9 |
+| fellowships through site 9 | 8% | 1% | 3% | 5% |
+| the player going first wins | 33% | 40% | 30% | 39% |
+| a site's Fellowship action: taken / offered | 0 / 1,605 | 0 / 2,099 | 131 / 2,304 | 0 / 2,628 |
+| a maneuver event: played / offered | 0 / 440 | 0 / 660 | 0 / 372 | 3 / 641 |
+| companions as own turns 1-3 open | 2.2, 2.6, 2.9 | 2.5, 2.8, 2.9 | 2.4, 2.7, 2.9 | 2.5, 2.8, 3.1 |
+| people, November 2022: the same | 2.8, 3.8, 4.0 | 3.3, 3.9, 4.3 | 3.4, 4.3, 4.5 | |
+| people: the player going first wins | 58% | 55% | 63% | |
+
+People in Movie Block use the Ring 0.9 times a game, in games twice as long (`replay_repertoire.py`): 0.4 of
+those are The Binding Ring's Fellowship action, which the bot never takes, and 0.3 in a skirmish, where the bot
+uses it 5 times.
+
+**Rules, against the shipped bot** (`+-` 2.1 to 2.8):
+
+| | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|
+| the Ring never used (`patch[fotr]?forbid=` every phase's `use.THE_ONE_RING`) | **69.2%** | 58.1% | **68.5%** |
+| the five rules (the starting fellowship by `by=count`) | 61.3% | 62.1% | 65.3% |
+| both | **82.6%** | **73.1%** | **82.9%** |
+
+With the Ring off, games end in corruption 18%, 9% and 10% of the time and last 5.4, 5.2 and 6.0 turns.
+
+**Each rule around the no-Ring bot, against the no-Ring bot** (points over 50, each +-2.8):
+
+| | Fellowship (around `fotr`) | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| go second, bid a burden | +9.2 | +6.8 | +7.2 | +10.9 |
+| never move again | +7.8 | +7.8 | +5.5 | +8.4 |
+| the starting fellowship | +2.0 (`by=count`) | +3.9 | +1.0 | +3.6 |
+| the mulligan | +1.2 | +0.8 | +1.0 | +2.0 |
+| the site | +1.0 | -1.2 | -0.5 | +0.8 |
+| all five | +20.1 (with people's starting table) | +12.5 | +11.1 | +16.6 |
+
+**The second move by toss** (a yes, in points of winning):
+
+| | Fellowship | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| the shipped bot | -22.6 | -31.8 +- 1.7 | -28.2 +- 1.5 | -28.3 +- 1.5 |
+| the Ring never used | | -23.5 +- 1.3 | -27.5 +- 1.4 | -20.1 +- 1.3 |
+| ... no minion in play / three or more | -16 / -30 | -14 / -46 | -18 / -47 | -12 / -39 |
+
+- **The Fellowship block picture carries over**: the seat and the second move are the two big rules everywhere,
+  the opening rules small and positive, no board where a second move pays, the first player losing.
+- **The site rule does not carry**: "take the site's action once a turn" is right where the action fetches a
+  companion and wrong or idle on the later paths' sites. It wants the site's own text, not a blanket rule.
+- **The Ring rule is the bot's, like the seat**: "never" is right for a bot that cannot tell when; people use it
+  a little. A judge that can price a burden (the race does) should take it over.
+- Not done in these formats: a people's starting-fellowship table (the summaries' list of what was started cannot
+  be cut cleanly where costs are discounted; the 2022 replays have it exactly), a people's row for Movie Block (PC)
+  (32 games in the month held), and any council: the judges here were fitted on Fellowship block.
+
+## 9. The game's "noEffect" mark, and Answer to All Riddles
+
+Ketura asked whether the bots look at the mark the game puts on an action that will do nothing, expecting The One
+Ring, Answer to All Riddles to carry it once the Ring is on. `heed[kind]` (`shape.Heed`) strikes marked actions
+from what the wrapped bot is shown, and counts them.
+
+**Who reads it.** The shipped bot's models are shown neither "noEffect" nor "loopBanned". josnun's search leaves
+marked actions out of its candidates and his any-phase model skips them given a `skip-no-effect` file. The council
+tries them last, and still tries them.
+
+**The second use of the Ring was not marked; it is now.** In 600 Movie Block games of the shipped bot against
+itself, Answer to All Riddles was offered 3,016 times with the Ring already worn, marked "false" every time, and
+taken 2,068 times: two thirds of all its uses, each a burden for nothing. The Binding Ring and Such a Weight to
+Carry the same in the maneuver phase. The game knew: `PutOnRing` forecast nothing while the Ring is worn, but only
+to the rule of Q-0224 (an offer that pays nothing and does nothing is withheld), through the wrapper that rule's
+thirteen kinds of effect were taught with (`TaughtForecast`), and these abilities pay a burden or an exertion.
+Ketura, the same evening: "ATAR, SAWTC, and TROD should have noeffect if the Ring is already being worn. The
+Binding Ring should have the same treatment on the Maneuver action ... This is a good fix for the engine, not just
+for the bot." `PutOnRing` now says it to every asker, as `TakeOffRing` always has; 4_1, 7_2, 9_1, 15_1 and 30_48
+each have a test of it; all 26,456 tests of the server module pass but one that this runner cannot run and that
+the change does not touch. The table's "worn Ring" rows were first measured with the bot reading the worn Ring off
+the game itself (`heed[kind]?ring=worn`); on the changed engine plain `heed[fotr]` plays the same games: 51.6%,
+69.8%, 64.8%, 70.9%.
+
+Against the shipped bot, 1,200 games a cell, +-2.8:
+
+| | Fellowship | Movie | Towers Standard | Movie (PC) |
+|---|---|---|---|---|
+| marked actions the shipped bot wants, a game | 4.3 | 2.6 | 4.1 | 2.5 |
+| ... and uses of the Ring while it is worn | | 5.8 | 4.7 | 6.6 |
+| `heed[fotr]`: the marks as the game set them before the change | 51.6% | 50.1% | **39.7%** | 46.2% |
+| `heed[fotr]?ring=worn&words=worn`: the worn Ring alone | 50.0% | 67.5% | 62.9% | 69.5% |
+| both (`heed[fotr]` on the engine as it now is) | 51.6% | **69.8%** | **64.8%** | **70.8%** |
+| the Ring never used (section 8) | 50.2% | 69.2% | 58.1% | 68.5% |
+| both, against the Ring never used | 51.4% | 50.5% | 56.5% | 51.6% |
+| both, with the five rules | 69.1% | 81.7% | 79.2% | 84.9% |
+
+- **Marking the worn Ring is worth as much to a bot that heeds it as never using the Ring**, and more in Towers
+  Standard: 13 to 20 points. The shipped bot's models still do not look: something has to strike or down-rank
+  marked actions for it, as `heed` does. The Ring is then used 5.0, 3.5 and 5.3 times a game where it was 8.7, 7.0 and 9.9
+  (people: 0.9), so the first use of a turn is still far too free.
+- **The other marks are worth about two points, and only once the Ring is dealt with.** Alone they
+  cost the shipped bot ten points in Towers Standard: struck from what it is shown, it takes its next choice,
+  and its next choice is the Ring (7.6 uses a game for 7.0, in shorter games; corruption 69% for 53%). An idle
+  action costs little; what the bot does instead can cost more. A mark is a reason to rank an action last, as
+  the council does, before it is a reason to forbid it.
+- What it wants that is marked: a skirmish ability with nobody in the skirmish for it to act on (Smeagol 6_45,
+  235 times in 600 games; Morgul Brute), a weapon's ability that changes nothing (Elven Sword, Sting), Sam's
+  burden removal with no burden to remove.
+
 ## Two traps
 
 1. **A fellowship lost on a second move has no next board.** A hazard fitted from "is there a board as the next
@@ -349,7 +471,7 @@ four cards on (Movie block: 3 to 4 times). Whether it changes play is not measur
 - What closes the last half companion on a fellowship's first two turns.
 - The seat worked out from the bot's own hazard instead of fixed.
 - The audit at a finer grain, and on a council.
-- Bots in any format but Fellowship block.
+- Councils and judges in any format but Fellowship block (section 8 is the shipped bot and rules only).
 
 ## Tools
 

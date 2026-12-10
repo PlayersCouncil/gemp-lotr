@@ -228,4 +228,44 @@ public class Card_30_048_Tests
 		assertEquals(3, scn.GetBurdens());
 		assertTrue(scn.AwaitingFreepsRegroupPhaseActions());
 	}
+
+	@Test
+	public void WornTheSkirmishActionIsStillOfferedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var ring = scn.GetFreepsCard("ring");
+		var bilbo = scn.GetRingBearer();
+		var runner = scn.GetShadowCard("runner");
+		var spider = scn.GetShadowCard("spider");
+		scn.AttachCardsTo(bilbo, ring);
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(runner, spider);
+		scn.SkipToPhase(Phase.ASSIGNMENT);
+		scn.PassCurrentPhaseActions();
+		scn.FreepsAssignToMinions(bilbo, runner);
+		// The fierce Spider is left out of the first round.
+		scn.ShadowDeclineAssignments();
+		scn.FreepsResolveSkirmish(bilbo);
+
+		// Not worn, the action would put the Ring on: nothing to flag.
+		assertFalse(scn.RBWearingOneRing());
+		assertEquals("false", scn.FreepsActionNoEffect(ring));
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(1, scn.GetBurdens());
+
+		// Worn, its doubt can still be paid, so it is still offered (Q-0034); the Ring that is on is not put on,
+		// and the offer says so (Ketura, 2026-12-09).
+		scn.ShadowPass();
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertTrue(scn.FreepsActionAvailable(ring));
+		assertEquals("effect", scn.FreepsActionNoEffect(ring));
+
+		// Taken all the same, it is a doubt and nothing more: 3 + 2 as before.
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(2, scn.GetBurdens());
+		assertEquals(5, scn.GetStrength(bilbo));
+	}
 }

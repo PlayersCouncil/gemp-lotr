@@ -350,4 +350,40 @@ public class Card_15_001_Tests
 		assertFalse(scn.RBWearingOneRing());
 		assertEquals(0, scn.GetBurdens());
 	}
+
+	@Test
+	public void WornTheSkirmishAbilityIsStillOfferedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var frodo = scn.GetRingBearer();
+		var ring = scn.GetRing();
+		var soldier = scn.GetShadowCard("soldier");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(soldier);
+		scn.SkipToAssignments();
+		scn.FreepsAssignToMinions(frodo, soldier);
+		scn.FreepsResolveSkirmish(frodo);
+
+		// Not worn, the ability would put the Ring on: nothing to flag.
+		assertFalse(scn.RBWearingOneRing());
+		assertEquals("false", scn.FreepsActionNoEffect(ring));
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(1, scn.GetBurdens());
+
+		// Worn, its burden can still be paid, so it is still offered (Q-0034); the Ring that is on is not put on,
+		// and the offer says so (Ketura, 2026-12-09).
+		scn.ShadowPass();
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertTrue(scn.FreepsActionAvailable(ring));
+		assertEquals("effect", scn.FreepsActionNoEffect(ring));
+
+		// Taken all the same, it is a burden and nothing more: hunter 3 as before, and no wound.
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(2, scn.GetBurdens());
+		assertEquals(3, scn.GetKeywordCount(frodo, Keyword.HUNTER));
+		assertEquals(0, scn.GetWoundsOn(frodo));
+	}
 }

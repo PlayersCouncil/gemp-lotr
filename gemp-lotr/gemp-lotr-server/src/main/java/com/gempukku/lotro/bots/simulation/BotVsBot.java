@@ -179,6 +179,10 @@ public class BotVsBot {
             // stay[kind] or stay[kind]?when=clear: that bot, never moving again (or only with no minion in play): shape.Staying
             return new com.gempukku.lotro.bots.shape.Staying(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
         }
+        if (kind.startsWith("heed[")) {
+            // heed[kind], heed[kind]?words=effect, heed[kind]?watch=1: actions the game marks as doing nothing are not taken: shape.Heed
+            return new com.gempukku.lotro.bots.shape.Heed(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
+        }
         if (kind.startsWith("seat[")) {
             // seat[kind]?go=second&bid=0: the bid and the seat by rule: shape.Seat
             return new com.gempukku.lotro.bots.shape.Seat(bot(bracketed(kind).get(0), name, ctx), trailingOptions(kind));
@@ -276,7 +280,7 @@ public class BotVsBot {
     }
 
     static boolean knownKind(String kind) {
-        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[") || kind.startsWith("seat[") || kind.startsWith("patch[")) {
+        if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[") || kind.startsWith("seat[") || kind.startsWith("patch[") || kind.startsWith("heed[")) {
             List<String> parts = bracketed(kind);
             return !parts.isEmpty() && (!kind.startsWith("split[") || parts.size() >= 2) && parts.stream().allMatch(BotVsBot::knownKind);
         }
@@ -469,6 +473,8 @@ public class BotVsBot {
         if (com.gempukku.lotro.bots.shape.Staying.asked.get() > 0)
             System.out.println("stay: asked to move again " + com.gempukku.lotro.bots.shape.Staying.asked.get()
                     + " times, the wrapped bot's yes refused " + com.gempukku.lotro.bots.shape.Staying.refused.get());
+        if (com.gempukku.lotro.bots.shape.Heed.report() != null)
+            System.out.println(com.gempukku.lotro.bots.shape.Heed.report());
         if (com.gempukku.lotro.bots.shape.Seat.bids.get() > 0)
             System.out.println("seat: " + com.gempukku.lotro.bots.shape.Seat.bids.get() + " bids, the wrapped bot's summing to "
                     + com.gempukku.lotro.bots.shape.Seat.innerBid.get() + "; given the choice of seat "
@@ -1089,7 +1095,11 @@ public class BotVsBot {
                 }
             }
         }
-        return checked(DeckSerialization.buildDeckFromContents(name, contents, format, ""), ctx.library());
+        LotroDeck deck = DeckSerialization.buildDeckFromContents(name, contents, format, "");
+        // as the hall does when a deck is brought to a table: a card the format has errata for becomes that errata
+        // (a no-op where the format has none; people's PC decks of a year ago are illegal today without it)
+        com.gempukku.lotro.game.LotroFormat rules = format == null ? null : ctx.formats().getFormat(format);
+        return checked(rules == null ? deck : rules.applyErrata(deck), ctx.library());
     }
 
     private static LotroDeck checked(LotroDeck deck, LotroCardBlueprintLibrary library) {

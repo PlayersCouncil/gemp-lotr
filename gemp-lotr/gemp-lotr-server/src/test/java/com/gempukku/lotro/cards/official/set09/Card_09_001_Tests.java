@@ -414,4 +414,38 @@ public class Card_09_001_Tests
 		assertFalse(scn.FreepsActionAvailable(ring));
 		assertFalse(scn.RBWearingOneRing());
 	}
+
+	@Test
+	public void WornTheManeuverAbilityIsStillOfferedAndIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var frodo = scn.GetRingBearer();
+		var ring = scn.GetRing();
+		var runner = scn.GetShadowCard("runner");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(runner);
+		scn.SkipToPhase(Phase.MANEUVER);
+
+		// Not worn, the ability would put the Ring on: nothing to flag.
+		assertTrue(scn.AwaitingFreepsManeuverPhaseActions());
+		assertFalse(scn.RBWearingOneRing());
+		assertEquals("false", scn.FreepsActionNoEffect(ring));
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(1, scn.GetWoundsOn(frodo));
+
+		// Worn, the bearer can still exert, so it is still offered (Q-0034); the Ring that is on is not put on,
+		// and the offer says so (Ketura, 2026-12-09).
+		scn.ShadowPass();
+		assertTrue(scn.AwaitingFreepsManeuverPhaseActions());
+		assertTrue(scn.FreepsActionAvailable(ring));
+		assertEquals("effect", scn.FreepsActionNoEffect(ring));
+
+		// Taken all the same, it is an exertion and nothing more.
+		scn.FreepsUseCardAction(ring);
+		assertTrue(scn.RBWearingOneRing());
+		assertEquals(2, scn.GetWoundsOn(frodo));
+		assertEquals(0, scn.GetBurdens());
+	}
 }
