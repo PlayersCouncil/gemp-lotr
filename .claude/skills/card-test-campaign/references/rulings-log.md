@@ -702,6 +702,20 @@ flag: abilities that play a card from a pile stay withheld when nothing can be p
 flagged for missing the skirmish only when it is a pump or a cancel that reaches nobody fighting ("If it actually
 results in something hitting the table, it's fine to leave noeffect off of it"); auto-pass is left alone for now. *[2026-10-06, evening]*
 
+**The no-effect flag: a Ring that is already worn (2026-12-09).** Found by the bots, which took Answer To All
+Riddles 4_1 two times in three with the Ring already on, a burden for nothing each time, and no flag on the offer.
+"ATAR, SAWTC, and TROD should have noeffect if the Ring is already being worn. The Binding Ring should have the
+same treatment on the Maneuver action (and I expect that the Fellowship action is already covered by 'there's no
+card there'). The Great Ring is tricky. The Maneuver action should be covered as ATAR is, but the Skirmish ability
+is one where the bot would have to know whether or not +3 strength matters, and as it's an OP repeatable ability
+it would never be covered by noeffect." And: "This is a good fix for the engine, not just for the bot, so we can
+add Ring handling into noeffect for it like the other rules it follows." As built: putting on The One Ring says of
+itself that it does nothing while the Ring is worn, to the flag as to the rule of Q-0224 (it had been taught to
+that rule alone); an ability that is paid for and does nothing else is offered worn and reads `"effect"` (4_1,
+Such a Weight to Carry 7_2, The Binding Ring 9_1's maneuver ability, The Ring of Doom 15_1, the Hobbit game's
+30_48). The Great Ring 19_1's maneuver ability costs nothing and carries its own requirement: worn, it is not
+offered. *[2026-12-09]*
+
 **What gets tested (2026-10-11, first notes).** Q-0241, the four cards `adopt` invented for the kinds of effect no
 printed card shows without a hand-written requirement: "This needs reworked. I'm not opposed to inventing new
 cards when testing mechanics or engine code, but I do object to adding them as cards with IDs. The original
