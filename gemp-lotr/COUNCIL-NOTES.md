@@ -72,6 +72,45 @@ What was learned, shortest first:
    fellowship, bidding to go second against an equal, context outside the skirmish, climbing among
    assignments, a Fellowship-only training round.
 
+## The three bots against each other (10 December)
+
+Snaga, Goblin and Uruk as `BotProfile` has them (in the harness: `heed[fotr]`; `mull[council@...?skip=<every
+phase>&run=price&millis=1500]` and `mull[council@...?millis=1500]`, each around the notes over `heed[fotr]`), 16
+held-out matchups a format; 384 games for Goblin against Snaga and 128 for each of Uruk's. The Movie Block (PC)
+decks are people's, given their Maps by the other instance's `scripts/pc_deck_maps.py`.
+
+| format | Goblin beats Snaga | Uruk beats Snaga | Uruk beats Goblin |
+|---|---|---|---|
+| Fellowship block | 67.4% +- 4.6 | 86.7% +- 6.3 | 75.8% +- 7.6 |
+| Movie block | 76.3% +- 3.8 | 92.2% +- 4.5 | 83.6% +- 5.8 |
+| Towers standard | 65.1% +- 4.1 | 89.1% +- 6.0 | 82.8% +- 6.6 |
+| Movie block (PC) | 72.7% +- 4.2 | 90.6% +- 4.8 | 81.3% +- 6.4 |
+| Expanded | 76.0% +- 3.7 | 93.8% +- 4.1 | 87.5% +- 5.3 |
+
+No game of the 3,200 ended in an error or hung, and with `millis=1500` no decision of Uruk's took over four
+seconds (the longest 1.64).
+
+How they play, from the same games:
+
+| | Snaga | Goblin (against Snaga / against Uruk) | Uruk |
+|---|---|---|---|
+| fellowship lost, of its turns: Fellowship block | 10% | 7% / 13% | 2 to 3% |
+| Movie block | 19% | 7% / 17% | 2% |
+| Towers standard | 14% | 9% / 17% | 3% |
+| Movie block (PC) | 17% | 7% / 18% | 3 to 4% |
+| Expanded | 20% | 7% / 18% | 2 to 3% |
+
+- Snaga with the heeding fix is no longer corrupted in most of its losses everywhere, but still in half of them
+  in Movie block and two thirds in Expanded (a quarter in Fellowship block and Movie PC, a fifth in Towers
+  standard).
+- Goblin loses the same way in Expanded (64% of its losses to Snaga by corruption, 57% of those to Uruk) and
+  Uruk's few losses there are half corruption too: in that format corruption is what the decks do.
+- Goblin's wins over Snaga are a third at site 9 in Fellowship block and under a tenth elsewhere; against Uruk,
+  what it wins it wins by the race (48% of its wins at site 9 in Fellowship and Movie block), because Uruk's
+  fellowship seldom dies.
+- Goblin moves twice at 3 to 12% of asks against Snaga and 10 to 30% against Uruk: the regroup check runs when
+  it is behind in the race.
+
 ## How it decides
 
 1. The shipped bot (`FotrStarterBot`) answers first. That answer is always one of those tried.
