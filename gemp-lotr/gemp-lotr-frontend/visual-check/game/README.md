@@ -167,8 +167,9 @@ with each player on a page of their own and checks taking a game back as the pla
 - **own**: after a choice nobody else has seen or answered, the Undo button is in the alert box and says what it
   undoes; the list has the place as green, "Undo", with what was done ("Played Gimli"). The button takes it back at
   once; both pages show the game as it was and say so, the button is gone, and the game goes on;
-- **done**: a starting fellowship nothing more fits into asks only for DONE; the last card is green meanwhile and
-  is taken back, offered again and chosen again, and after DONE the opponent goes on;
+- **done**: a starting fellowship nothing more fits into ends by itself and the opponent is asked; until the opponent
+  answers, the card that filled it is green and is taken back at once (the opponent is no longer asked), offered
+  again and chosen again; once the opponent has chosen, no pick is green any more;
 - **approve**: once the opponent has answered there is no Undo button and every place in the list is a revert with
   its reasons; the "i" button explains the tiers. Asked, the asker waits (and may withdraw) and the opponent is
   shown the same place, tier and reasons. Nothing in the request is the default (Enter does nothing, the first Tab
