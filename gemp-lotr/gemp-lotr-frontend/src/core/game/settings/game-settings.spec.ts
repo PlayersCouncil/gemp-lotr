@@ -109,6 +109,24 @@ describe('GameSettings', () => {
     expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('2');
   });
 
+  it('the foil presentation: static unless set, the cookies of before 2025 read, each change written', () => {
+    expect(settings().settings.foilPresentation()).toBe('static');
+    for (const [saved, read] of [
+      ['none', 'none'],
+      ['animated', 'animated'],
+      ['true', 'animated'],
+      ['false', 'static'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      expect(settings({ [COOKIES.foilPresentation]: saved }).settings.foilPresentation()).toBe(read);
+    }
+    TestBed.resetTestingModule();
+    const { settings: s, cookies } = settings();
+    s.setFoilPresentation('none');
+    expect(s.foilPresentation()).toBe('none');
+    expect(cookies.values.get(COOKIES.foilPresentation)).toBe('none');
+  });
+
   it('writes each change to its legacy cookie, as the legacy page wrote it', () => {
     const { settings: s, cookies } = settings();
     s.setAutoAccept(false);

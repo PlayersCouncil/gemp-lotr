@@ -397,6 +397,10 @@ describe('the game on a phone (G7)', () => {
     const oldStack = settings.oldStackVisuals();
     await toggle('use-old-stack-checkbox');
     expect(settings.oldStackVisuals()).toBe(!oldStack);
+    expect(el.querySelector<HTMLInputElement>('[data-setting="foilPresentation"][value="static"]')?.checked).toBe(true);
+    el.querySelector('[data-setting="foilPresentation"][value="animated"]')?.dispatchEvent(new Event('change'));
+    await stable();
+    expect(settings.foilPresentation()).toBe('animated');
     const space = el.querySelector<HTMLInputElement>('[data-setting="underButton"][value="space"]');
     space?.dispatchEvent(new Event('change'));
     await stable();
@@ -420,6 +424,7 @@ describe('the game on a phone (G7)', () => {
       'gempGameCardSize',
       'gempChatNewestFirst',
       'gempActionPause',
+      'foilPresentation',
     ]) {
       for (const path of ['/', '/gemp-lotr', '/gemp-lotr-server'])
         document.cookie = `${name}=; path=${path}; max-age=0`;

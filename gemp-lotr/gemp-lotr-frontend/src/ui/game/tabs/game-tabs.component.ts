@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { FoilPresentation, parseFoilPresentation } from '../../../core/cards/foil-presentation';
 import { ChatRoom } from '../../../core/chat/chat-room.service';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameViewState } from '../../../core/game/session/game-view-state';
@@ -107,10 +108,16 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
       <div class="gd-game-tabs__panel" role="tabpanel" data-panel="settings" gdKeepScroll>
         <div class="gd-game-setting">
           <label for="gd-game-foil">Foil presentation:</label>
-          <select id="gd-game-foil" data-setting="foilPresentation">
-            <option value="static">Static layer</option>
-            <option value="animated">Animated layer</option>
-            <option value="none">None</option>
+          <select
+            id="gd-game-foil"
+            data-setting="foilPresentation"
+            (change)="settings.setFoilPresentation(foilChoice($event))"
+          >
+            @for (choice of foilChoices; track choice.value) {
+              <option [value]="choice.value" [selected]="settings.foilPresentation() === choice.value">
+                {{ choice.label }}
+              </option>
+            }
           </select>
         </div>
         <div class="gd-game-setting">
@@ -317,6 +324,16 @@ export class GameTabsComponent {
   protected readonly pauseMax = MAX_ACTION_PAUSE_SECONDS;
   protected readonly pauseStep = ACTION_PAUSE_STEP_SECONDS;
   protected readonly pauseLabel = actionPauseLabel;
+  /** The foil presentations, as game.html lists them. */
+  protected readonly foilChoices: readonly { value: FoilPresentation; label: string }[] = [
+    { value: 'static', label: 'Static layer' },
+    { value: 'animated', label: 'Animated layer' },
+    { value: 'none', label: 'None' },
+  ];
+
+  protected foilChoice(event: Event): FoilPresentation {
+    return parseFoilPresentation((event.target as HTMLSelectElement).value);
+  }
 
   /**
    * The timer sounds' switch: there for a player once the players are known ('ready'), and before that as the legacy

@@ -1,4 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { FoilPresentation } from '../../../../core/cards/foil-presentation';
 import { GameSheets } from '../../../../core/game/phone/game-sheets';
 import { CARD_SIZE_MAX, CARD_SIZE_MIN, ChoicesScroll, PhoneSettings } from '../../../../core/game/phone/phone-settings';
 import { Sheet } from '../../../../core/game/phone/sheet';
@@ -16,7 +17,7 @@ import { phaseLabel } from '../phone-status.component';
 /**
  * The phone layout's settings: one column, finger-sized rows, in two tabs. The game's (passing automatically, playing,
  * alerts), kept in the legacy page's cookies or this device's; and the display's (card size, animation speed, the pause
- * between the other side's actions, stacks,
+ * between the other side's actions, stacks, foil cards,
  * offered cards' scrolling, the button under a card holding others).
  *
  * DOM contract: `.gd-phone-settings` holding `button.gd-phone-tab[data-settings-tab]` (`aria-selected`), and each
@@ -100,6 +101,22 @@ import { phaseLabel } from '../phone-status.component';
           />
           <span>Stacked cards upright<small>As the old look drew them.</small></span>
         </label>
+        <h3>Foil cards</h3>
+        @for (choice of foilChoices; track choice.value) {
+          <label class="gd-phone-toggle">
+            <input
+              type="radio"
+              name="gd-phone-foil"
+              data-setting="foilPresentation"
+              [value]="choice.value"
+              [checked]="settings.foilPresentation() === choice.value"
+              (change)="settings.setFoilPresentation(choice.value)"
+            />
+            <span
+              >{{ choice.label }}<small>{{ choice.note }}</small></span
+            >
+          </label>
+        }
         <h3>A deck or other cards to choose, in the hand's place</h3>
         @for (choice of choicesScrollChoices; track choice.value) {
           <label class="gd-phone-toggle">
@@ -265,6 +282,12 @@ export class PhoneSettingsSheetComponent {
       note: 'The button without its look: the space under the card opens them.',
     },
     { value: 'none', label: 'Nothing', note: 'They only peek out on its left.' },
+  ];
+  /** How foil cards are drawn (GameSettings.foilPresentation): cards drawn from then on. */
+  protected readonly foilChoices: readonly { value: FoilPresentation; label: string; note: string }[] = [
+    { value: 'static', label: 'Static sheen', note: 'A still holo layer.' },
+    { value: 'animated', label: 'Animated sheen', note: 'A moving foil layer.' },
+    { value: 'none', label: 'Plain', note: 'No layer.' },
   ];
   /** The chat's order (GameSettings.chatNewestFirst). */
   protected readonly chatOrderChoices: readonly { value: boolean; label: string; note: string }[] = [

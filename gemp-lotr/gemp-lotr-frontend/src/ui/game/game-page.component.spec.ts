@@ -372,7 +372,7 @@ describe('GamePageComponent', () => {
   });
 
   it('switches tabs, changes settings, and asks to concede or cancel', async () => {
-    const { el, stable } = await open(state(TABLE));
+    const { el, fixture, stable } = await open(state(TABLE));
     const click = async (selector: string) => {
       (el.querySelector(selector) as HTMLElement).click();
       await stable();
@@ -382,6 +382,15 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('[data-tab="settings"]')?.getAttribute('aria-selected')).toBe('true');
     expect(el.querySelector<HTMLElement>('[data-panel="chat"]')?.hidden).toBe(true);
     const box = (name: string) => el.querySelector<HTMLInputElement>(`[data-setting="${name}"]`)!;
+    // The foil presentation shows the setting and writes its cookie
+    const foil = el.querySelector<HTMLSelectElement>('[data-setting="foilPresentation"]')!;
+    expect(foil.value).toBe('static');
+    foil.value = 'none';
+    foil.dispatchEvent(new Event('change'));
+    await stable();
+    expect(fixture.debugElement.injector.get(GameSettings).foilPresentation()).toBe('none');
+    expect(foil.value).toBe('none');
+    for (const path of ['/', '/gemp-lotr']) document.cookie = `foilPresentation=; path=${path}; max-age=0`;
     expect(box('autoAccept').checked).toBe(true);
     expect(box('autoPassSHADOW').checked).toBe(false);
     for (const name of [
