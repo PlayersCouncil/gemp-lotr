@@ -61,8 +61,8 @@ const CARD_SCALE = 350 / 490;
  * it. Its picture is shown over everything instead, as big as the screen lets it be, and fades; the card then pulses in
  * its row, scrolled sideways into view (the owner, 2026-11-16). Played events are sized to fit the screen too.
  *
- * DOM contract: `gd-game-animation` holding `.gd-game-animation__card` (`img`) for each card drawn only for the
- * animation; a card flashing has `data-activated` (with `--gd-animation-duration`), a card arriving in the phone
+ * DOM contract: `gd-game-animation` holding `.gd-game-animation__card` (a `div` holding `img.gd-game-animation__image`,
+ * framed as a card) for each card drawn only for the animation; a card flashing has `data-activated` (with `--gd-animation-duration`), a card arriving in the phone
  * layout `data-arrived`.
  */
 @Component({
@@ -73,7 +73,9 @@ const CARD_SCALE = 350 / 490;
   template: `
     <div #layer class="gd-game-animation" [attr.data-empty]="shown().length === 0 ? '' : null">
       @for (card of shown(); track $index) {
-        <img class="gd-game-animation__card" [src]="card.image" alt="" draggable="false" />
+        <div class="gd-game-animation__card">
+          <img class="gd-game-animation__image" [src]="card.image" alt="" draggable="false" />
+        </div>
       }
     </div>
   `,

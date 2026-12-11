@@ -136,8 +136,11 @@ describe('GameAnimationComponent', () => {
     const fixture = render();
     play({ kind: 'event', blueprintId: '1_7', testingText: null });
     fixture.detectChanges();
-    const images = () => (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('img');
+    const images = () =>
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.gd-game-animation__card');
     expect(images()).toHaveLength(1);
+    // A frame over the picture (drawn by the box's ::after)
+    expect(images()[0]?.querySelector('img.gd-game-animation__image')).not.toBeNull();
     play({ kind: 'event', blueprintId: '1_7', testingText: null });
     expect(animate.mock.contexts.at(-1)).toBe(images()[0]);
     expect(images()[0]?.style.getPropertyValue('--gd-animation-height')).toBe(`${window.innerHeight / 2}px`);
@@ -174,7 +177,7 @@ describe('GameAnimationComponent', () => {
     play({ kind: 'affect', blueprintId: '1_349', cardIds: ['1'] });
     fixture.detectChanges();
     play({ kind: 'affect', blueprintId: '1_349', cardIds: ['1'] });
-    const image = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('img')!;
+    const image = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.gd-game-animation__card')!;
     const at = (name: string) => image.style.getPropertyValue(`--gd-animation-${name}`);
     expect([at('left'), at('top'), at('width'), at('height')]).toEqual(['0px', '30px', '70px', '50px']);
     const [frames] = animate.mock.calls.at(-1) as [Keyframe[]];
