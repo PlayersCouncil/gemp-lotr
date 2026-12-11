@@ -416,8 +416,10 @@ export class GameSession {
         item.pauses = eventPauses(item.event, context);
         const step = nextStep(item.event, context, item.fresh ? NO_STEPS : this.steps);
         this.steps = step.state;
-        // Not scaled by the animation speed: the pause has its own setting
-        item.gap = step.pause ? this.settings.actionPause() * 1000 : 0;
+        // In a game not scaled by the animation speed (the pause has its own setting); a replay scales it as it
+        // scales its animations, by its Slower and Faster too
+        const factor = context.replay ? this.speed() : 1;
+        item.gap = step.pause ? this.settings.actionPause() * 1000 * factor : 0;
       }
       if (item.gap) {
         const gap = item.gap;

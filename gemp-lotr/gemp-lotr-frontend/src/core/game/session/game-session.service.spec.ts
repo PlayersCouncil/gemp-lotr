@@ -565,7 +565,7 @@ describe('GameSession', () => {
       expect(session.model().phase).toBe('Maneuver');
     });
 
-    it('pauses a replay too, by the setting alone: not by its speed', () => {
+    it('pauses a replay too, scaled as its animations are: by its Slower and Faster', () => {
       settings().setActionPause(0.5);
       session.openReplay('x');
       backend
@@ -576,11 +576,26 @@ describe('GameSession', () => {
       session.togglePlay();
       vi.advanceTimersByTime(0);
       expect(session.model().phase).toBe('Maneuver');
-      vi.advanceTimersByTime(400);
+      // Half a second as set, four times as long: 2 s
+      vi.advanceTimersByTime(1900);
       expect(session.model().phase).toBe('Maneuver');
-      // Half a second, as set: four times as slow, the replay's animations would take 2 s
       vi.advanceTimersByTime(200);
       expect(session.model().phase).toBe('Archery');
+    });
+
+    it('in a game, pauses as set whatever the animation speed', () => {
+      try {
+        settings().setAnimationSpeed(-2);
+        settings().setActionPause(0.5);
+        news(phase('Maneuver') + phase('Archery'));
+        expect(session.speed()).toBe(4);
+        vi.advanceTimersByTime(400);
+        expect(session.model().phase).toBe('Maneuver');
+        vi.advanceTimersByTime(200);
+        expect(session.model().phase).toBe('Archery');
+      } finally {
+        for (const path of ['/', '/gemp-lotr']) document.cookie = `animation-speed=; path=${path}; max-age=0`;
+      }
     });
   });
 

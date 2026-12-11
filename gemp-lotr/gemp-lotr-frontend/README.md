@@ -311,8 +311,9 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   answer of the server brings (`nextStep`: each card the other side plays or uses, each move of the game, each effect
   not a card's own; messages, stats and twilight go with their step), never before the first step or after the last,
   for the "Action pause" setting (`GameSettings.actionPause`, the cookie `gempActionPause`: 0 to 2 s in quarter
-  seconds, default `DEFAULT_ACTION_PAUSE_SECONDS`), not scaled by the animation speed; also for a spectator and in a
-  replay, never while the whole game is applied. At 0 the page plays exactly as the legacy page; the parity specs and
+  seconds, default `DEFAULT_ACTION_PAUSE_SECONDS`); in a game not scaled by the animation speed, in a replay scaled
+  as its animations are (the speed setting and its Slower and Faster); also for a spectator, never while the whole
+  game is applied. At 0 the page plays exactly as the legacy page; the parity specs and
   browser checks set it to 0. `table/GameCardInfo` adds the server's modifiers to the card
   information.
 - **Coming back (D10).** A reload, or opening the game again in the tab, shows the page exactly as it was: the
