@@ -307,15 +307,18 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   `clock/GameAttention` flashes the tab's title and plays the decision sound. The sounds, title and navigation are
   the browser's: `core/platform/page-cues.ts`. `session/event-pacing.ts` says how long each event holds the page (the
   legacy animation queue's durations, times the speed setting) and `GameSession` applies the events one by one by it;
-  a replay (`?replayId=`) is played the same way. Besides the animations, the page pauses between the steps one
-  answer of the server brings (`nextStep`: each card the other side plays or uses, each move of the game, each effect
+  a replay (`?replayId=`) is played the same way. Besides the animations, the page pauses between the steps of
+  what the other side does (`nextStep`: each card the other side plays or uses, each move of the game, each effect
   not a card's own; messages, stats and twilight go with their step; moves of the game with nobody acting between
-  them, such as phases nobody plays in, are one step), never before the first step or after the last,
-  for the "Action pause" setting (`GameSettings.actionPause`, the cookie `gempActionPause`: 0 to 2 s in quarter
-  seconds, default `DEFAULT_ACTION_PAUSE_SECONDS`); in a game not scaled by the animation speed, in a replay scaled
-  as its animations are (the speed setting and its Slower and Faster); also for a spectator, never while the whole
-  game is applied. At 0 the page plays exactly as the legacy page; the parity specs and
-  browser checks set it to 0. `table/GameCardInfo` adds the server's modifiers to the card
+  them, such as phases nobody plays in, are one step), for the "Action pause" setting (`GameSettings.actionPause`,
+  the cookie `gempActionPause`: 0 to 2 s in quarter seconds, default `DEFAULT_ACTION_PAUSE_SECONDS`). The steps go on
+  from one answer of the server to the next (a bot's actions often come in several), and news waits only what is
+  left of the pause since the last step was shown; the answer to the player's own request starts afresh and its
+  first step is never held, nor is a decision held after the last step, but the other side's next step after it
+  waits the pause. In a game it is not scaled by the animation speed; in a replay it is scaled as the replay's
+  animations are (the speed setting and its Slower and Faster). It applies to a spectator too, and never while the
+  whole game is applied. At 0 the page plays exactly as the legacy page, with no timer of its own; the parity specs
+  and browser checks set it to 0. `table/GameCardInfo` adds the server's modifiers to the card
   information.
 - **Coming back (D10).** A reload, or opening the game again in the tab, shows the page exactly as it was: the
   server sends the game, and the tab's session storage keeps the rest per game: the choices not sent yet, the view's

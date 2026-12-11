@@ -6,6 +6,7 @@ import { GameApi } from '../api/game-api.service';
 import { provideGameState } from '../game-state';
 import { ACTION_PAUSE_COOKIE, GameSettings } from '../settings/game-settings';
 import { DURATIONS } from './event-pacing';
+import { PageLifetime } from '../../platform/page-lifetime.service';
 import { GameSession, POLL_DELAY_MS, problemFor } from './game-session.service';
 import { sentForm } from '../../../testing/sent-form';
 
@@ -491,23 +492,66 @@ describe('GameSession', () => {
       expect(session.busy()).toBe(false);
     });
 
-    it("shows the player's own answer at once: its first step is never held", () => {
-      settings().setActionPause(2);
-      session.open('7');
-      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + decision()));
+    /** From now on, the delays of the timers the session sets (lifetime.later), read as they are asked for. */
+    function timers(): () => number[] {
+      const later = vi.spyOn(TestBed.inject(PageLifetime), 'later');
+      return () => later.mock.calls.map(([, ms]) => ms);
+    }
+
+    /** The player answers the waiting decision; the server's answer brings `events`. */
+    function answered(events: string) {
       session.answer('');
       backend
-        .expectOne((r) => r.url === GAME && r.method === 'POST')
-        .flush(
-          update(
-            '2',
-            '<ge type="PCIP" cardId="6" blueprintId="1_7" participantId="alice" zone="FREE_CHARACTERS"/>' +
-              phase('Shadow') +
-              decision(),
-          ),
-        );
-      expect(session.model()).toMatchObject({ phase: 'Shadow', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
-      expect(session.busy()).toBe(false);
+        .expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'))
+        .flush(update('9', events));
+    }
+
+    it("shows the player's own answer at once, even where the steps before it were still going on", () => {
+      settings().setActionPause(2);
+      // A decision, and after it a move of the game: a step the player's answer would otherwise go on from
+      news(bobPlays('5') + decision() + phase('Maneuver'));
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay + 2000);
+      expect(session.model()).toMatchObject({ phase: 'Maneuver', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
+      answered(bobPlays('7') + decision());
+      // Its first step at once: the opponent's card (it flies in), the decision with it
+      expect(session.model().cards['7']).toBeDefined();
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      expect(session.model().decision).not.toBeNull();
+    });
+
+    it("waits the pause after the player's own answer before the other side's next step, in the next answer", () => {
+      settings().setActionPause(0.5);
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + decision()));
+      // The player's answer: what it brings shows at once (the bot answers on its own thread, afterwards)
+      answered('<ge type="PCIP" cardId="6" blueprintId="1_7" participantId="alice" zone="FREE_CHARACTERS"/>');
+      expect(session.model().cards['6']).toBeDefined();
+      // The bot's first action comes with the next question for news, 100 ms later: it waits the rest of the pause
+      expectPoll('9').flush(update('10', bobPlays('5')));
+      vi.advanceTimersByTime(399);
+      expect(session.model().cards['5']).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(session.model().cards['5']).toBeDefined();
+    });
+
+    it('paces a bot whose actions come one per answer: each waits the pause after the last step shown', () => {
+      settings().setActionPause(0.5);
+      news(bobPlays('5'));
+      // Its card shown (1.5 s), the page asks for news 100 ms later: the next card waits 400 ms more
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      expectPoll('2').flush(update('3', bobPlays('6')));
+      vi.advanceTimersByTime(399);
+      expect(session.model().cards['6']).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(session.model().cards['6']).toBeDefined();
+      // News that comes long after the last step: nothing left to wait, and no timer for it
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      const poll = expectPoll('3');
+      vi.advanceTimersByTime(5000);
+      const delays = timers();
+      poll.flush(update('4', phase('Regroup')));
+      expect(session.model().phase).toBe('Regroup');
+      expect(delays().filter((ms) => ms !== POLL_DELAY_MS)).toEqual([]);
     });
 
     it('at 0, an answer is applied as it ever was: held by its animations only', () => {
