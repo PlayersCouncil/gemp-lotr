@@ -19,11 +19,27 @@ import { GameCardRef } from '../../../core/game/table/game-card-views';
 import { CompactLayout } from '../../../core/platform/compact-layout.service';
 import { pageRight } from '../../shared/page-room';
 
-interface Box {
+export interface Box {
   left: number;
   top: number;
   width: number;
   height: number;
+}
+
+/**
+ * Where the picture of a card affecting another starts (gameAnimations.js cardAffectsCard): over the card affected, in
+ * its own shape. Of the other orientation (a site over a companion, a character over a site of the adventure path), it
+ * is that card's box turned a quarter about its middle: as wide as the card is high, and as high as it is wide. The
+ * card's orientation is read from its box as drawn, so a card lying on its side (stacked) counts as landscape.
+ */
+export function affectingBox(target: Box, horizontal: boolean): Box {
+  if (target.width > target.height === horizontal) return target;
+  return {
+    left: target.left + (target.width - target.height) / 2,
+    top: target.top + (target.height - target.width) / 2,
+    width: target.height,
+    height: target.width,
+  };
 }
 
 /** A card drawn only for an animation (a played event, a card affecting others), where it starts. */
@@ -83,9 +99,10 @@ export class GameAnimationComponent {
       return card ? [{ image: this.image(card.blueprintId), from: { left: 0, top: 0, width: 0, height: 0 } }] : [];
     }
     if (animation?.kind === 'affect') {
+      const card = this.views.create({ ref: null, blueprintId: animation.blueprintId, zone: 'ANIMATION' });
       return animation.cardIds.flatMap((id) => {
         const target = this.cardElement(id);
-        return target ? [{ image: this.image(animation.blueprintId), from: this.box(target) }] : [];
+        return target ? [{ image: card.imageUrl, from: affectingBox(this.box(target), card.horizontal) }] : [];
       });
     }
     return [];
@@ -292,7 +309,7 @@ export class GameAnimationComponent {
     );
   }
 
-  /** Over each affected card, growing to twice its size around it while fading out. */
+  /** Over each affected card (affectingBox), growing to twice its size around its middle while fading out. */
   private spread(duration: number): void {
     const images = this.layer().nativeElement.querySelectorAll<HTMLElement>('.gd-game-animation__card');
     this.shown().forEach((shown, i) => {

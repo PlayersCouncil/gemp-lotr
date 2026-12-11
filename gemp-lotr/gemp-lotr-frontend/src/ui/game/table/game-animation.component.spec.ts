@@ -5,7 +5,7 @@ import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { GameAnimation } from '../../../core/game/session/event-pacing';
 import { GameSession } from '../../../core/game/session/game-session.service';
-import { GameAnimationComponent } from './game-animation.component';
+import { affectingBox, GameAnimationComponent } from './game-animation.component';
 import type { Mock } from 'vitest';
 
 describe('GameAnimationComponent', () => {
@@ -118,6 +118,30 @@ describe('GameAnimationComponent', () => {
     animation.set(null);
     fixture.detectChanges();
     expect(images()).toHaveLength(0);
+  });
+
+  it('starts a card affecting others in its own shape, turned a quarter over a card of the other orientation', () => {
+    const upright = { left: 10, top: 20, width: 50, height: 70 };
+    const landscape = { left: 100, top: 200, width: 70, height: 50 };
+    // The same orientation: the card's own box
+    expect(affectingBox(upright, false)).toEqual(upright);
+    expect(affectingBox(landscape, true)).toEqual(landscape);
+    // A site over a companion, a character over a site of the adventure path: the same middle, the sides swapped
+    expect(affectingBox(upright, true)).toEqual({ left: 0, top: 30, width: 70, height: 50 });
+    expect(affectingBox(landscape, false)).toEqual({ left: 110, top: 190, width: 50, height: 70 });
+  });
+
+  it('draws a site affecting an upright card landscape, over it (a sanctuary healing)', () => {
+    card('1');
+    const fixture = render();
+    play({ kind: 'affect', blueprintId: '1_349', cardIds: ['1'] });
+    fixture.detectChanges();
+    play({ kind: 'affect', blueprintId: '1_349', cardIds: ['1'] });
+    const image = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('img')!;
+    const at = (name: string) => image.style.getPropertyValue(`--gd-animation-${name}`);
+    expect([at('left'), at('top'), at('width'), at('height')]).toEqual(['0px', '30px', '70px', '50px']);
+    const [frames] = animate.mock.calls.at(-1) as [Keyframe[]];
+    expect(frames[1]).toMatchObject({ opacity: 0, transform: 'translate(-35px, -25px) scale(2, 2)' });
   });
 
   it('keeps the zoom off the cards it puts into play, fades and turns over, while it plays (CardHover)', () => {
