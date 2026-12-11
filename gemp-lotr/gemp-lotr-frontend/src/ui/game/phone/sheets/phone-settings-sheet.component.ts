@@ -2,13 +2,21 @@ import { Component, computed, inject, input } from '@angular/core';
 import { GameSheets } from '../../../../core/game/phone/game-sheets';
 import { CARD_SIZE_MAX, CARD_SIZE_MIN, ChoicesScroll, PhoneSettings } from '../../../../core/game/phone/phone-settings';
 import { Sheet } from '../../../../core/game/phone/sheet';
-import { AUTO_PASS_PHASES, GameSettings, UnderButton } from '../../../../core/game/settings/game-settings';
+import {
+  ACTION_PAUSE_STEP_SECONDS,
+  actionPauseLabel,
+  AUTO_PASS_PHASES,
+  GameSettings,
+  MAX_ACTION_PAUSE_SECONDS,
+  UnderButton,
+} from '../../../../core/game/settings/game-settings';
 import { GameUndo } from '../../../../core/game/undo/game-undo.service';
 import { phaseLabel } from '../phone-status.component';
 
 /**
  * The phone layout's settings: one column, finger-sized rows, in two tabs. The game's (passing automatically, playing,
- * alerts), kept in the legacy page's cookies or this device's; and the display's (card size, animation speed, stacks,
+ * alerts), kept in the legacy page's cookies or this device's; and the display's (card size, animation speed, the pause
+ * between the other side's actions, stacks,
  * offered cards' scrolling, the button under a card holding others).
  *
  * DOM contract: `.gd-phone-settings` holding `button.gd-phone-tab[data-settings-tab]` (`aria-selected`), and each
@@ -66,6 +74,22 @@ import { phaseLabel } from '../phone-status.component';
           />
           <output>{{ settings.animationSpeed() }}</output>
         </div>
+        <h3>Action pause</h3>
+        <div class="gd-phone-scale">
+          <input
+            type="range"
+            data-setting="actionPause"
+            aria-label="Action pause"
+            min="0"
+            [max]="pauseMax"
+            [step]="pauseStep"
+            [value]="settings.actionPause()"
+            [attr.aria-valuetext]="pauseLabel(settings.actionPause())"
+            (input)="settings.setActionPause(number($event))"
+          />
+          <output>{{ pauseLabel(settings.actionPause()) }}</output>
+        </div>
+        <div class="gd-phone-note">Between the steps of the other side's actions.</div>
         <h3>Cards</h3>
         <label class="gd-phone-toggle">
           <input
@@ -223,6 +247,9 @@ export class PhoneSettingsSheetComponent {
 
   protected readonly sizeMin = CARD_SIZE_MIN;
   protected readonly sizeMax = CARD_SIZE_MAX;
+  protected readonly pauseMax = MAX_ACTION_PAUSE_SECONDS;
+  protected readonly pauseStep = ACTION_PAUSE_STEP_SECONDS;
+  protected readonly pauseLabel = actionPauseLabel;
   protected readonly phases = AUTO_PASS_PHASES;
   /** How offered cards scroll in the hand's place (PhoneSettings.choicesScroll). */
   protected readonly choicesScrollChoices: readonly { value: ChoicesScroll; label: string; note: string }[] = [

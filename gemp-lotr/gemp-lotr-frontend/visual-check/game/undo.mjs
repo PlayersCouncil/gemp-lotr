@@ -284,6 +284,8 @@ async function seat(game, who, name, kind) {
   await context.addCookies([
     ...cookies,
     { name: 'animation-speed', value: '4', domain: hostname, path: '/' },
+    // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+    { name: 'gempActionPause', value: '0', domain: hostname, path: '/' },
     // The Angular page's theme (the legacy page reads no such cookie)
     { name: 'gempGameTheme', value: THEME, domain: hostname, path: '/' },
   ]);

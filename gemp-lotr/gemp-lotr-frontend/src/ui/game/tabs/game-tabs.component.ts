@@ -2,7 +2,13 @@ import { Component, computed, inject } from '@angular/core';
 import { ChatRoom } from '../../../core/chat/chat-room.service';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameViewState } from '../../../core/game/session/game-view-state';
-import { AUTO_PASS_PHASES, GameSettings } from '../../../core/game/settings/game-settings';
+import {
+  ACTION_PAUSE_STEP_SECONDS,
+  actionPauseLabel,
+  AUTO_PASS_PHASES,
+  GameSettings,
+  MAX_ACTION_PAUSE_SECONDS,
+} from '../../../core/game/settings/game-settings';
 import { GameUndo } from '../../../core/game/undo/game-undo.service';
 import { AutoZoomSetting } from '../../../core/platform/auto-zoom-setting';
 import { ThemeService } from '../../../core/platform/theme.service';
@@ -29,7 +35,8 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
  * DOM contract: `gd-game-tabs` with `data-extras` (how many switches), holding `.gd-game-tabs__strip` with an `a[data-tab]` (a link, as the legacy tab) per tab (`aria-selected`) and
  * `[data-toggle]` auto-zoom and timer-mute; then `.gd-game-tabs__panel` (`data-panel`). Settings: `[data-setting]`
  * named as the legacy ids (foilPresentation, animation-slider, autoAccept, autoDismissDeckReveal,
- * use-old-stack-checkbox, alwaysDropDown, autoPassFELLOWSHIP ...), `[data-timer-alert]`
+ * use-old-stack-checkbox, alwaysDropDown, autoPassFELLOWSHIP ...) and actionPause (the page's own: a slider in seconds,
+ * its value in the `output` beside it), `[data-timer-alert]`
  * timerAlertBelow and timerAlertEvery; options: `[data-button]` undoGame ("Revert...", there for a player in a game
  * where something can be taken back; disabled while a request waits), concedeGame and cancelGame, and beside Revert
  * `[data-setting=undoAutoDecline]` where anybody would be asked.
@@ -120,6 +127,24 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
               (input)="settings.setAnimationSpeed(number($event))"
             />
           </span>
+        </div>
+        <div class="gd-game-setting">
+          <label for="gd-game-pause" title="Pause between the other side's actions">Action pause</label>
+          <span class="gd-game-slider" [style.--gd-slider-share]="settings.actionPause() / pauseMax">
+            <input
+              id="gd-game-pause"
+              type="range"
+              class="gd-slider"
+              data-setting="actionPause"
+              min="0"
+              [max]="pauseMax"
+              [step]="pauseStep"
+              [value]="settings.actionPause()"
+              [attr.aria-valuetext]="pauseLabel(settings.actionPause())"
+              (input)="settings.setActionPause(number($event))"
+            />
+          </span>
+          <output class="gd-game-setting__value" for="gd-game-pause">{{ pauseLabel(settings.actionPause()) }}</output>
         </div>
         <div class="gd-game-setting">
           <input
@@ -289,6 +314,9 @@ export class GameTabsComponent {
   private readonly viewState = inject(GameViewState);
   protected readonly selected = this.viewState.tab;
   protected readonly phases = AUTO_PASS_PHASES.map((name) => ({ name, label: PHASE_LABELS[name] ?? name }));
+  protected readonly pauseMax = MAX_ACTION_PAUSE_SECONDS;
+  protected readonly pauseStep = ACTION_PAUSE_STEP_SECONDS;
+  protected readonly pauseLabel = actionPauseLabel;
 
   /**
    * The timer sounds' switch: there for a player once the players are known ('ready'), and before that as the legacy

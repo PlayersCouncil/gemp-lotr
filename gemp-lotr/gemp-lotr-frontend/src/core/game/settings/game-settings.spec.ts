@@ -1,6 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { SettingCookies } from '../../platform/setting-cookies';
-import { COOKIES, GameSettings, SERVER_COOKIE_PATH, UNDER_BUTTON_COOKIE } from './game-settings';
+import {
+  ACTION_PAUSE_COOKIE,
+  COOKIES,
+  DEFAULT_ACTION_PAUSE_SECONDS,
+  GameSettings,
+  SERVER_COOKIE_PATH,
+  UNDER_BUTTON_COOKIE,
+} from './game-settings';
 
 class FakeCookies {
   readonly values = new Map<string, string>();
@@ -73,6 +80,33 @@ describe('GameSettings', () => {
 
   it('an animation speed that is not a number is the default', () => {
     expect(settings({ 'animation-speed': 'fast' }).settings.animationSpeed()).toBe(0);
+  });
+
+  it('the pause between steps: half a second unless set, in quarter seconds from 0 to 2, kept in its own cookie', () => {
+    expect(DEFAULT_ACTION_PAUSE_SECONDS).toBe(0.5);
+    expect(settings().settings.actionPause()).toBe(0.5);
+    for (const [saved, read] of [
+      ['0', 0],
+      ['1.25', 1.25],
+      ['0.3', 0.25],
+      ['9', 2],
+      ['-1', 0],
+      ['', 0.5],
+      ['slow', 0.5],
+    ] as const) {
+      TestBed.resetTestingModule();
+      expect(settings({ [ACTION_PAUSE_COOKIE]: saved }).settings.actionPause()).toBe(read);
+    }
+    TestBed.resetTestingModule();
+    const { settings: s, cookies } = settings();
+    s.setActionPause(1.6);
+    expect(s.actionPause()).toBe(1.5);
+    expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('1.5');
+    s.setActionPause(0);
+    expect(s.actionPause()).toBe(0);
+    expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('0');
+    s.setActionPause(5);
+    expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('2');
   });
 
   it('writes each change to its legacy cookie, as the legacy page wrote it', () => {

@@ -43,11 +43,36 @@ export const UNDER_BUTTON_COOKIE = 'gempPhoneUnderButton';
 export const CHAT_NEWEST_FIRST_COOKIE = 'gempChatNewestFirst';
 
 /**
+ * The pause between the steps of what the other side did, as one answer of the server brings them (event-pacing.ts
+ * nextStep), in seconds: from 0 (none) to 2 in quarter seconds. A cookie of the modern layout's own.
+ */
+export const ACTION_PAUSE_COOKIE = 'gempActionPause';
+export const DEFAULT_ACTION_PAUSE_SECONDS = 0.5;
+export const MAX_ACTION_PAUSE_SECONDS = 2;
+export const ACTION_PAUSE_STEP_SECONDS = 0.25;
+
+/** A pause as the settings show it: "0.5 s". */
+export function actionPauseLabel(seconds: number): string {
+  return `${seconds} s`;
+}
+
+/** A pause in seconds within its range, in its steps. */
+export function actionPauseSeconds(value: number): number {
+  const steps = Math.round(value / ACTION_PAUSE_STEP_SECONDS) * ACTION_PAUSE_STEP_SECONDS;
+  return Math.max(0, Math.min(MAX_ACTION_PAUSE_SECONDS, steps));
+}
+
+/**
  * The server reads autoPassPhases from the cookies of its own requests, which a cookie under /gemp-lotr never reaches,
  * so the value is written under the server's path too (the legacy page does the same).
  */
 export const SERVER_COOKIE_PATH = '/gemp-lotr-server';
 const DEFAULT_TIMER_ALERTS = '600:30,300:10,60:1';
+
+function readActionPause(text: string | null): number {
+  const seconds = text === null || text.trim() === '' ? NaN : Number(text);
+  return Number.isFinite(seconds) ? actionPauseSeconds(seconds) : DEFAULT_ACTION_PAUSE_SECONDS;
+}
 
 function parseRules(text: string): TimerAlertRule[] {
   return text
@@ -81,6 +106,7 @@ export class GameSettings {
   private readonly ownAutoAccept = signal(this.cookies.read(COOKIES.autoAccept) !== 'false');
   private readonly ownAutoDismissDeckReveal = signal(this.cookies.read(COOKIES.autoDismissDeckReveal) === 'true');
   private readonly ownAnimationSpeed = signal(Number(this.cookies.read(COOKIES.animationSpeed) ?? '0') || 0);
+  private readonly ownActionPause = signal(readActionPause(this.cookies.read(ACTION_PAUSE_COOKIE)));
 
   /** After choosing a card or an action, the decision is answered at once (default on). */
   readonly autoAccept = computed(() => this.fixed().autoAccept ?? this.ownAutoAccept());
@@ -103,6 +129,8 @@ export class GameSettings {
   readonly chatNewestFirst = signal(this.cookies.read(CHAT_NEWEST_FIRST_COOKIE) !== 'false');
   /** -4 (slowest) to 4 (fastest); animations last 2^-speed times as long (default 0). */
   readonly animationSpeed = computed(() => this.fixed().animationSpeed ?? this.ownAnimationSpeed());
+  /** Seconds between the steps of what the other side did (0 to 2; default DEFAULT_ACTION_PAUSE_SECONDS). */
+  readonly actionPause = this.ownActionPause.asReadonly();
   readonly timerAudioMuted = signal(this.cookies.read(COOKIES.timerAudioMuted) === 'true');
   readonly timerAlertRules = signal<readonly TimerAlertRule[]>(
     parseRules(this.cookies.read(COOKIES.timerAlertRules) ?? DEFAULT_TIMER_ALERTS),
@@ -161,6 +189,12 @@ export class GameSettings {
     const speed = Math.max(-4, Math.min(4, Math.round(value)));
     this.ownAnimationSpeed.set(speed);
     this.cookies.write(COOKIES.animationSpeed, String(speed));
+  }
+
+  setActionPause(seconds: number): void {
+    const pause = actionPauseSeconds(seconds);
+    this.ownActionPause.set(pause);
+    this.cookies.write(ACTION_PAUSE_COOKIE, String(pause));
   }
 
   setTimerAudioMuted(value: boolean): void {

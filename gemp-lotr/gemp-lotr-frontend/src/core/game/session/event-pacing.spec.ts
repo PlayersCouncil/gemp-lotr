@@ -1,6 +1,17 @@
+import { readGameRecording } from '../../../testing/game/recording';
 import { GameEvent } from '../protocol/game-events';
+import { parseGameUpdate } from '../protocol/game-xml';
 import { ScenarioMessage, ScenarioStep } from '../scenario/scenario-events';
-import { DURATIONS, eventPauses, PacingContext, readingTime, speedFactor } from './event-pacing';
+import {
+  DURATIONS,
+  eventPauses,
+  nextStep,
+  NO_STEPS,
+  PacingContext,
+  readingTime,
+  speedFactor,
+  StepState,
+} from './event-pacing';
 
 const PLAYING: PacingContext = { animate: true, replay: false, spectator: false, bottom: 'alice' };
 const REPLAY: PacingContext = { ...PLAYING, replay: true };
@@ -58,5 +69,92 @@ describe('event pacing', () => {
     expect(speedFactor(0)).toBe(1);
     expect(speedFactor(2)).toBe(0.25);
     expect(speedFactor(-1)).toBe(2);
+  });
+
+  describe('the pause between steps', () => {
+    /** The events' types in order, with a | where the page pauses (the steps starting afresh, as an answer does). */
+    function paced(events: readonly GameEvent[], context = PLAYING, state: StepState = NO_STEPS): string {
+      const shown: string[] = [];
+      for (const event of events) {
+        const step = nextStep(event, context, state);
+        state = step.state;
+        shown.push(`${step.pause ? '| ' : ''}${event.type}`);
+      }
+      return shown.join(' ');
+    }
+    const card = (type: 'PCIP' | 'CA' | 'EP' | 'CAC', participantId: string, zone = 'SHADOW_CHARACTERS') =>
+      ({ type, cardId: '5', blueprintId: '1_1', participantId, zone, affectedCardIds: ['6'] }) as unknown as GameEvent;
+    const phase = { type: 'GPC', phase: 'Maneuver' } as GameEvent;
+    const said = { type: 'M', message: 'x' } as GameEvent;
+    const stats = { type: 'GS' } as GameEvent;
+    const twilight = { type: 'TP', count: 2 } as GameEvent;
+    const wound = { type: 'AT', cardId: '6', token: 'WOUND', count: 1 } as GameEvent;
+    const assigned = { type: 'AA', cardId: '6', opposingCardIds: ['5'] } as GameEvent;
+    const decision = { type: 'D' } as GameEvent;
+
+    it('shows the first step at once and pauses before each next one; what goes with a step adds no pause', () => {
+      expect(paced([said, card('PCIP', 'bob'), stats, said, twilight, card('CA', 'bob'), said, phase])).toBe(
+        'M PCIP GS M TP | CA M | GPC',
+      );
+      expect(paced([said, stats, twilight, said])).toBe('M GS TP M');
+    });
+
+    it("never pauses for the player's own cards, nor for cards going to a pile or the hand", () => {
+      expect(
+        paced([card('PCIP', 'alice'), card('CA', 'alice'), card('EP', 'alice'), card('PCIP', 'bob', 'HAND')]),
+      ).toBe('PCIP CA EP PCIP');
+      expect(paced([card('PCIP', 'alice'), phase, card('CA', 'alice'), phase])).toBe('PCIP GPC CA | GPC');
+      // Watching, or in a replay, everybody's cards are steps
+      expect(paced([card('PCIP', 'alice'), card('CA', 'alice')], { ...PLAYING, spectator: true })).toBe('PCIP | CA');
+      expect(paced([card('PCIP', 'alice'), card('CA', 'alice')], REPLAY)).toBe('PCIP | CA');
+    });
+
+    it("joins to a step what is part of it: the same right after, a card or effect's effects, the skirmish phase", () => {
+      expect(paced([phase, assigned, assigned, said])).toBe('GPC | AA AA M');
+      expect(paced([phase, wound, wound, stats])).toBe('GPC | AT AT GS');
+      expect(paced([card('PCIP', 'bob', 'FREE_CHARACTERS'), card('PCIP', 'bob', 'ATTACHED')])).toBe('PCIP PCIP');
+      expect(paced([card('PCIP', 'bob'), said, card('PCIP', 'bob')])).toBe('PCIP M | PCIP');
+      expect(
+        paced([
+          card('CA', 'bob'),
+          said,
+          twilight,
+          wound,
+          { type: 'FCIP', cardIds: ['7'], hindered: false } as GameEvent,
+        ]),
+      ).toBe('CA M TP AT FCIP');
+      const removed = { type: 'RA', cardId: '6', opposingCardIds: [] } as GameEvent;
+      const started = { type: 'SS', cardId: '6', opposingCardIds: [] } as GameEvent;
+      expect(paced([said, removed, started, { type: 'GPC', phase: 'Skirmish' } as GameEvent, stats])).toBe(
+        'M RA SS GPC GS',
+      );
+      expect(paced([{ type: 'ES' } as GameEvent, stats, phase])).toBe('ES GS | GPC');
+    });
+
+    it('starts afresh after a decision, and never pauses while the whole game is applied', () => {
+      expect(paced([card('PCIP', 'bob'), decision, phase, card('CA', 'bob')])).toBe('PCIP D GPC | CA');
+      expect(paced([card('PCIP', 'bob'), phase], { ...PLAYING, animate: false })).toBe('PCIP GPC');
+      expect(nextStep(phase, { ...PLAYING, animate: false }, { opened: 'card', last: 'PCIP' }).state).toEqual(NO_STEPS);
+    });
+
+    /** The events of a recorded answer of the server (an exchange of a recording). */
+    function answer(recording: string, exchange: number): readonly GameEvent[] {
+      const body = readGameRecording(recording).exchanges[exchange]?.body ?? '';
+      return parseGameUpdate(new DOMParser().parseFromString(body, 'application/xml'))?.events ?? [];
+    }
+
+    it('paces real answers a step at a time', () => {
+      const player = { ...PLAYING, bottom: 'GamePlayer0' };
+      // The opponent's shadow phase, in one answer to a question for news: three cards played, two used, and the
+      // phases the game passes through
+      expect(paced(answer('effects-skirmish', 12), player)).toBe(
+        'M TP M GS PCIP M TP M GS | PCIP M TP M GS | PCIP GS | CA M M TP | CA M M FCIP GS M | GPC M M | GPC GS M M M | GPC GS M D',
+      );
+      // The player passing the fellowship phase: the opponent's site, the fellowship moving, the next phase
+      expect(paced(answer('effects-skirmish', 11), player)).toBe('PCIP M GS | PP GS M TP M | GPC GS M');
+      // The player's own choice of skirmish and own skirmish event: shown at once
+      expect(paced(answer('skirmish-event', 14), player)).toBe('M RA SS GPC GS D');
+      expect(paced(answer('skirmish-event', 15), player)).toBe('M RCFP EP TP GS CAC M GS PCIP GS');
+    });
   });
 });

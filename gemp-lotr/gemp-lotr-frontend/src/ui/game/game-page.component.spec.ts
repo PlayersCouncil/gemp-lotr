@@ -220,7 +220,10 @@ describe('GamePageComponent', () => {
   });
 
   it('shows assignments and the skirmish in boxes of their own, and follows the game', async () => {
+    // Two steps in one answer below: the pause between them is the session's to test (read as the page opens)
+    document.cookie = 'gempActionPause=0; path=/';
     const { el, news, text } = await open(state(TABLE + STATS));
+    document.cookie = 'gempActionPause=; path=/; max-age=0';
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('0');
     await news('<ge type="AA" cardId="6" otherCardIds="7"/><ge type="SS" cardId="1" otherCardIds="5"/>' + STATS);
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('2');
@@ -399,6 +402,17 @@ describe('GamePageComponent', () => {
     slider.dispatchEvent(new Event('input'));
     await stable();
     expect(el.querySelector<HTMLElement>('.gd-game-slider')?.style.getPropertyValue('--gd-slider-share')).toBe('0.75');
+    // The pause between the other side's actions, in seconds
+    const pause = box('actionPause');
+    expect([pause.min, pause.max, pause.step, pause.value]).toEqual(['0', '2', '0.25', '0.5']);
+    expect(pause.getAttribute('aria-valuetext')).toBe('0.5 s');
+    pause.value = '1.25';
+    pause.dispatchEvent(new Event('input'));
+    await stable();
+    expect(pause.getAttribute('aria-valuetext')).toBe('1.25 s');
+    expect(el.querySelector('output[for="gd-game-pause"]')?.textContent?.trim()).toBe('1.25 s');
+    expect(pause.parentElement?.style.getPropertyValue('--gd-slider-share')).toBe('0.625');
+    for (const path of ['/', '/gemp-lotr']) document.cookie = `gempActionPause=; path=${path}; max-age=0`;
 
     await click('[data-toggle="timer-mute"]');
     expect(el.querySelector('[data-toggle="timer-mute"]')?.getAttribute('data-icon')).toBe('muted');
