@@ -130,6 +130,7 @@ export class GameAnimationComponent {
     inject(DestroyRef).onDestroy(() => {
       for (const timer of this.timers) clearTimeout(timer);
       this.timers.clear();
+      this.unturn(undefined);
       hover.animating.set(() => false);
     });
     effect(() => {
@@ -145,13 +146,30 @@ export class GameAnimationComponent {
       untracked(() => {
         const window = this.document.defaultView;
         // jsdom has no animations: the page is only held
-        if (!current || !window || typeof window.Element.prototype.animate !== 'function') return;
+        if (!window || typeof window.Element.prototype.animate !== 'function') return;
         window.requestAnimationFrame(() => {
+          const now = this.session.animation();
           // Over already (a very short one): nothing to play
-          if (this.session.animation() === current) this.play(current.animation, current.duration);
+          if (current && now === current) this.play(current.animation, current.duration);
+          this.unturn(now?.animation);
         });
       });
     });
+  }
+
+  /**
+   * A card's first half of a turn, held narrow until its second half starts: the card's new face is drawn between the
+   * two, and shows at full width for a frame unless the card is kept narrow (as legacy's width animation left it).
+   */
+  private readonly turning = new Map<string, { half: Animation; card: HTMLElement }>();
+
+  /** Lets the cards turned half over open again, but those the animation now playing turns. */
+  private unturn(now: GameAnimation | undefined): void {
+    for (const [id, { half }] of this.turning) {
+      if (now?.kind === 'flip' && now.cardIds.includes(id)) continue;
+      half.cancel();
+      this.turning.delete(id);
+    }
   }
 
   private play(animation: GameAnimation, duration: number): void {
@@ -173,13 +191,22 @@ export class GameAnimationComponent {
         break;
       case 'flip':
         for (const id of animation.cardIds) {
-          // Each half ends by itself: a card is never left narrow if the other half isn't played. Added to the card's
-          // own transform, so a card lying on its side (stacked) narrows on its side
-          const frames = [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }];
-          this.cardElement(id)?.animate(animation.phase === 'out' ? frames : frames.reverse(), {
+          // Narrowing to its left edge and back, eased as jQuery's swing (gameAnimations.js animated the card's
+          // width). Added to the card's own transform, so a card lying on its side (stacked) narrows on its side
+          const at = (scale: number) => ({ transform: `translateX(-50%) scaleX(${scale}) translateX(50%)` });
+          // (a card held narrow has no width: it isn't found as drawn)
+          const held = this.turning.get(id);
+          const card = (held?.card.isConnected ? held.card : null) ?? this.cardElement(id);
+          const half = card?.animate(animation.phase === 'out' ? [at(1), at(0)] : [at(0), at(1)], {
             duration,
+            easing: 'cubic-bezier(0.37, 0, 0.63, 1)',
             composite: 'add',
+            fill: animation.phase === 'out' ? 'forwards' : 'none',
           });
+          // The first half stays narrow until the second starts (unturn lets it go if none comes)
+          held?.half.cancel();
+          this.turning.delete(id);
+          if (animation.phase === 'out' && card && half) this.turning.set(id, { half, card });
         }
         break;
       case 'activate': {

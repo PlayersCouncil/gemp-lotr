@@ -25,7 +25,7 @@ describe('GameAnimationComponent', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    animate = vi.fn<Element['animate']>();
+    animate = vi.fn<Element['animate']>(() => ({ cancel: vi.fn() }) as unknown as Animation);
     saved = { animate: (Element.prototype as { animate?: unknown }).animate, frame: window.requestAnimationFrame };
     (Element.prototype as { animate?: unknown }).animate = animate;
     window.requestAnimationFrame = (callback) => {
@@ -105,11 +105,22 @@ describe('GameAnimationComponent', () => {
     expect(animate).toHaveBeenCalledTimes(2);
     expect(animate.mock.calls[0]?.[1]).toMatchObject({ fill: 'forwards', duration: 100 });
     play({ kind: 'flip', cardIds: ['1'], phase: 'out' });
+    const out = animate.mock.results[2]?.value as { cancel: Mock };
+    // Held narrow, the card has no width: it is still the card turned
+    a.getBoundingClientRect = () => ({ left: 10, top: 20, width: 0, height: 70 }) as DOMRect;
     play({ kind: 'flip', cardIds: ['1'], phase: 'in' });
-    expect(animate.mock.calls[2]?.[0]).toEqual([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }]);
-    expect(animate.mock.calls[3]?.[0]).toEqual([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }]);
-    // After the card's own transform (a stacked card narrows on its side)
-    expect(animate.mock.calls[3]?.[1]).toEqual({ duration: 100, composite: 'add' });
+    expect(animate.mock.contexts[3]).toBe(a);
+    a.getBoundingClientRect = () => ({ left: 10, top: 20, width: 50, height: 70 }) as DOMRect;
+    const at = (scale: number) => ({ transform: `translateX(-50%) scaleX(${scale}) translateX(50%)` });
+    expect(animate.mock.calls[2]?.[0]).toEqual([at(1), at(0)]);
+    expect(animate.mock.calls[3]?.[0]).toEqual([at(0), at(1)]);
+    // To its left edge, as jQuery's swing; after the card's own transform (a stacked card narrows on its side)
+    const swing = { duration: 100, easing: 'cubic-bezier(0.37, 0, 0.63, 1)', composite: 'add' };
+    expect(animate.mock.calls[2]?.[1]).toEqual({ ...swing, fill: 'forwards' });
+    expect(animate.mock.calls[3]?.[1]).toEqual({ ...swing, fill: 'none' });
+    // The first half keeps the card narrow until the second has started
+    expect(out.cancel).toHaveBeenCalledTimes(1);
+    expect(animate.mock.invocationCallOrder[3]).toBeLessThan(out.cancel.mock.invocationCallOrder[0]!);
     play({ kind: 'activate', cardId: '1' }, 300);
     expect(a.hasAttribute('data-activated')).toBe(true);
     expect(a.style.getPropertyValue('--gd-animation-duration')).toBe('300ms');
@@ -192,6 +203,21 @@ describe('GameAnimationComponent', () => {
     play({ kind: 'put', cardId: '7' });
     fixture.destroy();
     expect(animating('7')).toBe(false);
+  });
+
+  it('lets a card turned half over open again when its second half never comes', () => {
+    card('1');
+    card('2');
+    render();
+    play({ kind: 'flip', cardIds: ['1', '2'], phase: 'out' });
+    const halves = animate.mock.results.map((result) => result.value as { cancel: Mock });
+    // Still turning (the same cards): kept narrow
+    play({ kind: 'flip', cardIds: ['1', '2'], phase: 'out' });
+    expect(halves.map((half) => half.cancel.mock.calls.length)).toEqual([1, 1]);
+    const again = animate.mock.results.slice(2).map((result) => result.value as { cancel: Mock });
+    animation.set(null);
+    TestBed.tick();
+    expect(again.map((half) => half.cancel.mock.calls.length)).toEqual([1, 1]);
   });
 
   it('plays nothing that is over before the next frame, nor without animations (jsdom)', () => {
