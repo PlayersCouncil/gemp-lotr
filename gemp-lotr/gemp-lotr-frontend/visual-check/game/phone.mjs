@@ -607,7 +607,7 @@ const PLACES = [
     target: 'gd-phone-table .gd-phone-slot__opened > .gd-card',
   },
   { name: 'the hand', state: 'late', target: 'gd-phone-hand .gd-phone-slot > .gd-card' },
-  { name: 'the adventure path', state: 'late', target: '.gd-phone-site > .gd-card' },
+  { name: 'the adventure path', state: 'late', target: '.gd-phone-site > .gd-card:not([data-under])' },
   {
     name: "cards offered in the hand's place",
     state: 'choices',
@@ -1302,7 +1302,7 @@ async function sitesCheck(browser, devices) {
         const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         return Array.from(document.querySelectorAll('.gd-phone-site'), (site) => {
           const number = site.querySelector('.gd-phone-site__no')?.getBoundingClientRect();
-          const card = site.querySelector(':scope > .gd-card')?.getBoundingClientRect();
+          const card = site.querySelector(':scope > .gd-card:not([data-under])')?.getBoundingClientRect();
           if (!number || !card) return null;
           const markers = Array.from(site.querySelectorAll('.gd-phone-site__marker'), (m) => m.getBoundingClientRect());
           if (number.right > card.left + card.width / 2)

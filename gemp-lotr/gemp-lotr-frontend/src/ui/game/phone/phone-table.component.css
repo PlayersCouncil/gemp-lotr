@@ -238,7 +238,34 @@
   --gd-card-height: var(--gd-phone-card, 100px);
 }
 
-.gd-phone-site[data-here] > .gd-card {
+/*
+ * The cards attached to a site peek out on its left, upright and as high as it, a fifth of each showing (as under a
+ * card in the rows: phone-cards); its number and the markers on its left move along
+ */
+.gd-phone-site[data-under] {
+  --gd-site-h: var(--gd-phone-site);
+  --gd-site-peek: round(down, calc(var(--gd-site-h) * 350 / 490 / 5), 1px);
+  --gd-site-peeks: calc(var(--gd-site-under, 0) * var(--gd-site-peek));
+}
+
+.gd-phone-site[data-big][data-under] {
+  --gd-site-h: calc(var(--gd-phone-card, 100px) * 350 / 490);
+}
+
+.gd-phone-site > .gd-card[data-under] {
+  --gd-card-height: var(--gd-site-h);
+  margin-right: calc(var(--gd-site-peek) - var(--gd-card-width));
+}
+
+.gd-phone-site[data-under] > .gd-phone-site__no {
+  left: calc(4px + var(--gd-site-peeks));
+}
+
+.gd-phone-site[data-big][data-under] > .gd-phone-site__markers {
+  left: calc(3px + var(--gd-site-peeks));
+}
+
+.gd-phone-site[data-here] > .gd-card:not([data-under]) {
   box-shadow:
     0 0 0 2px var(--theme-page-bg),
     0 0 0 3px var(--theme-game-phone-accent);

@@ -219,6 +219,37 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('.gd-game-player[data-current]')?.textContent).toContain('1. alice');
   });
 
+  it('draws a card attached to a site on the path, under the site, offered and used as any card', async () => {
+    const { el, cardOf, stable } = await open(
+      state(
+        TABLE +
+          STATS +
+          card('9', 'ATTACHED', 'targetCardId="8" targetType="attached"') +
+          card('10', 'ATTACHED', 'targetCardId="9" targetType="attached"') +
+          '<ge type="D" id="3" decisionType="CARD_ACTION_CHOICE" participantId="alice" text="Use">' +
+          '<parameter name="cardId" value="9"/><parameter name="blueprintId" value="inPlay"/>' +
+          '<parameter name="actionId" value="10"/><parameter name="actionText" value="Use"/></ge>',
+        CLOCKS,
+      ),
+    );
+    // Before its site, so under it; a card attached to it in turn isn't drawn (nor was it on game.html)
+    const path = Array.from(el.querySelectorAll<HTMLElement>('gd-game-path [data-card-id]'), (c) => [
+      c.dataset['cardId'],
+      c.dataset['under'] ?? null,
+    ]);
+    expect(path).toEqual([
+      ['9', 'attached'],
+      ['8', null],
+    ]);
+    expect(cardOf('9')?.style.getPropertyValue('--gd-path-index')).toBe('0');
+    expect(cardOf('9')?.style.getPropertyValue('--gd-attached-at')).toBe('0.5');
+    expect(cardOf('9')?.getAttribute('data-mark')).toBe('actionable');
+    cardOf('9')?.click();
+    await stable();
+    const answer = backend.expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'));
+    expect(sentForm(answer.request).get('decisionValue')).toBe('10');
+  });
+
   it('shows assignments and the skirmish in boxes of their own, and follows the game', async () => {
     const { el, news, text } = await open(state(TABLE + STATS));
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('0');

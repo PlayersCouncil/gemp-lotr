@@ -117,6 +117,17 @@ describe('phoneTable', () => {
     expect(path[2]?.ahead).toBe(true);
   });
 
+  it('keeps the cards attached to a site with it, not the ones attached to those in turn', () => {
+    const model = play(
+      put('s1', { zone: 'ADVENTURE_PATH', index: 1, blueprintId: '1_319' }),
+      put('a', { zone: 'ATTACHED', targetCardId: 's1', targetType: 'attached', blueprintId: SHADOW }),
+      put('b', { zone: 'ATTACHED', targetCardId: 'a', targetType: 'attached', blueprintId: SHADOW }),
+    );
+    const path = phone(model).path;
+    expect(path[0]?.under.map((card) => card.id)).toEqual(['a']);
+    expect(path[1]?.under).toEqual([]);
+  });
+
   it("marks the site where the turn's player stands, whoever looks", () => {
     const model = play(
       put('s1', { zone: 'ADVENTURE_PATH', index: 1, blueprintId: '1_319' }),
