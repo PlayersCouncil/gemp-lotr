@@ -105,6 +105,16 @@ describe('FitCardsDirective', () => {
     expect(cardHeight(box)).toBe('90px');
   });
 
+  it('fits the box within the resize itself, before Angular renders again', async () => {
+    // The browser paints right after its ResizeObserver callbacks: a fit left to the next render would be painted a
+    // frame late, a new box's cards at no size at all
+    const { box, observer } = await render();
+    observer.resize(372, 472);
+    expect(cardHeight(box)).toBe('125px');
+    observer.resize(1000, 472);
+    expect(cardHeight(box)).toBe('200px');
+  });
+
   it('scales the largest row height by gdFitCardsScale, and sizes again when it changes', async () => {
     properties['--gd-card-fit'] = 'none';
     properties['--gd-card-max-height'] = '150px';
