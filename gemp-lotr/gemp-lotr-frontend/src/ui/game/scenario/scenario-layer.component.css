@@ -362,6 +362,10 @@
   box-shadow: var(--theme-game-scenario-shadow);
 }
 
+.gd-scenario-zoom__frame[data-loading] {
+  visibility: hidden;
+}
+
 .gd-scenario-zoom__card {
   position: absolute;
   left: var(--gd-left);

@@ -1,12 +1,14 @@
 import { isFlipped } from '../../../core/game/table-edit/table-seat';
 import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   effect,
   ElementRef,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -24,7 +26,7 @@ import {
   pointerFor,
   Rect,
 } from '../../../core/game/scenario/bubble-placement';
-import { HighlightStyle, ScenarioMessage } from '../../../core/game/scenario/scenario-events';
+import { HighlightStyle, ScenarioMessage, ScenarioZoom } from '../../../core/game/scenario/scenario-events';
 import { ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
 import { cardShape, layoutZoom, ZoomLayout } from '../../../core/game/scenario/zoom-layout';
 import { GameSession } from '../../../core/game/session/game-session.service';
@@ -54,9 +56,27 @@ interface Drawn {
   pointer: Pointer;
   hint: { left: number; top: number } | null;
   zoom: ZoomLayout | null;
+  /**
+   * The picture shown large is loading and its shape isn't known: it is laid out as a card meanwhile, out of sight,
+   * and its message waits for it (the bubble is placed beside it once it has its shape).
+   */
+  loading: boolean;
 }
 
-const NOTHING: Drawn = { outlines: [], bubble: null, pointer: { kind: 'none' }, hint: null, zoom: null };
+/** A picture to show large: its address, its shape where that is known before it loads (a card's), else null. */
+interface Picture {
+  url: string;
+  shape: number | null;
+}
+
+const NOTHING: Drawn = {
+  outlines: [],
+  bubble: null,
+  pointer: { kind: 'none' },
+  hint: null,
+  zoom: null,
+  loading: false,
+};
 /** The page's own question dialog (the notifier's), open. */
 const PAGE_QUESTION =
   'dialog.gd-dialog[open][data-dialog="alert"], dialog.gd-dialog[open][data-dialog="confirm"], dialog.gd-dialog[open][data-dialog="prompt"]';
@@ -80,7 +100,10 @@ const px = (value: number) => `${Math.round(value)}px`;
  * `.gd-scenario-bubble__count`, `button.gd-scenario-bubble__fold`), `.gd-scenario-bubble__body` and
  * `footer.gd-scenario-bubble__foot` holding `button.gd-scenario-button` (`data-scenario`: next, or `data-choice`
  * with the choice's name); `.gd-scenario-hint`; `.gd-scenario-zoom` (`data-blocks` while it takes the pointer) with
- * `.gd-scenario-zoom__frame` > `img.gd-scenario-zoom__card`, `svg.gd-scenario-zoom__dim`, `.gd-scenario-zoom__mark`.
+ * `.gd-scenario-zoom__frame` (`data-loading` while its picture's shape is not yet known: out of sight) >
+ * `img.gd-scenario-zoom__card`, `svg.gd-scenario-zoom__dim`, `.gd-scenario-zoom__mark`. Reading on from one message
+ * to the next, everything is measured again before the page is next painted: what both show (the shaded table, the
+ * frame, the picture) stays the same element, and nothing of the last message is seen with the next.
  * `.gd-scenario` has `data-picking` while an author picks something on the table (the bubble fades and lets the
  * pointer through).
  */
@@ -99,6 +122,7 @@ const px = (value: number) => `${Math.round(value)}px`;
             <div class="gd-scenario-zoom" [attr.data-blocks]="zoomBlocks() ? '' : null">
               <div
                 class="gd-scenario-zoom__frame"
+                [attr.data-loading]="drawn().loading ? '' : null"
                 [style.--gd-left]="px(zoom.frame.left)"
                 [style.--gd-top]="px(zoom.frame.top)"
                 [style.--gd-width]="px(zoom.frame.width)"
@@ -113,6 +137,7 @@ const px = (value: number) => `${Math.round(value)}px`;
                   [style.--gd-width]="px(zoom.card.width)"
                   [style.--gd-height]="px(zoom.card.height)"
                   (load)="pictureLoaded($event)"
+                  (error)="pictureFailed($event)"
                 />
                 @if (zoom.dim; as dim) {
                   <svg class="gd-scenario-zoom__dim" aria-hidden="true">
@@ -250,6 +275,7 @@ export class ScenarioLayerComponent {
   private readonly cardInfo = inject(CardInfoService);
   private readonly cardViews = inject(CardViews);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   protected readonly px = px;
 
   private readonly bubble = viewChild<ElementRef<HTMLElement>>('bubble');
@@ -260,8 +286,8 @@ export class ScenarioLayerComponent {
   protected readonly collapsed = signal(false);
   /** Where the player dragged the bubble to, until its message changes. */
   protected readonly moved = signal<{ left: number; top: number } | null>(null);
-  /** The shape (width over height) of the picture shown large, once it has loaded. */
-  private readonly pictureShape = signal<number | null>(null);
+  /** The shape (width over height) of each picture shown large, or loaded ahead, that has no shape of its own. */
+  private readonly shapes = signal<ReadonlyMap<string, number>>(new Map());
 
   /** Whether anything is up: the layer is in the page only then. */
   protected readonly showing = computed(() => {
@@ -277,16 +303,11 @@ export class ScenarioLayerComponent {
   });
 
   private readonly zoom = computed(() => this.guide.message()?.zoom ?? null);
-  /** The address of the picture shown large, and whether a card's lies on its side. */
-  private readonly zoomCard = computed(() => {
+  private readonly picture = computed(() => {
     const zoom = this.zoom();
-    if (!zoom) return null;
-    if (zoom.image !== null) return { url: zoom.image, horizontal: false };
-    if (zoom.blueprint === null) return null;
-    const view = this.cardViews.create({ ref: { zoomed: true }, blueprintId: zoom.blueprint, zone: 'SPECIAL' });
-    return { url: view.imageUrl, horizontal: view.horizontal };
+    return zoom ? this.pictureOf(zoom) : null;
   });
-  protected readonly zoomPicture = computed(() => this.zoomCard()?.url ?? null);
+  protected readonly zoomPicture = computed(() => this.picture()?.url ?? null);
   /**
    * A card shown large takes the pointer (nothing under it is hovered or clicked) while its message is read; one
    * that stays up while the decision is answered lets clicks through to the table.
@@ -317,8 +338,26 @@ export class ScenarioLayerComponent {
       untracked(() => {
         this.collapsed.set(false);
         this.moved.set(null);
-        this.pictureShape.set(null);
-        this.forget();
+      });
+    });
+
+    // A new message, a new hint, or the shape of the picture shown large found: measured once it is rendered, before
+    // the page is painted, so that nothing is seen of the last one and nothing has to be put out of sight meanwhile
+    effect(() => {
+      this.guide.message();
+      this.guide.hint();
+      this.zoomShape();
+      untracked(() => afterNextRender({ read: () => this.measureNow() }, { injector: this.injector }));
+    });
+
+    // The pictures the step's messages show large, loaded ahead: each is up at once, and its shape known
+    effect(() => {
+      const messages = this.guide.step()?.messages ?? [];
+      untracked(() => {
+        for (const message of messages) {
+          const picture = message.zoom ? this.pictureOf(message.zoom) : null;
+          if (picture) this.loadAhead(picture);
+        }
       });
     });
 
@@ -335,6 +374,17 @@ export class ScenarioLayerComponent {
       this.document.removeEventListener('keydown', keyed, true);
       this.stop();
     });
+  }
+
+  /** Measured now, if anything is up (whatever it trips over, nothing is left drawn for what was there before). */
+  private measureNow(): void {
+    if (!this.showing()) return;
+    try {
+      this.measure();
+    } catch (error) {
+      this.forget();
+      throw error;
+    }
   }
 
   private forget(): void {
@@ -384,18 +434,13 @@ export class ScenarioLayerComponent {
     const viewWidth = this.document.documentElement.clientWidth - this.room.reservedRight();
     const viewHeight = this.document.documentElement.clientHeight;
     const bubble = this.bubble()?.nativeElement;
-    const zoomCard = this.zoomCard();
     const zoom = this.zoom();
+    const shape = this.zoomShape();
+    const loading = this.picture() !== null && shape === null;
 
     const zoomLayout =
-      zoom && zoomCard && bubble
-        ? layoutZoom(
-            zoom,
-            this.pictureShape() ?? cardShape(zoomCard.horizontal),
-            bubble.offsetWidth,
-            viewWidth,
-            viewHeight,
-          )
+      zoom && this.picture() && bubble
+        ? layoutZoom(zoom, shape ?? cardShape(false), bubble.offsetWidth, viewWidth, viewHeight)
         : null;
 
     // Outlines: what the message is about, and what is to be clicked next (not under a card shown large)
@@ -410,7 +455,7 @@ export class ScenarioLayerComponent {
 
     let place: Drawn['bubble'] = null;
     let pointer: Pointer = { kind: 'none' };
-    if (message && bubble) {
+    if (message && bubble && !loading) {
       const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
       let anchors = anchorRects(context, message);
       let targets = anchors;
@@ -473,6 +518,7 @@ export class ScenarioLayerComponent {
       pointer,
       hint: this.hintPlace(context, viewWidth, viewHeight),
       zoom: zoomLayout,
+      loading,
     };
     const key = JSON.stringify(next, (_, value: unknown) => (typeof value === 'number' ? Math.round(value) : value));
     if (key !== this.drawnKey) {
@@ -559,10 +605,55 @@ export class ScenarioLayerComponent {
     return { move, end: move };
   };
 
+  /**
+   * The picture a message shows large: a card's (its shape is the card's, upright or on its side, whatever its
+   * picture's own) or one by its address (its shape is known once it has loaded); null with neither.
+   */
+  private pictureOf(zoom: ScenarioZoom): Picture | null {
+    if (zoom.image !== null) return { url: zoom.image, shape: null };
+    if (zoom.blueprint === null) return null;
+    const view = this.cardViews.create({ ref: { zoomed: true }, blueprintId: zoom.blueprint, zone: 'SPECIAL' });
+    return { url: view.imageUrl, shape: cardShape(view.horizontal) };
+  }
+
+  /** The shape of the picture shown large, or null while it isn't known (or nothing is shown large). */
+  private readonly zoomShape = computed(() => {
+    const picture = this.picture();
+    return picture ? (picture.shape ?? this.shapes().get(picture.url) ?? null) : null;
+  });
+
+  private loadAhead(picture: Picture): void {
+    if (picture.shape !== null || this.shapes().has(picture.url)) {
+      // (a card's: only into the browser's cache)
+      if (picture.shape !== null) this.document.createElement('img').src = picture.url;
+      return;
+    }
+    const image = this.document.createElement('img');
+    image.addEventListener('load', (event) => this.pictureLoaded(event), { once: true });
+    image.addEventListener('error', (event) => this.pictureFailed(event), { once: true });
+    image.src = picture.url;
+  }
+
   protected pictureLoaded(event: Event): void {
     const image = event.target as HTMLImageElement;
-    if (image.naturalWidth > 0 && image.naturalHeight > 0)
-      this.pictureShape.set(image.naturalWidth / image.naturalHeight);
+    if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+      this.shapeOf(image, image.naturalWidth / image.naturalHeight);
+    } else {
+      this.pictureFailed(event);
+    }
+  }
+
+  /** A picture that can't be loaded is shown (as the browser shows one that is missing) at the shape of a card. */
+  protected pictureFailed(event: Event): void {
+    this.shapeOf(event.target as HTMLImageElement, cardShape(false), false);
+  }
+
+  /** Kept for a picture without a shape of its own (a card's is the card's). */
+  private shapeOf(image: HTMLImageElement, shape: number, replace = true): void {
+    const url = image.getAttribute('src');
+    if (url === null || (this.picture()?.url === url && this.picture()?.shape !== null)) return;
+    if (!replace && this.shapes().has(url)) return;
+    this.shapes.update((shapes) => new Map(shapes).set(url, shape));
   }
 
   /**
