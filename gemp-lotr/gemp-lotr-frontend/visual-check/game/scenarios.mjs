@@ -50,12 +50,6 @@ export const PLAYER_FIRST = [
   },
 ];
 
-/**
- * DONE on a starting fellowship nothing more can be added to: the game asks for it even then, so that the last pick can
- * still be taken back (PlayerPlaysStartingFellowshipGameProcess). A step of every scenario whose picks fill it.
- */
-const FELLOWSHIP_FULL = { pass: true, quiet: true };
-
 /** From the start to the first fellowship phase of the player, who goes first. */
 const OPENING = [
   { integer: 0, name: 'bid' },
@@ -105,7 +99,6 @@ export const GAME_SCENARIOS = [
       { integer: 0, quiet: true },
       { pick: ['1_12'], quiet: true },
       { pick: ['1_311'], quiet: true },
-      FELLOWSHIP_FULL,
       { choice: 'No', quiet: true },
       { play: /^Play Dwarven Axe$/, quiet: true },
       { auto: 2, until: /^Play Fellowship action/, name: 'the Dwarven Axe on Gimli' },
@@ -127,7 +120,6 @@ export const GAME_SCENARIOS = [
       { integer: 0, quiet: true },
       { pick: ['1_12'], quiet: true },
       { pick: ['1_7'], quiet: true },
-      FELLOWSHIP_FULL,
       { choice: 'No', quiet: true },
       { play: /^Play Dwarven Axe$/, quiet: true },
       { pick: [0], name: 'the Dwarven Axe on Gimli' },
@@ -165,7 +157,6 @@ export const GAME_SCENARIOS = [
       { integer: 0, quiet: true },
       { pick: ['1_12'], quiet: true },
       { pick: ['4_311'], quiet: true },
-      FELLOWSHIP_FULL,
       { choice: 'No', quiet: true },
       { pass: true, wait: false, quiet: true },
       { auto: 20, until: /^Assign minions/, name: "the opponent's Orc" },
@@ -185,7 +176,6 @@ export const GAME_SCENARIOS = [
     steps: [
       { integer: 0, quiet: true },
       { pick: ['1_13'], quiet: true },
-      FELLOWSHIP_FULL,
       { choice: 'No', quiet: true },
       { play: /^Play Dwarven Axe$/, quiet: true },
       { pass: true, wait: false, quiet: true },
