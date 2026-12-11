@@ -7,7 +7,7 @@
  */
 import { displayName } from '../scenario/scenario-state';
 import { GameCard, GameModel } from '../state/game-model';
-import { GameTable, TableStack } from '../table/game-table';
+import { attachedToSite, GameTable, TableStack } from '../table/game-table';
 import { isShadowCard } from './card-sides';
 
 /** A card of a row, with the cards lying under it (attached and stacked), in the order they came. */
@@ -16,10 +16,15 @@ export interface PhoneCard {
   under: readonly GameCard[];
 }
 
-/** A place on the adventure path: its site card, or none yet (an empty number), and who stands there. */
+/**
+ * A place on the adventure path: its site card, or none yet (an empty number), the cards attached to it (Saruman's
+ * Snows), and who stands there.
+ */
 export interface PhoneSite {
   number: number;
   card: GameCard | null;
+  /** The cards attached to the site itself, in the order they came (attachedToSite: the computer's path draws them). */
+  under: readonly GameCard[];
   players: readonly { number: number; name: string; current: boolean }[];
   /**
    * Where the fellowship of the player whose turn it is stands: where the game is happening, the road's big site for
@@ -136,9 +141,11 @@ export function phoneTable(table: GameTable, model: GameModel): PhoneTable {
   const last = Math.max(PATH_LENGTH, ...sites.keys(), ...Object.values(model.positions));
   const path: PhoneSite[] = [];
   for (let number = 1; number <= last; number++) {
+    const site = sites.get(number);
     path.push({
       number,
-      card: sites.get(number)?.card ?? null,
+      card: site?.card ?? null,
+      under: site ? attachedToSite(site).map((child) => child.card) : [],
       players: model.players.flatMap((name, i) =>
         model.positions[name] === number
           ? [{ number: i + 1, name: displayName(model.scenario, name), current: name === current }]

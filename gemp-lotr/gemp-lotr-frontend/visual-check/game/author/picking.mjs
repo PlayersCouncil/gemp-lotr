@@ -76,7 +76,7 @@ export const checks = {
 
     // Outlines: + Pick, one thing at a time, each where it shows
     const ring = await box(page.locator(`[data-card-id="${idOf('ring')}"]`).first());
-    const site = await box(page.locator('.gd-game__path [data-card-id]').first());
+    const site = await box(page.locator('.gd-game__path [data-card-id]:not([data-under])').first());
     const row = await box(page.locator('.gd-game__row[data-row="characters-player"]'));
     const twilight = await box(page.locator('[data-game="twilight"]'));
     const pass = await box(page.locator(ui.decisionButton('Pass')));

@@ -480,7 +480,7 @@ export const checks = {
       problems.push('now, laying a site is not refused where it was asked');
     await page.keyboard.press('Escape');
     await chooseWhere(seat, 'setup');
-    const site2 = page.locator('gd-game-path button.gd-card').nth(1);
+    const site2 = page.locator('gd-game-path button.gd-card:not([data-under])').nth(1);
     const siteMenu = async () => {
       await site2.click({ button: 'right' });
       await page.locator(edit.menu).waitFor();

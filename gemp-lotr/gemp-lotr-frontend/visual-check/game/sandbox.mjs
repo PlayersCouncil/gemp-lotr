@@ -97,7 +97,8 @@ const ui = {
   siteChooser: '.gd-edit-chooser[data-site-chooser]',
   siteItem: (kind, extra = '') => `.gd-edit-chooser[data-site-chooser] [data-site-chooser="${kind}"]${extra}`,
   pathCard: (cardId) => `gd-game-path [data-card-id="${cardId}"]`,
-  pathCards: 'gd-game-path button.gd-card',
+  // The sites (not the cards attached to one)
+  pathCards: 'gd-game-path button.gd-card:not([data-under])',
   siteAction: (action, seat) => `.gd-edit-menu:not([data-submenu]) [data-site-action="${action}"][data-seat="${seat}"]`,
   editCounter: (name) => `gd-game-state button.gd-edit-counter[data-edit-counter="${name}"]`,
   counterBox: (name) => `.gd-edit-counter__box[data-counter="${name}"]`,

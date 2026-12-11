@@ -20,6 +20,27 @@
   top: var(--gd-path-top, round(down, var(--gd-path-index, 0) * (var(--site-h) + var(--gap)), 1px));
 }
 
+/*
+ * A card attached to a site: upright, as wide as the site is high and as high as the path is wide (the legacy group gave
+ * it that box, so it is a little taller than an upright card of its width, its border from its longer side as
+ * layoutCardElem drew it), level with the site's middle, showing above and below it; several spread across. Drawn
+ * before its site, so under it. Where the page measured it (--gd-path-top, --gd-path-left: pathLayout), else computed
+ * here without the room the legacy group made around such a site.
+ */
+.gd-card[data-under] {
+  --spare: calc(100cqw - var(--site-h));
+  left: var(--gd-path-left, round(down, calc(var(--spare) * var(--gd-attached-at, 0.5)), 1px));
+  top: var(
+    --gd-path-top,
+    calc(round(down, var(--gd-path-index, 0) * (var(--site-h) + var(--gap)), 1px) - round(up, var(--spare) / 2, 1px))
+  );
+  height: round(down, 100cqw, 1px);
+}
+
+.gd-card[data-under]::after {
+  border-width: round(down, calc(100cqw / 30), 1px);
+}
+
 /* The open spot for the next site (a sandbox stopped): where a site would be, as large */
 .gd-game-path__spot {
   position: absolute;
@@ -46,6 +67,27 @@
     position: relative;
     top: 0;
     flex: none;
+  }
+
+  /*
+   * A site's attached cards as on a computer: level with the site's middle, a tenth of the site's height more room
+   * above and below it. Each takes no room of its own, the last one leaving the site where it goes.
+   */
+  :host-context(html[data-theme='modern']) .gd-card[data-under] {
+    margin-bottom: calc(-100cqw - 5px);
+  }
+
+  :host-context(html[data-theme='modern']) .gd-card[data-under]:first-child,
+  :host-context(html[data-theme='modern']) .gd-card:not([data-under]) + .gd-card[data-under] {
+    margin-top: calc(var(--site-h) * 0.1 - var(--spare) / 2);
+  }
+
+  :host-context(html[data-theme='modern']) .gd-card[data-under]:has(+ .gd-card:not([data-under])) {
+    margin-bottom: calc(var(--spare) / 2 - 100cqw - 5px);
+  }
+
+  :host-context(html[data-theme='modern']) .gd-card[data-under] + .gd-card:not([data-under]) {
+    margin-bottom: calc(var(--site-h) * 0.1);
   }
 }
 

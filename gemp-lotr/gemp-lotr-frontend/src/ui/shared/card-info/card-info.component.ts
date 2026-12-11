@@ -11,11 +11,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { parseBlueprint } from '../../../core/cards/card-blueprint';
-import { asDrawn, cardDisplayData } from '../../../core/cards/card-display';
+import { asDrawn, cardDisplayData, largeImage } from '../../../core/cards/card-display';
 import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardPictures } from '../../../core/cards/card-pictures.service';
-import { siteImage } from '../../../core/platform/app-paths';
 import { ThemeService } from '../../../core/platform/theme.service';
 import { readCookie, writeCookie } from '../../../core/platform/cookies';
 import { cardElementOf } from '../card/card.component';
@@ -32,10 +31,13 @@ const ZOOM_MAX = 1;
 const ZOOM_STEP = 0.1;
 const DEFAULT_ZOOM = 0.5;
 
-/** RTMD meta-site modifiers (sets 90-94) can't be flipped. */
-function isMetaSiteModifier(blueprintId: string): boolean {
+/**
+ * RTMD meta-site modifiers can't be flipped: sets 90-94, and any card the page draws as one (with its modifier over a
+ * visual card: on the game page, any card the game's pre-game setup names one), as game.html's Card.isMetaSiteModifier.
+ */
+function isMetaSiteModifier(blueprintId: string, overlayImage: string | null): boolean {
   const { setNo } = parseBlueprint(blueprintId);
-  return setNo >= 90 && setNo <= 94;
+  return overlayImage !== null || (setNo >= 90 && setNo <= 94);
 }
 
 /**
@@ -50,9 +52,8 @@ function isMetaSiteModifier(blueprintId: string): boolean {
  * DOM contract: `dialog.gd-card-info` with `--gd-card-info-zoom` (0.4 to 1, the slider) for the theme to size the
  * card with; `.gd-card-info__header` (`.gd-card-info__title`, `button.gd-card-info__close`),
  * `input[type=range].gd-card-info__zoom` (focused when the dialog opens, as the legacy one focused its handle),
- * `.gd-card-info__card` (`data-orientation`, `data-flipped` = back or
- * upside-down, `data-flippable`, `data-foil`) holding `img.gd-card-info__image`, `img.gd-card-info__overlay` and
- * `img.gd-card-info__foil`, then `a.gd-card-info__wiki` when the card has a wiki page. With details from the page
+ * `.gd-card-info__card` (`data-orientation`, `data-flipped` = back or upside-down, `data-flippable`, `data-foil` when a
+ * foil layer is drawn) holding `img.gd-card-info__image`, `img.gd-card-info__overlay` and `img.gd-card-info__foil`, then `a.gd-card-info__wiki` when the card has a wiki page. With details from the page
  * (CardInfoService.details), the card and `.gd-card-info__details` side by side in `.gd-card-info__inner`.
  */
 @Component({
@@ -118,7 +119,7 @@ function isMetaSiteModifier(blueprintId: string): boolean {
         [attr.data-orientation]="v.data.horizontal ? 'horizontal' : 'vertical'"
         [attr.data-flipped]="flipped() ? (v.data.back ? 'back' : 'upside-down') : null"
         [attr.data-flippable]="v.flippable ? '' : null"
-        [attr.data-foil]="v.data.foil ? '' : null"
+        [attr.data-foil]="v.data.foilImage ? '' : null"
       >
         @let picture = flipped() && v.data.back ? v.data.back : v.data.image;
         @if (pictures.missing(picture)) {
@@ -129,8 +130,8 @@ function isMetaSiteModifier(blueprintId: string): boolean {
         @if (v.data.overlayImage; as overlay) {
           <img class="gd-card-info__overlay" [src]="overlay" alt="" />
         }
-        @if (v.data.foil) {
-          <img class="gd-card-info__foil" [src]="holoImage" alt="" />
+        @if (v.data.foilImage; as foil) {
+          <img class="gd-card-info__foil" [src]="foil" alt="" />
         }
         <span class="gd-card-info__flip"></span>
       </div>
@@ -147,7 +148,6 @@ export class CardInfoComponent {
   /** Never modal by the theme's wish (the page draws over it: something that points at the card shown). */
   readonly plain = input(false);
 
-  protected readonly holoImage = siteImage('holo.jpg');
   protected readonly defaultTitle = CARD_INFO_TITLE;
   protected readonly zoomMin = ZOOM_MIN;
   protected readonly zoomMax = ZOOM_MAX;
@@ -165,14 +165,13 @@ export class CardInfoComponent {
     }
     const image = this.images.resolve(card.blueprintId, card.zone);
     return {
-      // the card's own picture when the page gave it one (PC Errata's original of a revised card), as drawn
       data: {
-        ...asDrawn(cardDisplayData(image, card.overlayImage), card),
-        image: card.imageUrl || image.imageUrl,
+        ...asDrawn(cardDisplayData(image, card), card),
+        image: largeImage(card, image),
         name: card.name ?? image.name,
       },
       wikiUrl: image.wikiUrl,
-      flippable: !isMetaSiteModifier(image.bareBlueprint),
+      flippable: !isMetaSiteModifier(image.bareBlueprint, card.overlayImage),
     };
   });
 

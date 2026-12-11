@@ -746,6 +746,17 @@ describe('the game on a phone (G7)', () => {
     expect(menu(el.querySelector('.gd-phone-sheet__head h2')!)).toBe(false);
   });
 
+  it("shows a hindered card's front in its details, not the back it shows on the table", async () => {
+    const { el, longPress } = await open(game(card('13', 'SUPPORT', 'hindered="true"', 'alice', '1_7')));
+    const onTable = el.querySelector<HTMLImageElement>('[data-zone="support-player"] [data-card-id="13"] img')!;
+    await longPress('[data-zone="support-player"] .gd-phone-slot > [data-card-id="13"]');
+    const front = el.querySelector<HTMLImageElement>('.gd-phone-detail__image')!.src;
+    expect(front).not.toBe(onTable.src);
+    expect(front).toBe(
+      el.querySelector<HTMLImageElement>('[data-zone="characters-player"] [data-card-id="1"] img')!.src,
+    );
+  });
+
   it("shows a card's details and the cards under it, whose details open over it", async () => {
     const { el, longPress, sheet, click } = await open(game());
     await longPress('[data-zone="characters-player"] .gd-phone-slot > [data-card-id="1"]');
@@ -879,6 +890,33 @@ describe('the game on a phone (G7)', () => {
     hand.querySelector<HTMLElement>('[data-from-under] > [data-card-id="11"]')!.click();
     await stable();
     expect(answer()).toBe('11');
+  });
+
+  it("draws a site's attached card peeking out on its left, and offers it before the hand as any card under one", async () => {
+    const { el, stable, answer } = await open(
+      game(
+        card('12', 'ATTACHED', 'targetCardId="8" targetType="attached"', 'bob', '1_121') +
+          decision('CARD_SELECTION', param('cardId', '12') + param('min', '1') + param('max', '1'), 'Choose a card'),
+      ),
+    );
+    const site = el.querySelector<HTMLElement>('gd-phone-table .gd-phone-site[data-site="1"]')!;
+    expect(site.hasAttribute('data-under')).toBe(true);
+    expect(site.style.getPropertyValue('--gd-site-under')).toBe('1');
+    expect(
+      Array.from(site.querySelectorAll(':scope > .gd-card'), (c) => [
+        c.getAttribute('data-card-id'),
+        c.getAttribute('data-under'),
+      ]),
+    ).toEqual([
+      ['12', 'attached'],
+      ['8', null],
+    ]);
+    expect(site.querySelector('[data-card-id="12"]')?.getAttribute('data-mark')).toBe('selectable');
+    const hand = el.querySelector('gd-phone-hand')!;
+    expect(hand.querySelector('.gd-phone-cards__host')?.getAttribute('data-host')).toBe('8');
+    hand.querySelector<HTMLElement>('[data-from-under] > [data-card-id="12"]')!.click();
+    await stable();
+    expect(answer()).toBe('12');
   });
 
   it('keeps the hand where the player scrolled it when a new decision offers cards from under a card', async () => {

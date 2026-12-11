@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
+import { foilOverlayImage } from '../../../core/cards/foil-presentation';
 import { THEME_BEHAVIOUR, ThemeService } from '../../../core/platform/theme.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { CardInfoComponent, ZOOM_COOKIE } from './card-info.component';
@@ -116,6 +117,32 @@ describe('CardInfoComponent', () => {
     expect(dialog.querySelector('.gd-card-info__card')!.hasAttribute('data-flipped')).toBe(false);
   });
 
+  it("draws a foil card's layer as the small card draws it, by the foil setting: animated, static or none", async () => {
+    const { fixture, dialog } = await render();
+    const shown: (string | null)[] = [];
+    for (const presentation of ['animated', 'static', 'none'] as const) {
+      info.show({ ...CARD, blueprintId: `1_${shown.length + 1}*`, foilImage: foilOverlayImage(presentation) });
+      await fixture.whenStable();
+      const card = dialog.querySelector<HTMLElement>('.gd-card-info__card')!;
+      shown.push(card.querySelector('img.gd-card-info__foil')?.getAttribute('src') ?? null);
+      expect(card.hasAttribute('data-foil')).toBe(presentation !== 'none');
+    }
+    expect(shown).toEqual([foilOverlayImage('animated'), foilOverlayImage('static'), null]);
+    expect(shown[0]).toContain('foil.gif');
+  });
+
+  it("opens a card drawn face down (a game's hindered card) on its front, and flips it to its back", async () => {
+    const { fixture, dialog, click } = await render();
+    const back = testPicture('EN/00/LOTR-EN00S000.0_card.jpg');
+    info.show({ ...CARD, blueprintId: '1_7', imageUrl: back, faceDown: true });
+    await fixture.whenStable();
+    const card = dialog.querySelector<HTMLElement>('.gd-card-info__card')!;
+    expect(card.querySelector('img')!.src).toBe(testPicture('EN/01/LOTR-EN01S007.0_card.jpg'));
+    await click('.gd-card-info__flip');
+    expect(card.dataset['flipped']).toBe('back');
+    expect(card.querySelector('img')!.src).toBe(back);
+  });
+
   it("closes on a click anywhere else, but not on the link or the slider, nor a meta-site modifier's card", async () => {
     const { fixture, click } = await render();
     info.show(META_SITE_MODIFIER);
@@ -127,6 +154,20 @@ describe('CardInfoComponent', () => {
     info.show(CARD);
     await fixture.whenStable();
     await click('dialog');
+    expect(info.isOpen()).toBe(false);
+  });
+
+  it('does not flip a card drawn as a meta-site modifier from outside sets 90-94 (one the game names)', async () => {
+    const { fixture, dialog, click } = await render();
+    info.show({
+      ...CARD,
+      blueprintId: '1_7',
+      imageUrl: testPicture('visual.jpg'),
+      overlayImage: testPicture('mod.jpg'),
+    });
+    await fixture.whenStable();
+    expect(dialog.querySelector('.gd-card-info__card')!.hasAttribute('data-flippable')).toBe(false);
+    await click('.gd-card-info__flip');
     expect(info.isOpen()).toBe(false);
   });
 

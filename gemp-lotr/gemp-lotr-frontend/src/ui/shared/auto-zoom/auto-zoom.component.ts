@@ -1,4 +1,3 @@
-import { siteImage } from '../../../core/platform/app-paths';
 import { DOCUMENT } from '@angular/common';
 import {
   afterRenderEffect,
@@ -41,8 +40,8 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
  *
  * DOM contract: `div.gd-zoom` (`aria-hidden`, `hidden` when nothing is zoomed) with `--gd-zoom-left`, `--gd-zoom-top`,
  * `--gd-zoom-width` and `--gd-zoom-height` (px: where it goes, and its size), `data-orientation`, `data-flipped`
- * (back) and `data-foil`, holding `img.gd-zoom__image`, then `img.gd-zoom__overlay` and `img.gd-zoom__foil` when
- * they apply. The theme positions it (fixed) and draws its frame. It is a popover, so that it shows above modal dialogs.
+ * (back) and `data-foil` (a foil layer is drawn), holding `img.gd-zoom__image`, then `img.gd-zoom__overlay` and
+ * `img.gd-zoom__foil` when they apply. The theme positions it (fixed) and draws its frame. It is a popover, so that it shows above modal dialogs.
  */
 @Component({
   selector: 'gd-auto-zoom',
@@ -59,7 +58,7 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
       [hidden]="!zoom()"
       [attr.data-orientation]="zoom()?.data?.horizontal ? 'horizontal' : 'vertical'"
       [attr.data-flipped]="flipped() ? 'back' : null"
-      [attr.data-foil]="zoom()?.data?.foil ? '' : null"
+      [attr.data-foil]="zoom()?.data?.foilImage ? '' : null"
       [style.--gd-zoom-left.px]="zoom()?.place?.left"
       [style.--gd-zoom-top.px]="zoom()?.place?.top"
       [style.--gd-zoom-width.px]="zoom()?.place?.width"
@@ -75,8 +74,8 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
         @if (z.data.overlayImage; as overlay) {
           <img class="gd-zoom__overlay" [src]="overlay" alt="" />
         }
-        @if (z.data.foil) {
-          <img class="gd-zoom__foil" [src]="holoImage" alt="" />
+        @if (z.data.foilImage; as foil) {
+          <img class="gd-zoom__foil" [src]="foil" alt="" />
         }
       }
     </div>
@@ -93,7 +92,6 @@ export class AutoZoomComponent {
    * has no `key`), so the classic game page turns it off.
    */
   readonly flipOnShift = input(true);
-  protected readonly holoImage = siteImage('holo.jpg');
   private readonly setting = inject(AutoZoomSetting);
   private readonly hover = inject(CardHover);
   private readonly images = inject(CardImageService);
@@ -120,7 +118,7 @@ export class AutoZoomComponent {
       return null;
     }
     const data = asDrawn(
-      cardDisplayData(image, card.overlayImage, true, this.images.imageUrl(stripBlueprintId(card.blueprintId))),
+      cardDisplayData(image, card, true, this.images.imageUrl(stripBlueprintId(card.blueprintId))),
       card,
     );
     return {

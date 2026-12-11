@@ -23,6 +23,15 @@ export interface TableSite extends TableStack {
   players: readonly { number: number; current: boolean }[];
 }
 
+/**
+ * The cards attached to a site itself, in the order they came: the ones the path draws (the legacy site's
+ * attachedCards). Not a card attached to one of them in turn, nor a card stacked on the site (none stacks on a site on
+ * the path), which the legacy path never drew either.
+ */
+export function attachedToSite(site: TableStack): TableChild[] {
+  return site.under.filter((child) => child.kind === 'attached' && child.card.attachedTo === site.card.id);
+}
+
 /** Minions waiting to fight a character: both sides of one assignment. */
 export interface TableAssignment {
   /** The character's id; negative for a skirmish split into several waiting ones. */

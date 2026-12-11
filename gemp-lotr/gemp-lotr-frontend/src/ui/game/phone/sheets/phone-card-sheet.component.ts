@@ -1,4 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { largeImage } from '../../../../core/cards/card-display';
+import { CardImageService } from '../../../../core/cards/card-image.service';
 import { CardPictures } from '../../../../core/cards/card-pictures.service';
 import { CardViews } from '../../../../core/cards/card-views.service';
 import { Sheet } from '../../../../core/game/phone/sheet';
@@ -8,7 +10,7 @@ import { NoImageCardComponent } from '../../../shared/no-image-card/no-image-car
 import { PhoneCardsComponent } from '../phone-cards.component';
 
 /**
- * A card's details in the phone layout's sheet: its picture, big, and the cards under it (attached, stacked), whose
+ * A card's details in the phone layout's sheet: its picture, big (a hindered card's front: largeImage), and the cards under it (attached, stacked), whose
  * details open over it.
  *
  * DOM contract: `img.gd-phone-detail__image` (`data-horizontal`), and the cards under it in `gd-phone-cards`.
@@ -50,6 +52,7 @@ export class PhoneCardSheetComponent {
   private readonly session = inject(GameSession);
   private readonly gameViews = inject(GameCardViews);
   private readonly cardViews = inject(CardViews);
+  private readonly images = inject(CardImageService);
 
   protected readonly detail = computed(() => {
     const sheet = this.sheet();
@@ -65,7 +68,7 @@ export class PhoneCardSheetComponent {
           .map((c) => ({ card: c, under: [] }))
       : [];
     return {
-      image: view.imageUrl,
+      image: largeImage(view, this.images.resolve(view.blueprintId, view.zone)),
       blueprintId: view.blueprintId,
       name: view.name ?? null,
       horizontal: view.horizontal,

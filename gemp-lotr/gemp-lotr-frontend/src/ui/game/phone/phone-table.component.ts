@@ -36,7 +36,8 @@ import { ScrollSettledDirective } from './scroll-settled.directive';
  * DOM contract: `gd-phone-table` holding `section.gd-phone-zone` (`data-zone`: path, support-opponent,
  * characters-opponent, shadow, pairs, characters-player, support-player; `data-side`), each with `.gd-phone-zone__label`
  * and its `gd-phone-cards` (or `.gd-phone-path` with a `.gd-phone-site` per place: `data-site`, `data-here`, a site's
- * `button.gd-card`, or `button.gd-phone-site__empty` opening the adventure deck; `data-big` on the site where the
+ * `button.gd-card` after a `button.gd-card[data-under=attached]` per card attached to it (`data-under` on the site's
+ * place then), or `button.gd-phone-site__empty` opening the adventure deck; `data-big` on the site where the
  * game is happening (the turn's player stands there), shown big and brought to the road's middle); or `.gd-phone-pair` per fight with
  * `data-pair` skirmish or assignment: upright, its minions, the Shadow's and the Free Peoples' strengths, its characters;
  * `data-reversed` the other way up, for the Shadow player).
@@ -61,7 +62,13 @@ const HALF_ROW = 3;
             [attr.data-here]="site.here ? '' : null"
             [attr.data-big]="site.here ? '' : null"
             [attr.data-ahead]="site.ahead ? '' : null"
+            [attr.data-under]="site.under.length > 0 ? '' : null"
+            [style.--gd-site-under]="site.under.length || null"
           >
+            <!-- The cards attached to it peek out on its left, as under a card in the rows -->
+            @for (child of site.under; track child.id) {
+              <button [gdCard]="views.of(child)" [gdGameCard]="child" [under]="'attached'"></button>
+            }
             @if (site.card; as card) {
               <button [gdCard]="views.of(card)" [gdGameCard]="card"></button>
             } @else {
