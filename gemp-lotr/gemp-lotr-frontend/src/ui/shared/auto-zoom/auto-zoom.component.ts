@@ -36,8 +36,8 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
 /**
  * The hover zoom: resting the mouse on a card for half a second shows it large beside it; moving on
  * to another card soon after shows that one at once. Pressing a mouse button hides it; Shift flips a card that has a
- * back. Off when the toolbar's magnifier is off (AutoZoomSetting), on touch devices and while the card information is
- * open. It ignores the mouse.
+ * back. Off when the toolbar's magnifier is off (AutoZoomSetting), on touch devices, while the card information is
+ * open and for a card its page is animating (CardHover.animating). It ignores the mouse.
  *
  * DOM contract: `div.gd-zoom` (`aria-hidden`, `hidden` when nothing is zoomed) with `--gd-zoom-left`, `--gd-zoom-top`,
  * `--gd-zoom-width` and `--gd-zoom-height` (px: where it goes, and its size), `data-orientation`, `data-flipped`
@@ -146,11 +146,16 @@ export class AutoZoomComponent {
     });
 
     // Only the mouse coming onto a card starts a zoom: a card it was already on stays as it is when the zoom becomes
-    // allowed again (the card information closed by keyboard, the magnifier turned on), as on the legacy page
+    // allowed again (the card information closed by keyboard, the magnifier turned on, the card's animation over), as
+    // on the legacy page
     let previous: HoveredCard | null = null;
     effect(() => {
       const hovered = this.hover.hovered();
-      const allowed = this.setting.available && this.setting.enabled() && this.info.card() === null;
+      const allowed =
+        this.setting.available &&
+        this.setting.enabled() &&
+        this.info.card() === null &&
+        !(hovered && this.hover.animating()(hovered.card));
       untracked(() => {
         const entered = hovered !== previous;
         previous = hovered;

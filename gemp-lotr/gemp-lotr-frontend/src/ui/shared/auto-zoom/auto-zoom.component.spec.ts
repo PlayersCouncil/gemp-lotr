@@ -109,6 +109,29 @@ describe('AutoZoomComponent', () => {
     expect(zoom.hidden).toBe(true);
   });
 
+  it('does not zoom a card its page is animating, nor the one still under the mouse when its animation ends', () => {
+    const { zoom, step } = render();
+    const moving = card('1_12');
+    hover.animating.set((shown) => shown === moving);
+    hover.enter({}, moving, box);
+    step(HOVER_DELAY_MS);
+    expect(zoom.hidden).toBe(true);
+    hover.animating.set(() => false);
+    step(HOVER_DELAY_MS);
+    expect(zoom.hidden).toBe(true);
+
+    // Zoomed when its animation starts: the zoom goes; another card still zooms
+    hover.enter({}, moving, box);
+    step(HOVER_DELAY_MS);
+    expect(zoom.hidden).toBe(false);
+    hover.animating.set((shown) => shown === moving);
+    step();
+    expect(zoom.hidden).toBe(true);
+    hover.enter({}, card('1_13'), box);
+    step(HOVER_DELAY_MS);
+    expect(zoom.querySelector<HTMLImageElement>('img')!.src).toContain('LOTR-EN01S013');
+  });
+
   it('does not zoom the card still under the mouse when the card information closes', () => {
     const { zoom, step } = render();
     const info = TestBed.inject(CardInfoService);

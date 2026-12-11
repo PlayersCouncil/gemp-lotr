@@ -10,9 +10,12 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { CardHover } from '../../../core/cards/card-hover.service';
+import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { GameAnimation } from '../../../core/game/session/event-pacing';
 import { GameSession } from '../../../core/game/session/game-session.service';
+import { GameCardRef } from '../../../core/game/table/game-card-views';
 import { CompactLayout } from '../../../core/platform/compact-layout.service';
 import { pageRight } from '../../shared/page-room';
 
@@ -35,7 +38,8 @@ const CARD_SCALE = 350 / 490;
  * Plays the animation of the event that holds the page (gameAnimations.js), for as long as the session holds it:
  * a card put into play comes from the middle of the table to its place, removed cards fade, flipped cards turn over,
  * an activated card's frame flashes, a played event is shown in the middle of the table, a card affecting others
- * spreads out from each of them. Not scoped: it also styles the cards it moves (rules start at `gemp-game`).
+ * spreads out from each of them. Not scoped: it also styles the cards it moves (rules start at `gemp-game`). The cards
+ * it puts into play, fades and turns over aren't zoomed while it plays (CardHover.animating).
  *
  * In the phone layout (CompactLayout) a card put into play isn't moved itself: its row is a scroller that would clip
  * it. Its picture is shown over everything instead, as big as the screen lets it be, and fades; the card then pulses in
@@ -90,10 +94,33 @@ export class GameAnimationComponent {
   /** Timers still to run (an activated card's flash, a card arriving): cleared when the page closes. */
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
 
+  /** The cards of the page the current animation moves, fades or turns over. */
+  private readonly moved = computed<ReadonlySet<string>>(() => {
+    const animation = this.session.animation()?.animation;
+    switch (animation?.kind) {
+      case 'put':
+        return new Set([animation.cardId]);
+      case 'remove':
+      case 'flip':
+        return new Set(animation.cardIds);
+      default:
+        return new Set();
+    }
+  });
+
   constructor() {
+    const hover = inject(CardHover);
     inject(DestroyRef).onDestroy(() => {
       for (const timer of this.timers) clearTimeout(timer);
       this.timers.clear();
+      hover.animating.set(() => false);
+    });
+    effect(() => {
+      const moved = this.moved();
+      hover.animating.set((card: CardView) => {
+        const cardId = (card.ref as Partial<GameCardRef> | null)?.cardId;
+        return cardId !== undefined && moved.has(cardId);
+      });
     });
     effect(() => {
       const current = this.session.animation();

@@ -18,7 +18,8 @@ export interface HoveredCard {
 
 /**
  * What the mouse is doing to the cards, for whatever shows a hovered card large (the auto-zoom): each card reports
- * the mouse coming onto it, leaving it and pressing a button on it. Only the mouse: touch and pen don't hover.
+ * the mouse coming onto it, leaving it and pressing a button on it, and the page says which cards it is animating.
+ * Only the mouse: touch and pen don't hover.
  */
 @Injectable()
 export class CardHover {
@@ -26,6 +27,11 @@ export class CardHover {
   readonly hovered = signal<HoveredCard | null>(null);
   /** Counts mouse presses on cards. */
   readonly presses = signal(0);
+  /**
+   * Whether a card is being animated by its page (moved, faded, turned over): set by the page while it plays. Such a
+   * card isn't zoomed: the mouse coming onto it starts nothing, and a zoom of it goes (the legacy `card-animating`).
+   */
+  readonly animating = signal<(card: CardView) => boolean>(() => false);
 
   enter(source: object, card: CardView, box: CardBox): void {
     this.hovered.set({ card, box, source });

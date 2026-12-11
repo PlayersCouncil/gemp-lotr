@@ -1,5 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { CardHover } from '../../../core/cards/card-hover.service';
+import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { GameAnimation } from '../../../core/game/session/event-pacing';
 import { GameSession } from '../../../core/game/session/game-session.service';
@@ -34,7 +36,7 @@ describe('GameAnimationComponent', () => {
     document.body.append(page);
     animation.set(null);
     TestBed.configureTestingModule({
-      providers: [{ provide: GameSession, useValue: { animation } }, CardViews],
+      providers: [{ provide: GameSession, useValue: { animation } }, CardViews, CardHover],
     });
   });
 
@@ -116,6 +118,33 @@ describe('GameAnimationComponent', () => {
     animation.set(null);
     fixture.detectChanges();
     expect(images()).toHaveLength(0);
+  });
+
+  it('keeps the zoom off the cards it puts into play, fades and turns over, while it plays (CardHover)', () => {
+    const fixture = render();
+    const hover = TestBed.inject(CardHover);
+    const view = (ref: unknown) => ({ ref }) as CardView;
+    const animating = (cardId: string) => hover.animating()(view({ cardId }));
+    play({ kind: 'put', cardId: '1' });
+    expect(animating('1')).toBe(true);
+    expect(animating('2')).toBe(false);
+    expect(hover.animating()(view({ hint: true }))).toBe(false);
+    play({ kind: 'remove', cardIds: ['2', '3'] });
+    expect([animating('1'), animating('2'), animating('3')]).toEqual([false, true, true]);
+    play({ kind: 'flip', cardIds: ['4'], phase: 'out' });
+    expect(animating('4')).toBe(true);
+    // Not a card it moves: an activated card flashes, a card affecting others is drawn by itself
+    play({ kind: 'activate', cardId: '5' });
+    expect(animating('5')).toBe(false);
+    play({ kind: 'affect', blueprintId: '1_8', cardIds: ['6'] });
+    expect(animating('6')).toBe(false);
+    play({ kind: 'put', cardId: '7' });
+    animation.set(null);
+    TestBed.tick();
+    expect(animating('7')).toBe(false);
+    play({ kind: 'put', cardId: '7' });
+    fixture.destroy();
+    expect(animating('7')).toBe(false);
   });
 
   it('plays nothing that is over before the next frame, nor without animations (jsdom)', () => {
