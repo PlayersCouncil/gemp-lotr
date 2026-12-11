@@ -486,11 +486,7 @@ describe('GameSession', () => {
       expect(session.animation()).toBeNull();
       expect(session.busy()).toBe(true);
       vi.advanceTimersByTime(1);
-      expect(session.model().phase).toBe('Maneuver');
-      vi.advanceTimersByTime(499);
-      expect(session.model().phase).toBe('Maneuver');
-      vi.advanceTimersByTime(1);
-      // The decision comes with the last step
+      // Two phases with nothing done between them are one step; the decision comes with the last step
       expect(session.model()).toMatchObject({ phase: 'Archery', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
       expect(session.busy()).toBe(false);
     });
@@ -541,13 +537,13 @@ describe('GameSession', () => {
 
     it('a pause running when the game is read again ends nothing of the new game', () => {
       settings().setActionPause(1);
-      news(phase('Maneuver') + phase('Archery'));
+      news(phase('Maneuver') + bobPlays('9'));
       expect(session.model().phase).toBe('Maneuver');
       expect(session.busy()).toBe(true);
       session.reopen(null);
       backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('3', SEATS + decision()));
       vi.advanceTimersByTime(60_000);
-      expect(session.model().phase).toBeNull();
+      expect(session.model().cards['9']).toBeUndefined();
       expect(session.busy()).toBe(false);
     });
 
@@ -570,7 +566,7 @@ describe('GameSession', () => {
       session.openReplay('x');
       backend
         .expectOne((r) => r.url === '/gemp-lotr-server/replay/x')
-        .flush(`<gameReplay>${phase('Maneuver')}${phase('Archery')}</gameReplay>`);
+        .flush(`<gameReplay>${phase('Maneuver')}${bobPlays('9')}</gameReplay>`);
       session.slower();
       session.slower();
       session.togglePlay();
@@ -578,21 +574,21 @@ describe('GameSession', () => {
       expect(session.model().phase).toBe('Maneuver');
       // Half a second as set, four times as long: 2 s
       vi.advanceTimersByTime(1900);
-      expect(session.model().phase).toBe('Maneuver');
+      expect(session.model().cards['9']).toBeUndefined();
       vi.advanceTimersByTime(200);
-      expect(session.model().phase).toBe('Archery');
+      expect(session.model().cards['9']).toBeDefined();
     });
 
     it('in a game, pauses as set whatever the animation speed', () => {
       try {
         settings().setAnimationSpeed(-2);
         settings().setActionPause(0.5);
-        news(phase('Maneuver') + phase('Archery'));
+        news(phase('Maneuver') + bobPlays('9'));
         expect(session.speed()).toBe(4);
         vi.advanceTimersByTime(400);
-        expect(session.model().phase).toBe('Maneuver');
+        expect(session.model().cards['9']).toBeUndefined();
         vi.advanceTimersByTime(200);
-        expect(session.model().phase).toBe('Archery');
+        expect(session.model().cards['9']).toBeDefined();
       } finally {
         for (const path of ['/', '/gemp-lotr']) document.cookie = `animation-speed=; path=${path}; max-age=0`;
       }

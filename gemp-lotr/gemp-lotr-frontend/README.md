@@ -309,7 +309,8 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   legacy animation queue's durations, times the speed setting) and `GameSession` applies the events one by one by it;
   a replay (`?replayId=`) is played the same way. Besides the animations, the page pauses between the steps one
   answer of the server brings (`nextStep`: each card the other side plays or uses, each move of the game, each effect
-  not a card's own; messages, stats and twilight go with their step), never before the first step or after the last,
+  not a card's own; messages, stats and twilight go with their step; moves of the game with nobody acting between
+  them, such as phases nobody plays in, are one step), never before the first step or after the last,
   for the "Action pause" setting (`GameSettings.actionPause`, the cookie `gempActionPause`: 0 to 2 s in quarter
   seconds, default `DEFAULT_ACTION_PAUSE_SECONDS`); in a game not scaled by the animation speed, in a replay scaled
   as its animations are (the speed setting and its Slower and Faster); also for a spectator, never while the whole

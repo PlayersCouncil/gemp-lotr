@@ -148,14 +148,18 @@ export function eventPauses(event: GameEvent, context: PacingContext): EventPaus
  */
 export type StepKind = 'card' | 'effect' | 'game';
 
-/** The step being shown: what opened it, and the event just before if it was part of a step. */
+/**
+ * The step being shown: what opened it; the last event that was part of a step (its type and kind); and whether that
+ * event was the one just before (`touching`: nothing went with the step since).
+ */
 export interface StepState {
   opened: StepKind | null;
-  last: GameEvent['type'] | null;
+  last: { type: GameEvent['type']; kind: StepKind } | null;
+  touching: boolean;
 }
 
 /** Nothing shown yet: the next step is the first, shown at once. */
-export const NO_STEPS: StepState = { opened: null, last: null };
+export const NO_STEPS: StepState = { opened: null, last: null, touching: false };
 
 /** Who performed a card's event, for the steps: as the server says, or else the card's owner as the page holds it. */
 function performer(event: { participantId: string | null; cardId: string }, context: PacingContext): string | null {
@@ -200,14 +204,18 @@ export function stepOf(event: GameEvent, context: PacingContext): StepKind | nul
 }
 
 /**
- * Whether the page pauses before `event` (the action pause setting), and the steps after it. What one answer of the
- * server brings is shown a step at a time: each card the other side plays or uses, each move of the game (a phase, the
- * fellowship moving, assignments, a skirmish starting or ending) and each effect that isn't a card's own is a step, and
- * the pause comes between two steps, never before the first or after the last (the player's own answer shows at once,
- * and a decision isn't held back). Everything else goes with the step it comes in. Joined to the step before: an event
- * of the same type right after it (the assignments of one decision, wounds dealt at once, cards put into play
- * together), the skirmish's phase right after the skirmish starts, and an effect after a card (what the card did). A
- * decision ends a run of steps; nothing pauses while the game's whole state is applied (`animate` false).
+ * Whether the page pauses before `event` (the action pause setting), and the steps after it. What the server sends is
+ * shown a step at a time: each card the other side plays or uses, each move of the game (a phase, the fellowship
+ * moving, assignments, a skirmish starting or ending) and each effect that isn't a card's own is a step, and the pause
+ * comes between two steps, never before the first (the player's own answer shows at once) or after the last (a
+ * decision isn't held back). Everything else goes with the step it comes in. Joined to the step before:
+ * - an event of the same type right after it (the assignments of one decision, wounds dealt at once, cards put into
+ *   play together);
+ * - a move of the game after a move of the game, whatever went with it between: the game moving on with nobody
+ *   acting (phases nobody plays in, a skirmish starting with its phase, ending with the next) is one step;
+ * - an effect after a card or an effect (what the card did).
+ * A card or effect and a move of the game after it, or a move of the game and a card or effect after it, are two
+ * steps. A decision ends a run of steps; nothing pauses while the game's whole state is applied (`animate` false).
  */
 export function nextStep(
   event: GameEvent,
@@ -216,15 +224,16 @@ export function nextStep(
 ): { pause: boolean; state: StepState } {
   if (!context.animate || event.type === 'D') return { pause: false, state: NO_STEPS };
   const kind = stepOf(event, context);
-  if (kind === null) return { pause: false, state: { ...state, last: null } };
+  if (kind === null) return { pause: false, state: { ...state, touching: false } };
   const joined =
-    state.last === event.type ||
-    (state.last === 'SS' && event.type === 'GPC') ||
+    (state.touching && state.last?.type === event.type) ||
+    (kind === 'game' && state.last?.kind === 'game') ||
     (kind === 'effect' && (state.opened === 'card' || state.opened === 'effect'));
+  const last = { type: event.type, kind };
   if (state.opened === null || joined) {
-    return { pause: false, state: { opened: state.opened ?? kind, last: event.type } };
+    return { pause: false, state: { opened: state.opened ?? kind, last, touching: true } };
   }
-  return { pause: true, state: { opened: kind, last: event.type } };
+  return { pause: true, state: { opened: kind, last, touching: true } };
 }
 
 /** How long a replay leaves a message of so many words up (ms at normal speed). */
