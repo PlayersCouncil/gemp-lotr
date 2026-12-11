@@ -115,6 +115,43 @@ describe('FitCardsDirective', () => {
     expect(cardHeight(box)).toBe('200px');
   });
 
+  it('leaves a box that the fit itself resizes to the next render, never resizing it within its own resize', async () => {
+    // A box as high as its cards: the fit changes the size its observer has just reported
+    const { fixture, box, observer } = await render();
+    vi.spyOn(box, 'getBoundingClientRect').mockImplementation(
+      () => ({ width: 372, height: 2 * (parseFloat(cardHeight(box)) || 200) }) as DOMRect,
+    );
+    observer.resize(372, 400);
+    expect(cardHeight(box)).toBe('');
+    expect((box.children[0] as HTMLElement).style.getPropertyValue('--gd-card-snap')).toBe('');
+    await fixture.whenStable();
+    expect(cardHeight(box)).toBe('125px');
+    // A scrollbar coming or going changes the inside alone
+    let inside = 372;
+    vi.spyOn(box, 'getBoundingClientRect').mockImplementation(() => ({ width: 372, height: 400 }) as DOMRect);
+    vi.spyOn(box, 'clientWidth', 'get').mockImplementation(() => inside);
+    vi.spyOn(box.style, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...args) {
+      inside = 357;
+      return CSSStyleDeclaration.prototype.setProperty.apply(this, args);
+    });
+    observer.resize(1000, 400);
+    expect(cardHeight(box)).toBe('125px');
+    await fixture.whenStable();
+    expect(cardHeight(box)).toBe('197px');
+  });
+
+  it('writes nothing when the fit is applied again with the same values', async () => {
+    const { fixture, box, observer } = await render();
+    observer.resize(372, 472);
+    await fixture.whenStable();
+    const writes = vi.spyOn(box.style, 'setProperty');
+    const removes = vi.spyOn(box.style, 'removeProperty');
+    observer.resize(372, 472);
+    await fixture.whenStable();
+    expect(writes).not.toHaveBeenCalled();
+    expect(removes).not.toHaveBeenCalled();
+  });
+
   it('scales the largest row height by gdFitCardsScale, and sizes again when it changes', async () => {
     properties['--gd-card-fit'] = 'none';
     properties['--gd-card-max-height'] = '150px';
