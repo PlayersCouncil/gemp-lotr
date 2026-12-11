@@ -411,6 +411,7 @@ export class GameSession {
           replay: this.replaying(),
           spectator: model.spectator,
           bottom: model.participantId,
+          has: (cardId: string) => model.cards[cardId] !== undefined,
         };
         item.pauses = eventPauses(item.event, context);
         const step = nextStep(item.event, context, item.fresh ? NO_STEPS : this.steps);

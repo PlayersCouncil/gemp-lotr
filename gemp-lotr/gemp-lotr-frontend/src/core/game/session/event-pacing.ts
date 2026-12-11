@@ -44,6 +44,12 @@ export interface PacingContext {
   spectator: boolean;
   /** The participant at the bottom of the table. */
   bottom: string | null;
+  /**
+   * Whether the page has the card: it was sent to the player and is still in the game as the page holds it (on the
+   * table, in a pile, in the hand). The legacy page flashed an activated card only when it had a div for it, and it
+   * made one for every card it was sent.
+   */
+  has: (cardId: string) => boolean;
 }
 
 /** Zones a card put into play doesn't fly into (piles and the hand). */
@@ -89,7 +95,8 @@ export function eventPauses(event: GameEvent, context: PacingContext): EventPaus
             },
           ];
     case 'CA':
-      return others(event.participantId)
+      // A trigger of a card the player wasn't sent (the opponent's hand or deck, a closed discard pile) shows nothing
+      return others(event.participantId) && context.has(event.cardId)
         ? [{ animation: { kind: 'activate', cardId: event.cardId }, duration: DURATIONS.cardActivated, when: 'after' }]
         : [];
     case 'EP':
@@ -152,6 +159,8 @@ export function stepOf(event: GameEvent, context: PacingContext): StepKind | nul
     case 'PCIP':
       return others(event.participantId) && !NO_FLIGHT.includes(event.zone ?? '') ? 'card' : null;
     case 'CA':
+      // A card the page doesn't have shows nothing: no step either
+      return others(event.participantId) && context.has(event.cardId) ? 'card' : null;
     case 'EP':
     case 'CAC':
       return others(event.participantId) ? 'card' : null;
