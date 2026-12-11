@@ -345,7 +345,7 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   choose from, sized to their cards as a revealed hand's is: `gdCardWindow`) and a card's menu of actions, `dialogs/` the pile dialogs, the end-of-game feedback dialog and the
   dialog for a game that can't go on (no connection, not logged in, ...). `table/gd-game-animation` plays the event
   holding the page, `table/gdReorder` moves a card dragged sideways in its row, `table/gdCardHints` shows a card named
-  in a text, `panel/gd-game-replay` has the replay's buttons.
+  in a text (and zooms it under the mouse, as the panels' `gdCardHover` does: `table/card-name-hover.ts`), `panel/gd-game-replay` has the replay's buttons.
 - **Theme.** The game page has its own choice (`gempGameTheme` cookie, `PAGE_THEMES` in `theme.service.ts`); a player
   who hasn't chosen gets `modern` (the owner, 2026-11-16), one who chose `classic` keeps it. Its colours are the
   `--theme-game-*` values of `themes.css`.
