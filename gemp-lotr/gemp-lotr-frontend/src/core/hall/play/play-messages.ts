@@ -103,8 +103,13 @@ export const BOT_BLURB =
   "Please report a bug for any matches where you encounter a crash or other concession by the bot.  But don't bother " +
   'reporting bad gameplay; we already know they are dumb. :)';
 export const CHOOSE_BOT = 'Choose Bot:';
-/** The bots to choose from, weakest first: the server's account name for each (BotProfile.java) and how it is listed. */
-export const BOTS: readonly { readonly name: string; readonly label: string }[] = [
+/** A bot to choose: the server's account name for it (BotProfile.java) and how it is listed. */
+export interface BotChoice {
+  readonly name: string;
+  readonly label: string;
+}
+/** The bots to choose from, weakest first. There is always one: the first is the one chosen to start with. */
+export const BOTS: readonly [BotChoice, ...BotChoice[]] = [
   { name: '~Snaga-bot', label: 'Snaga - Pathetic' },
   { name: '~Goblin-bot', label: 'Goblin - Easy' },
   { name: '~Uruk-bot', label: 'Uruk - Medium' },
