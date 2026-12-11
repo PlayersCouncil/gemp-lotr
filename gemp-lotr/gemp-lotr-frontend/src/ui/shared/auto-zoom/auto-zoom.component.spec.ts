@@ -199,7 +199,7 @@ describe('AutoZoomComponent', () => {
     const shown: (string | null)[] = [];
     for (const presentation of ['animated', 'static', 'none'] as const) {
       const source = {};
-      hover.enter(source, { ...card('1_12*'), foilImage: foilOverlayImage(presentation) }, box);
+      hover.enter(source, { ...card('1_12*'), foilImage: foilOverlayImage(presentation) }, () => box);
       step(HOVER_DELAY_MS);
       shown.push(zoom.querySelector<HTMLImageElement>('img.gd-zoom__foil')?.getAttribute('src') ?? null);
       expect(zoom.hasAttribute('data-foil')).toBe(presentation !== 'none');
