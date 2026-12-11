@@ -11,7 +11,11 @@ export interface CardBox {
 
 export interface HoveredCard {
   card: CardView;
-  box: CardBox;
+  /**
+   * Where it is on the screen now: measured when its zoom shows, half a second after the mouse came onto it (its row may
+   * have moved meanwhile), as the legacy AutoZoom measured it.
+   */
+  measure: () => CardBox;
   /** Whatever reported it (the card component): its card view can be recomputed while it is hovered. */
   source: object;
 }
@@ -33,8 +37,8 @@ export class CardHover {
    */
   readonly animating = signal<(card: CardView) => boolean>(() => false);
 
-  enter(source: object, card: CardView, box: CardBox): void {
-    this.hovered.set({ card, box, source });
+  enter(source: object, card: CardView, measure: () => CardBox): void {
+    this.hovered.set({ card, measure, source });
   }
 
   leave(source: object): void {

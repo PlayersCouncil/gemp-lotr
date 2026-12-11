@@ -55,7 +55,7 @@ describe('AutoZoomComponent', () => {
     expect(zoom.hidden).toBe(true);
     expect(zoom.getAttribute('aria-hidden')).toBe('true');
     const source = {};
-    hover.enter(source, card('1_12'), box);
+    hover.enter(source, card('1_12'), () => box);
     step(HOVER_DELAY_MS - 1);
     expect(zoom.hidden).toBe(true);
     step(1);
@@ -69,20 +69,42 @@ describe('AutoZoomComponent', () => {
     expect(zoom.hidden).toBe(true);
   });
 
+  it('places the zoom from where the card is when it shows, not where it was when the mouse came onto it', () => {
+    const { zoom, step } = render();
+    const moved = { left: 400, top: 100, right: 500, bottom: 240 };
+    const left = () => zoom.style.getPropertyValue('--gd-zoom-left');
+    // Where a card resting there is zoomed
+    const still = {};
+    hover.enter(still, card('1_12'), () => moved);
+    step(HOVER_DELAY_MS);
+    const there = left();
+    hover.leave(still);
+    step(HOVER_COOLDOWN_MS);
+    // A card that moves there while the mouse rests on it (its row reflowed)
+    let now = box;
+    hover.enter({}, card('1_12'), () => now);
+    step(HOVER_DELAY_MS / 2);
+    now = moved;
+    step(HOVER_DELAY_MS / 2);
+    expect(zoom.hidden).toBe(false);
+    expect(left()).toBe(there);
+    expect(there).not.toBe('185px');
+  });
+
   it('shows the next card at once soon after, and waits again after the cooldown', () => {
     const { zoom, step } = render();
     const a = {};
     const b = {};
-    hover.enter(a, card('1_12'), box);
+    hover.enter(a, card('1_12'), () => box);
     step(HOVER_DELAY_MS);
     hover.leave(a);
     step(HOVER_COOLDOWN_MS - 1);
-    hover.enter(b, card('1_13'), box);
+    hover.enter(b, card('1_13'), () => box);
     step();
     expect(zoom.querySelector<HTMLImageElement>('img')!.src).toContain('LOTR-EN01S013');
     hover.leave(b);
     step(HOVER_COOLDOWN_MS);
-    hover.enter(a, card('1_12'), box);
+    hover.enter(a, card('1_12'), () => box);
     step();
     expect(zoom.hidden).toBe(true);
   });
@@ -90,13 +112,13 @@ describe('AutoZoomComponent', () => {
   it('hides on a mouse press, when turned off and while the card information is open', () => {
     const { zoom, step } = render();
     const source = {};
-    hover.enter(source, card('1_12'), box);
+    hover.enter(source, card('1_12'), () => box);
     step(HOVER_DELAY_MS);
     hover.press();
     step();
     expect(zoom.hidden).toBe(true);
 
-    hover.enter(source, card('1_12'), box);
+    hover.enter(source, card('1_12'), () => box);
     step();
     setting.enabled.set(false);
     step(HOVER_DELAY_MS);
@@ -104,7 +126,7 @@ describe('AutoZoomComponent', () => {
     setting.enabled.set(true);
 
     TestBed.inject(CardInfoService).show(card('1_1'));
-    hover.enter({}, card('1_12'), box);
+    hover.enter({}, card('1_12'), () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.hidden).toBe(true);
   });
@@ -113,7 +135,7 @@ describe('AutoZoomComponent', () => {
     const { zoom, step } = render();
     const moving = card('1_12');
     hover.animating.set((shown) => shown === moving);
-    hover.enter({}, moving, box);
+    hover.enter({}, moving, () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.hidden).toBe(true);
     hover.animating.set(() => false);
@@ -121,13 +143,13 @@ describe('AutoZoomComponent', () => {
     expect(zoom.hidden).toBe(true);
 
     // Zoomed when its animation starts: the zoom goes; another card still zooms
-    hover.enter({}, moving, box);
+    hover.enter({}, moving, () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.hidden).toBe(false);
     hover.animating.set((shown) => shown === moving);
     step();
     expect(zoom.hidden).toBe(true);
-    hover.enter({}, card('1_13'), box);
+    hover.enter({}, card('1_13'), () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.querySelector<HTMLImageElement>('img')!.src).toContain('LOTR-EN01S013');
   });
@@ -135,7 +157,7 @@ describe('AutoZoomComponent', () => {
   it('does not zoom the card still under the mouse when the card information closes', () => {
     const { zoom, step } = render();
     const info = TestBed.inject(CardInfoService);
-    hover.enter({}, card('1_12'), box);
+    hover.enter({}, card('1_12'), () => box);
     info.show(card('1_12'));
     step(HOVER_DELAY_MS);
     info.close();
@@ -150,7 +172,7 @@ describe('AutoZoomComponent', () => {
     step();
     info.close();
     step();
-    hover.enter({}, card('1_13'), box);
+    hover.enter({}, card('1_13'), () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.hidden).toBe(false);
   });
@@ -162,7 +184,7 @@ describe('AutoZoomComponent', () => {
     const hidePopover = vi.fn(() => (open = false));
     Object.assign(zoom, { showPopover, hidePopover, matches: () => open });
     const source = {};
-    hover.enter(source, card('1_12'), box);
+    hover.enter(source, card('1_12'), () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.getAttribute('popover')).toBe('manual');
     expect(showPopover).toHaveBeenCalledOnce();
@@ -173,7 +195,7 @@ describe('AutoZoomComponent', () => {
 
   it("draws the card's overlay over it", () => {
     const { zoom, step } = render();
-    hover.enter({}, { ...card('1_12'), overlayImage: 'https://example.com/modifier.jpg' }, box);
+    hover.enter({}, { ...card('1_12'), overlayImage: 'https://example.com/modifier.jpg' }, () => box);
     step(HOVER_DELAY_MS);
     expect(zoom.querySelector<HTMLImageElement>('img.gd-zoom__overlay')!.src).toBe('https://example.com/modifier.jpg');
   });
@@ -185,7 +207,7 @@ describe('AutoZoomComponent', () => {
       step();
     };
     const source = {};
-    hover.enter(source, card('1_12'), box);
+    hover.enter(source, card('1_12'), () => box);
     step(HOVER_DELAY_MS);
     shift();
     expect(zoom.dataset['flipped']).toBe('back');
@@ -195,7 +217,7 @@ describe('AutoZoomComponent', () => {
     shift();
     expect(zoom.hasAttribute('data-flipped')).toBe(false);
     shift();
-    hover.enter(source, card('1_13'), box);
+    hover.enter(source, card('1_13'), () => box);
     step();
     expect(zoom.hasAttribute('data-flipped')).toBe(false);
     // Held down, Shift flips once
@@ -207,7 +229,7 @@ describe('AutoZoomComponent', () => {
   it('leaves the card as it is on Shift when flipOnShift is off (the legacy game page)', () => {
     const { fixture, zoom, step } = render();
     fixture.componentRef.setInput('flipOnShift', false);
-    hover.enter({}, card('1_12'), box);
+    hover.enter({}, card('1_12'), () => box);
     step(HOVER_DELAY_MS);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
     step();

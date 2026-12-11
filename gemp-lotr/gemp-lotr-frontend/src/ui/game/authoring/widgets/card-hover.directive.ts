@@ -31,9 +31,11 @@ export class CardHoverDirective {
 
   protected entered(event: PointerEvent): void {
     if (event.pointerType !== 'mouse' || !this.hover || !this.views || this.blueprintId() === '') return;
-    const { left, top, right, bottom } = this.host.getBoundingClientRect();
     const card = this.views.create({ ref: { hint: true }, blueprintId: this.blueprintId(), zone: 'SPECIAL' });
-    this.hover.enter(this, card, { left, top, right, bottom });
+    this.hover.enter(this, card, () => {
+      const { left, top, right, bottom } = this.host.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
   }
 
   protected left(): void {

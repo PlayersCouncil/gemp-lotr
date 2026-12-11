@@ -20,7 +20,8 @@ import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardPictures } from '../../../core/cards/card-pictures.service';
 import { AutoZoomSetting } from '../../../core/platform/auto-zoom-setting';
-import { CardHover, HoveredCard } from '../../../core/cards/card-hover.service';
+import { CardBox, CardHover, HoveredCard } from '../../../core/cards/card-hover.service';
+import { CardView } from '../../../core/cards/card-view';
 import { NoImageCardComponent } from '../no-image-card/no-image-card.component';
 import { pageRight } from '../page-room';
 import { zoomPlacement } from './zoom-placement';
@@ -102,8 +103,8 @@ export class AutoZoomComponent {
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
 
-  /** The hovered card being shown large. */
-  private readonly shown = signal<HoveredCard | null>(null);
+  /** The hovered card being shown large, and where it was on the screen when it was shown. */
+  private readonly shown = signal<{ card: CardView; box: CardBox } | null>(null);
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private cooldownTimer: ReturnType<typeof setTimeout> | null = null;
   /** Within the cooldown after a zoom: the next card zooms at once. */
@@ -211,16 +212,21 @@ export class AutoZoomComponent {
   private cardEntered(hovered: HoveredCard): void {
     this.abortCooldownTimer();
     if (this.hoverValid) {
-      this.shown.set(hovered);
+      this.show(hovered);
     } else {
       this.shown.set(null);
       this.abortHoverTimer();
       this.hoverTimer = setTimeout(() => {
         this.hoverTimer = null;
         this.hoverValid = true;
-        this.shown.set(this.hover.hovered());
+        this.show(this.hover.hovered());
       }, HOVER_DELAY_MS);
     }
+  }
+
+  /** Shows a hovered card, placed from where it is now. */
+  private show(hovered: HoveredCard | null): void {
+    this.shown.set(hovered && { card: hovered.card, box: hovered.measure() });
   }
 
   /** The mouse left the card (or the zoom was turned off, or the card information opened). */

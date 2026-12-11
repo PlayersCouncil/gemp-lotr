@@ -326,7 +326,7 @@ describe('CardComponent', () => {
       } as DOMRect);
       el.dispatchEvent(pointer('pointerenter'));
       expect(hover.hovered()?.card).toEqual(CARD);
-      expect(hover.hovered()?.box).toEqual({ left: 1, top: 2, right: 3, bottom: 4 });
+      expect(hover.hovered()?.measure()).toEqual({ left: 1, top: 2, right: 3, bottom: 4 });
       const presses = hover.presses();
       el.dispatchEvent(pointer('pointerdown'));
       expect(hover.presses()).toBe(presses + 1);
@@ -346,12 +346,12 @@ describe('CardComponent', () => {
       const plain = (await render()).el;
       vi.spyOn(plain, 'getBoundingClientRect').mockReturnValue(box);
       plain.dispatchEvent(pointer('pointerenter'));
-      expect(hover.hovered()?.box).toEqual({ left: 1, top: 2.4, right: 3, bottom: 4.6 });
+      expect(hover.hovered()?.measure()).toEqual({ left: 1, top: 2.4, right: 3, bottom: 4.6 });
 
       const rounded = (await render({ wholePixels: true })).el;
       vi.spyOn(rounded, 'getBoundingClientRect').mockReturnValue(box);
       rounded.dispatchEvent(pointer('pointerenter'));
-      expect(hover.hovered()?.box).toEqual({ left: 1, top: 2, right: 3, bottom: 5 });
+      expect(hover.hovered()?.measure()).toEqual({ left: 1, top: 2, right: 3, bottom: 5 });
     });
 
     it('ignores touch and pen, which do not hover', async () => {
