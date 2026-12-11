@@ -26,6 +26,8 @@ export interface CardView<Ref = unknown> {
   count: number | null;
   /** An RTMD meta-site's modifier, drawn over the lower part of its position card. */
   overlayImage: string | null;
+  /** Drawn face down (a game's hindered card): `imageUrl` is its back, and its large views show its front. */
+  faceDown?: boolean;
   /** The theme puts this card on whole pixels on screen, so what is placed beside it rounds its edges too. */
   wholePixels?: boolean;
 }

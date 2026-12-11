@@ -116,6 +116,18 @@ describe('CardInfoComponent', () => {
     expect(dialog.querySelector('.gd-card-info__card')!.hasAttribute('data-flipped')).toBe(false);
   });
 
+  it("opens a card drawn face down (a game's hindered card) on its front, and flips it to its back", async () => {
+    const { fixture, dialog, click } = await render();
+    const back = testPicture('EN/00/LOTR-EN00S000.0_card.jpg');
+    info.show({ ...CARD, blueprintId: '1_7', imageUrl: back, faceDown: true });
+    await fixture.whenStable();
+    const card = dialog.querySelector<HTMLElement>('.gd-card-info__card')!;
+    expect(card.querySelector('img')!.src).toBe(testPicture('EN/01/LOTR-EN01S007.0_card.jpg'));
+    await click('.gd-card-info__flip');
+    expect(card.dataset['flipped']).toBe('back');
+    expect(card.querySelector('img')!.src).toBe(back);
+  });
+
   it("closes on a click anywhere else, but not on the link or the slider, nor a meta-site modifier's card", async () => {
     const { fixture, click } = await render();
     info.show(META_SITE_MODIFIER);

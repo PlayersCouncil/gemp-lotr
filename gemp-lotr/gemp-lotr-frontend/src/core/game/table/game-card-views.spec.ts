@@ -84,6 +84,11 @@ describe('GameCardViews', () => {
     expect(view.overlayImage).toBeNull();
   });
 
+  it('says that a hindered card is drawn face down, so its large views can show its front', () => {
+    expect(views.of(card('1', '1_7', { hindered: true })).faceDown).toBe(true);
+    expect(views.of(card('2', '1_7')).faceDown).toBeFalsy();
+  });
+
   it('draws a card again once the pre-game setup names it, the same view while nothing changes', () => {
     const before = views.of(card('1', '91_1'));
     expect(views.of(card('1', '91_1'))).toBe(before);

@@ -1,4 +1,5 @@
 import { CardImage } from './card-image.service';
+import { CardView } from './card-view';
 
 /** What a large card view shows. */
 export interface CardDisplayData {
@@ -48,4 +49,13 @@ export function asDrawn(
   card: { imageUrl: string; overlayImage: string | null },
 ): CardDisplayData {
   return card.overlayImage ? { ...data, image: card.imageUrl } : data;
+}
+
+/**
+ * The picture a card's large view (its information, the phone's card sheet) opens on: the page's own picture for the
+ * card where it gave one (PC Errata's original of a revised card, an RTMD meta-site's visual card), else the card's.
+ * A card drawn face down (a game's hindered card) shows its front, flipping to its back, as game.html's did.
+ */
+export function largeImage(card: Pick<CardView, 'imageUrl' | 'faceDown'>, image: CardImage): string {
+  return card.faceDown ? image.imageUrl : card.imageUrl || image.imageUrl;
 }

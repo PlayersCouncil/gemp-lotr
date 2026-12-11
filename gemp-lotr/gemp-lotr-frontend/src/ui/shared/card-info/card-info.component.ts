@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { parseBlueprint } from '../../../core/cards/card-blueprint';
-import { asDrawn, cardDisplayData } from '../../../core/cards/card-display';
+import { asDrawn, cardDisplayData, largeImage } from '../../../core/cards/card-display';
 import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardPictures } from '../../../core/cards/card-pictures.service';
@@ -165,10 +165,9 @@ export class CardInfoComponent {
     }
     const image = this.images.resolve(card.blueprintId, card.zone);
     return {
-      // the card's own picture when the page gave it one (PC Errata's original of a revised card), as drawn
       data: {
         ...asDrawn(cardDisplayData(image, card.overlayImage), card),
-        image: card.imageUrl || image.imageUrl,
+        image: largeImage(card, image),
         name: card.name ?? image.name,
       },
       wikiUrl: image.wikiUrl,
