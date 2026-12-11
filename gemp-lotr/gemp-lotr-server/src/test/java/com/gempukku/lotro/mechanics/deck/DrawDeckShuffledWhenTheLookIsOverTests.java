@@ -267,10 +267,7 @@ public class DrawDeckShuffledWhenTheLookIsOverTests
 
 		assertInZone(Zone.FREE_CHARACTERS, aragorn);
 		assertEquals(shuffles, scn.GetFreepsDeckShuffleCount());
-		// Aragorn's 4 is the whole of the 4: the player is asked only to press DONE, and once he has, the game
-		// goes on to the other player's starting fellowship
-		assertTrue(scn.FreepsIsAskedOnlyToConfirm());
-		scn.FreepsConfirm();
+		// The game has gone on to the other player's starting fellowship
 		assertTrue(scn.ShadowDecisionAvailable("Starting fellowship"));
 	}
 }

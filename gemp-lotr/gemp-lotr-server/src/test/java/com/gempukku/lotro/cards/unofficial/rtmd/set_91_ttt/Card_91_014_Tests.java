@@ -128,10 +128,8 @@ public class Card_91_014_Tests
 		assertTrue(scn.FreepsHasCardChoiceAvailable(merry));
 		scn.FreepsChooseCard(merry);
 
-		// No more companions fit under 3: nothing more is offered, and the player is asked only to press DONE.
-		// Once he has, the other player is asked for his starting fellowship.
-		assertTrue(scn.FreepsIsAskedOnlyToConfirm());
-		scn.FreepsConfirm();
+		// No more companions fit under 3: the choice is over, and the other player is asked for his starting
+		// fellowship
 		assertFalse(scn.FreepsDecisionAvailable("Starting fellowship"));
 		assertTrue(scn.ShadowDecisionAvailable("Starting fellowship"));
 	}

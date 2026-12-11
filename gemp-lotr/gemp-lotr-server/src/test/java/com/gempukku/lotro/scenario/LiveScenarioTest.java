@@ -1411,11 +1411,11 @@ public class LiveScenarioTest {
     /**
      * Taking a game back builds the scenario's game again from its journal, as picking it up at a checkpoint does.
      * The kinds of scenario that came after that was written have to come back the same way: a two-sided game that
-     * begins down the path with the person in the second seat, and a game that plays its own opening.
+     * begins down the path, with the person in either seat.
      */
     @Test
-    public void AGameBegunLateOrFromItsOwnOpeningCanBeTakenBack() throws Exception {
-        for (String fixture : List.of("two-sided-second", "two-sided-first", "real-opening")) {
+    public void AGameBegunLateCanBeTakenBack() throws Exception {
+        for (String fixture : List.of("two-sided-second", "two-sided-first")) {
             ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/" + fixture + ".hjson").toPath(),
                     StandardCharsets.UTF_8));
             LiveScenario scenario = live(def);
@@ -1424,11 +1424,8 @@ public class LiveScenarioTest {
             Client client = new Client(mediator);
             client.connect();
 
-            //The person's third decision is where the game will be taken back to; they answer it and two more.  (In
-            // the game's own opening that decision is a pick for the starting fellowship, which can be gone back to
-            // only until the hands are dealt, and the bid and the choice of seat never: so there it is taken back at
-            // once.)
-            int answers = fixture.equals("real-opening") ? 3 : 5;
+            //The person's third decision is where the game will be taken back to; they answer it and two more
+            int answers = 5;
             int answered = 0, backTo = -1, stepThen = -1, subThen = -1;
             for (int i = 0; i < 200 && answered < answers; i++) {
                 client.await();
@@ -1471,5 +1468,42 @@ public class LiveScenarioTest {
             assertEquals(fixture, "complete", client.end.getString("result"));
             assertEquals(fixture, List.of(), again.Problems());
         }
+    }
+
+    /**
+     * In a game that plays its own opening, the bid and the choice of seat are never gone back to, and a pick for a
+     * starting fellowship only until the hands are dealt.  The person's pick in real-opening, Aragorn at 4, is the
+     * whole of the 4: nothing more can go into the fellowship, so it is complete at once; the other player has no
+     * companion to play, and the hands are dealt.  So nothing in that opening is left to take back.
+     */
+    @Test
+    public void InAGameThatPlaysItsOwnOpeningAPickThatHasTheHandsDealtIsNotTakenBack() throws Exception {
+        ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/real-opening.hjson").toPath(),
+                StandardCharsets.UTF_8));
+        LiveScenario scenario = live(def);
+        LotroGameMediator mediator = start(scenario);
+        String human = scenario.HumanPlayer();
+        Client client = new Client(mediator);
+        client.connect();
+
+        //The bid, the choice of seat, and the pick
+        int answered = 0, pick = -1;
+        for (int i = 0; i < 200 && answered < 3; i++) {
+            client.await();
+            assertNull("real-opening ended early", client.end);
+            if (client.decision != null) {
+                answered++;
+                if (answered == 3)
+                    pick = mediator.journalSize();
+            }
+            playOn(scenario, client);
+        }
+        assertEquals(3, answered);
+
+        assertEquals(List.of(), mediator.getRestorePoints(human));
+        LotroGameMediator.UndoReply reply = mediator.requestUndo(human, pick);
+        assertEquals(reply.message(), "refused", reply.status());
+        assertNull(mediator.getPendingUndo());
+        assertTrue(mediator.journalSize() > pick);
     }
 }

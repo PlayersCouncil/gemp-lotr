@@ -1,6 +1,7 @@
 package com.gempukku.lotro.game;
 
 import com.gempukku.lotro.common.Zone;
+import com.gempukku.lotro.logic.decisions.ArbitraryCardsSelectionDecision;
 import com.gempukku.lotro.logic.decisions.CardsSelectionDecision;
 import org.junit.Test;
 
@@ -24,16 +25,19 @@ public class UndoWordingTest {
 
     @Test
     public void WhatWasDoneIsSaidInAFewWords() {
-        MediatorSitting sitting = new MediatorSitting(Boards.ONE_COMPANION, Boards.ONE_COMPANION);
+        MediatorSitting sitting = new MediatorSitting(Boards.TWO_COMPANIONS, Boards.TWO_COMPANIONS);
         String first = sitting.toStartingFellowships();
+        String offered = ((ArbitraryCardsSelectionDecision) sitting.mediator.awaitingDecision(first)).getPhysicalCards()
+                .iterator().next().getBlueprint().getTitle();
         sitting.pick(first);
-        assertEquals("Played Merry", latest(sitting, first).label());
-        sitting.pressDone(first);
+        assertEquals("Played " + offered, latest(sitting, first).label());
+        //The other hobbit still fits: DONE is pressed with room left
+        sitting.answer(first, "");
         assertEquals("Pressed DONE", latest(sitting, first).label());
 
         String second = sitting.other(first);
         sitting.pick(second);
-        sitting.pressDone(second);
+        sitting.pick(second);
         sitting.answer(first, "0");
         sitting.answer(second, "0");
         String fellowship = sitting.asked();
@@ -84,7 +88,7 @@ public class UndoWordingTest {
 
     @Test
     public void WhyAPlaceIsNotOnesOwnToUndoIsSaidByKindAndNeverByCard() {
-        MediatorSitting sitting = new MediatorSitting(Boards.ONE_COMPANION, Boards.ONE_COMPANION);
+        MediatorSitting sitting = new MediatorSitting(Boards.TWO_COMPANIONS, Boards.TWO_COMPANIONS);
         String first = sitting.toStartingFellowships();
         String second = sitting.other(first);
         int picked = sitting.mediator.journalSize();
@@ -92,19 +96,19 @@ public class UndoWordingTest {
         assertEquals(List.of(), sitting.mediator.assessRevert(first, picked).reasons());
 
         //The other player's card on the table: one choice of theirs to make again, and a card of theirs seen
-        sitting.pressDone(first);
+        sitting.answer(first, "");
         sitting.pick(second);
         assertEquals(List.of("Hidden information revealed: opponent's card seen", "Opponent replays 1 choice"),
                 sitting.mediator.assessRevert(first, picked).reasons());
 
         //The hands dealt: cards drawn as well, and the decks shuffled for it
-        sitting.pressDone(second);
+        sitting.answer(second, "");
         List<String> reasons = sitting.mediator.assessRevert(first, picked).reasons();
         assertTrue(reasons.toString(), reasons.get(0).startsWith("Hidden information revealed: "));
         assertTrue(reasons.toString(), reasons.get(0).contains("card drawn") && reasons.get(0).contains("opponent's card seen"));
         assertTrue(reasons.toString(), reasons.contains("Opponent replays 2 choices"));
         assertTrue(reasons.toString(), reasons.contains("Deck shuffled"));
         for (String reason : reasons)
-            assertFalse(reason, reason.contains("Merry") || reason.contains("Frodo") || reason.contains(first) || reason.contains(second));
+            assertFalse(reason, reason.contains("Merry") || reason.contains("Pippin") || reason.contains("Frodo") || reason.contains(first) || reason.contains(second));
     }
 }
