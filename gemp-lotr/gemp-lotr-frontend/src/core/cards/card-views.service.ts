@@ -27,13 +27,14 @@ export interface CardViewSpec<Ref> {
 }
 
 /**
- * Builds the CardView of every card a page shows, from its blueprint. Per page (provideCardInteractions), since the foil
- * setting is read when the page opens.
+ * Builds the CardView of every card a page shows, from its blueprint. Per page (provideCardInteractions). The foil
+ * setting is read as each view is built: a card drawn after the setting changes uses the new one, as on the legacy
+ * page (Card.getFoilPresentation, read as each card's div was made).
  */
 @Injectable()
 export class CardViews {
   private readonly images = inject(CardImageService);
-  private readonly foilImage = inject(FoilSetting).overlayImage();
+  private readonly foil = inject(FoilSetting);
 
   create<Ref>(spec: CardViewSpec<Ref>): CardView<Ref> {
     const image = this.images.resolve(spec.blueprintId, spec.zone);
@@ -46,7 +47,7 @@ export class CardViews {
       name: image.name,
       horizontal: image.horizontal,
       errata: !spec.noErrata && image.errata,
-      foilImage: !spec.noFoil && image.foil ? this.foilImage : null,
+      foilImage: !spec.noFoil && image.foil ? this.foil.overlayImage() : null,
       border: spec.border ?? !image.pack,
       count: spec.count ?? null,
       overlayImage: spec.overlayBlueprintId ? this.images.imageUrl(spec.overlayBlueprintId) : null,

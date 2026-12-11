@@ -313,7 +313,6 @@ describe('the game on a phone (G7)', () => {
 
     await click('[data-phone="menu"]');
     await click('[data-menu="settings"]');
-    expect(el.querySelector('[data-setting="skipConfirmations"]')).not.toBeNull();
     const decline = el.querySelector<HTMLInputElement>('[data-setting="undoAutoDecline"]')!;
     decline.checked = true;
     decline.dispatchEvent(new Event('change'));
@@ -390,9 +389,18 @@ describe('the game on a phone (G7)', () => {
     expect(phone.cardSize()).toBe(120);
     await slide('animation-slider', '-2');
     expect(settings.animationSpeed()).toBe(-2);
+    await slide('actionPause', '1.75');
+    expect(settings.actionPause()).toBe(1.75);
+    const pause = el.querySelector('[data-setting="actionPause"]');
+    expect(pause?.getAttribute('aria-valuetext')).toBe('1.75 s');
+    expect(pause?.nextElementSibling?.textContent?.trim()).toBe('1.75 s');
     const oldStack = settings.oldStackVisuals();
     await toggle('use-old-stack-checkbox');
     expect(settings.oldStackVisuals()).toBe(!oldStack);
+    expect(el.querySelector<HTMLInputElement>('[data-setting="foilPresentation"][value="static"]')?.checked).toBe(true);
+    el.querySelector('[data-setting="foilPresentation"][value="animated"]')?.dispatchEvent(new Event('change'));
+    await stable();
+    expect(settings.foilPresentation()).toBe('animated');
     const space = el.querySelector<HTMLInputElement>('[data-setting="underButton"][value="space"]');
     space?.dispatchEvent(new Event('change'));
     await stable();
@@ -415,6 +423,8 @@ describe('the game on a phone (G7)', () => {
       'gempGameMoveSound',
       'gempGameCardSize',
       'gempChatNewestFirst',
+      'gempActionPause',
+      'foilPresentation',
     ]) {
       for (const path of ['/', '/gemp-lotr', '/gemp-lotr-server'])
         document.cookie = `${name}=; path=${path}; max-age=0`;
@@ -1135,7 +1145,9 @@ describe('the game on a phone (G7)', () => {
   });
 
   it('shows a replay before it plays: its controls in the divider, and plays it from there', async () => {
+    // The fastest pacing: no pause between the replay's steps either
     document.cookie = 'animation-speed=4; path=/';
+    document.cookie = 'gempActionPause=0; path=/';
     const { el, stable } = await open('', { query: '?replayId=alice$abc' });
     backend
       .expectOne((r) => r.url === '/gemp-lotr-server/replay/alice$abc')
@@ -1176,6 +1188,7 @@ describe('the game on a phone (G7)', () => {
     expect(el.querySelector('gd-game-replay')?.hasAttribute('data-playing')).toBe(false);
     expect(el.querySelector('[data-game="twilight"]')?.textContent).toContain('3');
     document.cookie = 'animation-speed=; path=/; max-age=0';
+    document.cookie = 'gempActionPause=; path=/; max-age=0';
   });
 
   it('buzzes and plays a sound when a decision comes, unless turned off', async () => {

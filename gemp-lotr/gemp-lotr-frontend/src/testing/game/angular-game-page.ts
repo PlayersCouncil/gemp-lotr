@@ -88,8 +88,10 @@ export async function openAngularGamePage(server: FakeGameServer): Promise<Angul
       { provide: PAGE_QUERY_STRING, useValue: `?gameId=${server.gameId}` },
     ],
   });
-  // As in the browser check and the legacy page's jsdom tests: the fastest animations
+  // As in the browser check and the legacy page's jsdom tests: the fastest animations; and no pause between the
+  // steps of an answer, which the legacy page doesn't have
   document.cookie = 'animation-speed=4; path=/';
+  document.cookie = 'gempActionPause=0; path=/';
   // As the login guard does before the page opens
   TestBed.inject(PlayerInfo).load().subscribe();
   const fixture = TestBed.createComponent(GamePageComponent);
@@ -112,6 +114,7 @@ export async function openAngularGamePage(server: FakeGameServer): Promise<Angul
       // (the speed set above is this page's only: the spec that runs after this one in the same window reads the
       // player's settings afresh)
       document.cookie = 'animation-speed=; path=/; max-age=0';
+      document.cookie = 'gempActionPause=; path=/; max-age=0';
     },
   };
   fixture.detectChanges();

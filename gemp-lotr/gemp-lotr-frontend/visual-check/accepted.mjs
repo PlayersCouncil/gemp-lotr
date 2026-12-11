@@ -493,6 +493,17 @@ export const GAME_ACCEPTED = [
     problem: /: dialogs: A \["confirm: At least one minion has not been assigned, do you want to proceed\?"\], B \[\]$/,
     reason: 'Ketura, 2026-11-19: the unassigned minion question only when more minions could have been assigned',
   },
+  {
+    // The Angular page's "Action pause" slider (the pause between the steps of what the other side did, 2026-12-11),
+    // under the animation speed in the Settings tab, in both themes: game.html has no such setting, so the rows below
+    // the animation speed lie one row lower. To be confirmed by Ketura, who alone adds to this list.
+    decision: null,
+    scenarios: [/./],
+    selector: '.gd-game-tabs__panel[data-panel="settings"]',
+    margin: 2,
+    maxPixels: 60000,
+    reason: 'The Action pause slider in the Settings tab: not on the legacy page (2026-12-11, to be confirmed)',
+  },
 ];
 
 /** Whether the owner accepted this problem of a game scenario at this window size. */

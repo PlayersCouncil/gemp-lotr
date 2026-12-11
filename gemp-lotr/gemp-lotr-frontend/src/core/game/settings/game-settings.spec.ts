@@ -1,6 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { SettingCookies } from '../../platform/setting-cookies';
-import { COOKIES, GameSettings, SERVER_COOKIE_PATH, UNDER_BUTTON_COOKIE } from './game-settings';
+import {
+  ACTION_PAUSE_COOKIE,
+  COOKIES,
+  DEFAULT_ACTION_PAUSE_SECONDS,
+  GameSettings,
+  SERVER_COOKIE_PATH,
+  UNDER_BUTTON_COOKIE,
+} from './game-settings';
 
 class FakeCookies {
   readonly values = new Map<string, string>();
@@ -27,7 +34,6 @@ describe('GameSettings', () => {
     expect(s.alwaysDropDown()).toBe(false);
     expect(s.autoPassPhases()).toEqual(['FELLOWSHIP', 'MANEUVER', 'ARCHERY', 'ASSIGNMENT', 'REGROUP']);
     expect(s.autoDismissDeckReveal()).toBe(false);
-    expect(s.skipConfirmations()).toBe(false);
     expect(s.oldStackVisuals()).toBe(false);
     expect(s.animationSpeed()).toBe(0);
     expect(s.timerAudioMuted()).toBe(false);
@@ -44,7 +50,6 @@ describe('GameSettings', () => {
       alwaysDropDown: 'true',
       autoPassPhases: 'SHADOW0SKIRMISH',
       autoDismissDeckReveal: 'true',
-      skipConfirmations: 'true',
       'use-old-stack': 'true',
       'animation-speed': '-2',
       timerAudioMuted: 'true',
@@ -54,7 +59,6 @@ describe('GameSettings', () => {
     expect(s.alwaysDropDown()).toBe(true);
     expect(s.autoPassPhases()).toEqual(['SHADOW', 'SKIRMISH']);
     expect(s.autoDismissDeckReveal()).toBe(true);
-    expect(s.skipConfirmations()).toBe(true);
     expect(s.oldStackVisuals()).toBe(true);
     expect(s.animationSpeed()).toBe(-2);
     expect(s.timerAudioMuted()).toBe(true);
@@ -78,6 +82,51 @@ describe('GameSettings', () => {
     expect(settings({ 'animation-speed': 'fast' }).settings.animationSpeed()).toBe(0);
   });
 
+  it('the pause between steps: half a second unless set, in quarter seconds from 0 to 2, kept in its own cookie', () => {
+    expect(DEFAULT_ACTION_PAUSE_SECONDS).toBe(0.5);
+    expect(settings().settings.actionPause()).toBe(0.5);
+    for (const [saved, read] of [
+      ['0', 0],
+      ['1.25', 1.25],
+      ['0.3', 0.25],
+      ['9', 2],
+      ['-1', 0],
+      ['', 0.5],
+      ['slow', 0.5],
+    ] as const) {
+      TestBed.resetTestingModule();
+      expect(settings({ [ACTION_PAUSE_COOKIE]: saved }).settings.actionPause()).toBe(read);
+    }
+    TestBed.resetTestingModule();
+    const { settings: s, cookies } = settings();
+    s.setActionPause(1.6);
+    expect(s.actionPause()).toBe(1.5);
+    expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('1.5');
+    s.setActionPause(0);
+    expect(s.actionPause()).toBe(0);
+    expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('0');
+    s.setActionPause(5);
+    expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('2');
+  });
+
+  it('the foil presentation: static unless set, the cookies of before 2025 read, each change written', () => {
+    expect(settings().settings.foilPresentation()).toBe('static');
+    for (const [saved, read] of [
+      ['none', 'none'],
+      ['animated', 'animated'],
+      ['true', 'animated'],
+      ['false', 'static'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      expect(settings({ [COOKIES.foilPresentation]: saved }).settings.foilPresentation()).toBe(read);
+    }
+    TestBed.resetTestingModule();
+    const { settings: s, cookies } = settings();
+    s.setFoilPresentation('none');
+    expect(s.foilPresentation()).toBe('none');
+    expect(cookies.values.get(COOKIES.foilPresentation)).toBe('none');
+  });
+
   it('writes each change to its legacy cookie, as the legacy page wrote it', () => {
     const { settings: s, cookies } = settings();
     s.setAutoAccept(false);
@@ -85,7 +134,6 @@ describe('GameSettings', () => {
     s.setAutoPass('SHADOW', true);
     s.setAutoPass('FELLOWSHIP', false);
     s.setAutoDismissDeckReveal(true);
-    s.setSkipConfirmations(true);
     s.setOldStackVisuals(true);
     s.setAnimationSpeed(9);
     s.setTimerAudioMuted(true);
@@ -96,7 +144,6 @@ describe('GameSettings', () => {
       [COOKIES.autoPassPhases]: 'SHADOW0MANEUVER0ARCHERY0ASSIGNMENT0REGROUP',
       [`${SERVER_COOKIE_PATH}:${COOKIES.autoPassPhases}`]: 'SHADOW0MANEUVER0ARCHERY0ASSIGNMENT0REGROUP',
       [COOKIES.autoDismissDeckReveal]: 'true',
-      [COOKIES.skipConfirmations]: 'true',
       [COOKIES.oldStack]: 'true',
       [COOKIES.animationSpeed]: '4',
       [COOKIES.timerAudioMuted]: 'true',

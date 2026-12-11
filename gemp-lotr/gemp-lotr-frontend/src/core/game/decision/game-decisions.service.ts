@@ -86,15 +86,6 @@ export class GameDecisions {
         ) {
           this.answerUnasked();
         }
-        // A decision that only asks to be confirmed (confirmOnly: DONE on a full starting fellowship) is answered with
-        // nothing, if the player asked for that ("Skip extra confirmations"; legacy confirmsItself)
-        if (
-          waiting?.decision.params['confirmOnly']?.[0] === 'true' &&
-          this.settings.skipConfirmations() &&
-          !this.session.replaying()
-        ) {
-          this.answerUnasked();
-        }
       });
     });
     // After the game was taken back and read again, a card's menu open before is for a game that is gone

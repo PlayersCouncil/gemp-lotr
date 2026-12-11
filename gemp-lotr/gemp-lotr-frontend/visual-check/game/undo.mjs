@@ -1,6 +1,6 @@
 // Taking a game back (undo): real games on a game check server of its own (local.mjs starts it and stops it
-// afterwards), each player on a page of their own in a real browser. A player takes back a choice of their own at once (also the last card of a full starting fellowship, which
-// waits for DONE); asks the opponent for anything more, who approves,
+// afterwards), each player on a page of their own in a real browser. A player takes back a choice of their own at once (also the card that fills a
+// starting fellowship, until the opponent answers); asks the opponent for anything more, who approves,
 // declines or declines everything; withdraws a request; and sees the opponent concede while a decision of their own
 // is still waiting. Each check plays its own game and says what it found; a screenshot of every step worth seeing is
 // saved in the report folder.
@@ -68,11 +68,6 @@ const UNDO = {
       await page.locator(LEGACY.tab('options')).click();
       return page.locator('#undoAutoDecline');
     },
-    /** "Skip extra confirmations", in the Settings tab. */
-    skipSetting: async (page) => {
-      await page.locator(LEGACY.tab('settings')).click();
-      return page.locator('#skipConfirmations');
-    },
     closeList: '.ui-dialog:has(.undoList) .ui-dialog-titlebar-close',
     /** A request waiting for an answer (its tier is its data-tier): the asker's and the asked player's dialog. */
     request: '.undoRequest',
@@ -107,10 +102,6 @@ const UNDO = {
     autoDecline: async (page) => {
       await page.locator(ANGULAR_CONTRACT.tab('options')).click();
       return page.locator(ANGULAR_CONTRACT.setting('undoAutoDecline'));
-    },
-    skipSetting: async (page) => {
-      await page.locator(ANGULAR_CONTRACT.tab('settings')).click();
-      return page.locator(ANGULAR_CONTRACT.setting('skipConfirmations'));
     },
     closeList: 'dialog[data-dialog="undo-list"] .gd-dialog__close',
     request: '[data-undo="request"]',
@@ -293,6 +284,8 @@ async function seat(game, who, name, kind) {
   await context.addCookies([
     ...cookies,
     { name: 'animation-speed', value: '4', domain: hostname, path: '/' },
+    // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+    { name: 'gempActionPause', value: '0', domain: hostname, path: '/' },
     // The Angular page's theme (the legacy page reads no such cookie)
     { name: 'gempGameTheme', value: THEME, domain: hostname, path: '/' },
   ]);
@@ -397,65 +390,67 @@ const CHECKS = {
   },
 
   /**
-   * A fellowship nothing more fits into does not end by itself: the player is asked only to press DONE, so the last
-   * card is still theirs to take back. Taken back, it is offered again; chosen again and DONE pressed, the opponent
-   * goes on.
+   * A fellowship nothing more fits into ends by itself, and the opponent is asked at once. Until the opponent answers,
+   * the pick that filled it is the player's own: green, taken back at once with nobody asked. Taken back, the player
+   * is asked again (the opponent no longer is), and the card is offered again; chosen again, the opponent goes on.
+   * Once the opponent has chosen, it is no longer the player's to take back at once.
    */
   async done(table, problems) {
     const { first, second } = table;
-    const full = async () => (await first.decision())?.includes('Nothing more can be added');
+    const asked = async (who, what) => (await who.decision())?.startsWith(what) ?? false;
+    const opponentAsked = () => asked(second, 'Starting fellowship');
     let picks = 0;
     let beforeLast;
-    while (!(await full())) {
+    for (;;) {
       if (picks >= 4) throw new Error('four cards chosen and the fellowship still takes more');
       beforeLast = await first.cards();
       await first.play(0);
       picks++;
+      // Either the fellowship takes more (the player is asked again) or it is full (the opponent is asked)
+      const next = await until(
+        async () => ((await opponentAsked()) ? 'full' : (await asked(first, 'Starting fellowship')) ? 'more' : null),
+        'the next choice after a card',
+      );
+      if (next === 'full') break;
     }
-    await first.shot('done', '1-asked-for-done');
-    if ((await first.offered()) !== 0) problems.push(`the DONE ask offers ${await first.offered()} cards`);
-    if (!(await first.hasButton('Done'))) problems.push('the DONE ask has no Done button');
-    if (await second.decision()) problems.push('the opponent is asked something before DONE is pressed');
+    await sleep(500);
+    await first.shot('done', '1-full');
+    if (await first.decision()) problems.push(`the player is still asked "${await first.decision()}" once it is full`);
+    const button = await until(() => first.undoButton(), 'the Undo button after the pick that filled it');
+    if (!button.enabled || !/^Undo: Played /.test(button.title)) {
+      problems.push(`the Undo button should be on and say what it undoes: ${JSON.stringify(button)}`);
+    }
     const points = await first.openList();
     await first.shot('done', '2-list');
     if (points.length !== picks) problems.push(`${picks} cards were chosen, the list has ${points.length} places`);
-    if (!(points[0]?.tier === 'GREEN' && points[0]?.enabled)) {
-      problems.push(`the last card should be green while DONE waits: ${JSON.stringify(points[0])}`);
+    if (!(points[0]?.tier === 'GREEN' && /Undo$/.test(points[0]?.button ?? '') && points[0]?.enabled)) {
+      problems.push(`the pick that filled it should be green until the opponent answers: ${JSON.stringify(points[0])}`);
     }
+    if (!/^Played \S/.test(points[0]?.label ?? ''))
+      problems.push(`the place should say what was done: "${points[0]?.label}"`);
     await first.takeBack(0);
-    await until(async () => first.banner(), 'the page to say the choice was undone');
+    const banner = await until(async () => first.banner(), 'the page to say the choice was undone');
+    if (!/ undid: Played /.test(banner)) problems.push(`the page says: "${banner}"`);
+    if (await first.request()) problems.push('a request was shown for a pick nobody else had answered');
     await until(
       async () => (await first.decision())?.includes('Choose next character'),
       'the last card to be offered again',
     );
+    await until(async () => !(await opponentAsked()), "the opponent's choice to be put away");
     await sleep(500);
+    await first.shot('done', '3-undone');
     if (!same(await first.cards(), beforeLast)) problems.push('the cards are not as before the last card was chosen');
     await first.play(0);
-    await until(full, 'the DONE ask again');
-    await first.click('Done');
-    await until(
-      async () => (await second.decision())?.startsWith('Starting fellowship'),
-      "the opponent's turn to choose",
-    );
+    await until(opponentAsked, "the opponent's turn to choose again");
+    // The opponent answers: the pick that filled it is no longer the player's own
+    await second.play(0);
+    await sleep(500);
+    const after = await first.openList();
+    await first.shot('done', '4-after-the-opponent');
+    const own = after.find((point) => point.tier === 'GREEN' && point.enabled && /^Played \S/.test(point.label));
+    if (own) problems.push(`after the opponent's card, a pick is still green: ${JSON.stringify(own)}`);
+    await first.closeList();
     table.note = `${picks} cards fill the fellowship`;
-  },
-
-  /** With "Skip extra confirmations" on, the page presses that DONE itself. */
-  async skip(table, problems) {
-    const { first, second } = table;
-    await (await first.ui.skipSetting(first.page)).check();
-    let picks = 0;
-    while (!(await second.decision())?.startsWith('Starting fellowship')) {
-      if (picks >= 4) throw new Error('four cards chosen and the opponent is still not asked');
-      await first.play(0);
-      picks++;
-      await sleep(800);
-      if ((await first.decision())?.includes('Nothing more can be added')) {
-        problems.push('the DONE ask was shown though extra confirmations are skipped');
-        return;
-      }
-    }
-    table.note = `${picks} cards, no DONE asked`;
   },
 
   /** Anything the opponent has answered since is a revert, and needs the opponent's leave: asked, shown, approved. */

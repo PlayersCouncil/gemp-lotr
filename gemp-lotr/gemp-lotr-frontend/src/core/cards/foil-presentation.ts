@@ -10,7 +10,11 @@ import { readCookie } from '../platform/cookies';
 export type FoilPresentation = 'static' | 'animated' | 'none';
 
 export function readFoilPresentation(cookies: string): FoilPresentation {
-  const raw = readCookie(cookies, 'foilPresentation');
+  return parseFoilPresentation(readCookie(cookies, 'foilPresentation'));
+}
+
+/** The value of the "foilPresentation" cookie (null: none) as a presentation. */
+export function parseFoilPresentation(raw: string | null): FoilPresentation {
   if (raw === null) {
     return 'static';
   }

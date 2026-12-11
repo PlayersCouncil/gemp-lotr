@@ -5,7 +5,7 @@ import { GameApi } from '../api/game-api.service';
 import { GameEvent, GameUpdate } from '../protocol/game-events';
 import { applyEvent } from '../state/apply-event';
 import { GameSettings } from '../settings/game-settings';
-import { eventPauses, EventPause, GameAnimation, speedFactor } from './event-pacing';
+import { eventPauses, EventPause, GameAnimation, nextStep, NO_STEPS, speedFactor, StepState } from './event-pacing';
 import { emptyGame, GameModel } from '../state/game-model';
 import { assignMinion, clearSelection, decisionAnswered, selectCard, unassignMinion } from '../state/local-choices';
 import { noticeRead, scenarioAnswered, stepRead } from '../scenario/scenario-state';
@@ -116,14 +116,21 @@ export class GameSession {
    * setting changes again.
    */
   readonly speed = linkedSignal(() => speedFactor(this.settings.animationSpeed()));
-  /** Events waiting to be applied, each with whether it animates, its pauses, and how far it got. */
+  /**
+   * Events waiting to be applied, each with whether it animates, its pauses, and how far it got; `fresh` on the first
+   * of an answer that came while nothing waited (its steps start afresh), `gap` the action pause before it (ms).
+   */
   private readonly queue: {
     event: GameEvent;
     animate: boolean;
+    fresh?: boolean;
     pauses?: EventPause[];
+    gap?: number;
     stage: number;
     applied: boolean;
   }[] = [];
+  /** The steps shown of what the events bring (nextStep): where the action pause falls. */
+  private steps: StepState = NO_STEPS;
   /** What runs once the queue is empty (asking for news). */
   private afterQueue: (() => void)[] = [];
   private holding = false;
@@ -224,6 +231,7 @@ export class GameSession {
     this.polling = false;
     this.queue.length = 0;
     this.afterQueue = [];
+    this.steps = NO_STEPS;
     this.holding = false;
     this.holdToken++;
     this.animation.set(null);
@@ -369,13 +377,17 @@ export class GameSession {
 
   /**
    * An answer of the server: its clocks at once, its events one after the other, each held as long as its animation
-   * (eventPauses). The game's whole state, as the page opens, animates nothing and is applied at once.
+   * (eventPauses), with the action pause between its steps (nextStep). The game's whole state, as the page opens,
+   * animates nothing and is applied at once. An answer that comes while events still wait goes on with their steps.
    */
   private receive(update: GameUpdate, save = true, animate = true): void {
     this.channel = update.channel ?? this.channel;
     if (update.events.length > 0) this.moved.update((count) => count + 1);
     this.state.update((model) => ({ ...model, clocks: { ...model.clocks, ...update.clocks } }));
-    for (const event of update.events) this.queue.push({ event, animate, stage: 0, applied: false });
+    const fresh = this.queue.length === 0 && !this.holding;
+    update.events.forEach((event, index) =>
+      this.queue.push({ event, animate, fresh: fresh && index === 0, stage: 0, applied: false }),
+    );
     this.pump();
     if (save) this.afterEvents(() => this.save());
   }
@@ -392,19 +404,35 @@ export class GameSession {
     for (;;) {
       const item = this.queue[0];
       if (!item) break;
-      const model = this.state();
-      item.pauses ??= eventPauses(item.event, {
-        animate: item.animate,
-        replay: this.replaying(),
-        spectator: model.spectator,
-        bottom: model.participantId,
-      });
+      if (!item.pauses) {
+        const model = this.state();
+        const context = {
+          animate: item.animate,
+          replay: this.replaying(),
+          spectator: model.spectator,
+          bottom: model.participantId,
+          has: (cardId: string) => model.cards[cardId] !== undefined,
+        };
+        item.pauses = eventPauses(item.event, context);
+        const step = nextStep(item.event, context, item.fresh ? NO_STEPS : this.steps);
+        this.steps = step.state;
+        // In a game not scaled by the animation speed (the pause has its own setting); a replay scales it as it
+        // scales its animations, by its Slower and Faster too
+        const factor = context.replay ? this.speed() : 1;
+        item.gap = step.pause ? this.settings.actionPause() * 1000 * factor : 0;
+      }
+      if (item.gap) {
+        const gap = item.gap;
+        item.gap = 0;
+        this.hold(null, gap);
+        return;
+      }
       const before = item.pauses.filter((pause) => pause.when === 'before');
       const after = item.pauses.filter((pause) => pause.when === 'after');
       if (item.stage < before.length) {
         const pause = before[item.stage];
         item.stage++;
-        if (pause) this.hold(pause);
+        if (pause) this.hold(pause.animation, pause.duration * this.speed());
         return;
       }
       if (!item.applied) {
@@ -414,7 +442,7 @@ export class GameSession {
       const next = after[item.stage - before.length];
       if (next) {
         item.stage++;
-        this.hold(next);
+        this.hold(next.animation, next.duration * this.speed());
         return;
       }
       this.queue.shift();
@@ -427,12 +455,12 @@ export class GameSession {
     if (this.replaying()) this.lifetime.later(() => this.playNext(), 0);
   }
 
-  private hold(pause: EventPause): void {
-    const duration = pause.duration * this.speed();
+  /** Holds the page for `duration` ms, drawing `animation` meanwhile (nothing for the action pause). */
+  private hold(animation: GameAnimation | null, duration: number): void {
     const token = ++this.holdToken;
     this.holding = true;
     this.busy.set(true);
-    this.animation.set({ animation: pause.animation, duration });
+    this.animation.set(animation ? { animation, duration } : null);
     this.lifetime.later(() => {
       if (token !== this.holdToken) return;
       this.holding = false;

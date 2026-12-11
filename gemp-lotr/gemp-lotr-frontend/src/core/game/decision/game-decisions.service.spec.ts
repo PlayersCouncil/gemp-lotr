@@ -26,8 +26,7 @@ describe('GameDecisions', () => {
   let backend: HttpTestingController;
   let notifier: FakeNotifier;
 
-  beforeEach(() => {
-    sessionStorage.clear();
+  function setUp() {
     TestBed.configureTestingModule({
       providers: [
         provideGempHttp(),
@@ -42,6 +41,11 @@ describe('GameDecisions', () => {
     settings = TestBed.inject(GameSettings);
     backend = TestBed.inject(HttpTestingController);
     notifier = TestBed.inject(FakeNotifier);
+  }
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    setUp();
   });
 
   afterEach(() => backend.match(() => true));
@@ -199,25 +203,20 @@ describe('GameDecisions', () => {
     expect(answer()).toBe('1,2 5');
   });
 
-  it('answers a decision that only asks to be confirmed, if the player asked to skip those (not otherwise)', () => {
-    open('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true'));
-    expect(answer()).toBeNull();
-    TestBed.resetTestingModule();
-    TestBed.configureTestingModule({
-      providers: [
-        provideGempHttp(),
-        provideHttpClientTesting(),
-        provideFakeNotifier(),
-        { provide: PAGE_QUERY_STRING, useValue: '' },
-        provideGameState(),
-      ],
-    });
-    decisions = TestBed.inject(GameDecisions);
-    session = TestBed.inject(GameSession);
-    backend = TestBed.inject(HttpTestingController);
-    TestBed.inject(GameSettings).setSkipConfirmations(true);
-    open('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true'));
-    expect(answer()).toBe('');
+  it('waits for the player on a decision with no card to choose and only DONE, whatever a cookie of an old setting says', async () => {
+    // A browser may still hold the cookie of a setting that answered such a decision (confirmOnly) by itself
+    document.cookie = 'skipConfirmations=true; path=/';
+    try {
+      TestBed.resetTestingModule();
+      setUp();
+      open('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true'));
+      expect(answer()).toBeNull();
+      expect(session.model().decision).not.toBeNull();
+      await decisions.press('Done');
+      expect(answer()).toBe('');
+    } finally {
+      document.cookie = 'skipConfirmations=; path=/; max-age=0';
+    }
   });
 
   it('while a revert request waits, no gesture answers or chooses anything', async () => {
@@ -247,31 +246,6 @@ describe('GameDecisions', () => {
     decisions.cardClicked('1', at, 2000);
     await decisions.press('Done');
     expect(answer()).toBe('1');
-  });
-
-  it('while a revert request waits, the page does not skip a confirmation either: the server would refuse it', () => {
-    settings.setSkipConfirmations(true);
-    const undo = TestBed.inject(GameUndo);
-    open('CARD_SELECTION', param('cardId', '1') + param('min', '0') + param('max', '1'));
-    undo.pending.set({
-      requestId: 1,
-      requester: 'bob',
-      label: 'x',
-      turn: 1,
-      phase: '',
-      tier: 'RED',
-      reasons: [],
-      secondsLeft: 60,
-    });
-    // The game is read again while the request waits (the page loaded again): the confirmation is the one waiting
-    session.reopen(null);
-    backend
-      .expectOne((r) => r.url === GAME && r.method === 'GET')
-      .flush(decision('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true')));
-    TestBed.tick();
-    expect(undo.frozen()).toBe(true);
-    expect(answer()).toBeNull();
-    expect(session.model().decision).not.toBeNull();
   });
 
   it("closes a card's menu when the game was taken back and read again", () => {
@@ -336,10 +310,9 @@ describe('GameDecisions', () => {
     });
 
     it('puts the answers the page gives by itself to it too, as Done pressed, and leaves a refused one to the player', async () => {
-      settings.setSkipConfirmations(true);
       settings.setAutoDismissDeckReveal(true);
       refused = ['button'];
-      open('CARD_SELECTION', param('min', '0') + param('max', '0') + param('confirmOnly', 'true'));
+      open('ARBITRARY_CARDS', param('deckInspection', 'own') + param('min', '0') + param('max', '0'));
       expect(asked).toEqual([{ kind: 'button', button: 'Done' }]);
       expect(answer()).toBeNull();
       expect(done).toEqual([]);

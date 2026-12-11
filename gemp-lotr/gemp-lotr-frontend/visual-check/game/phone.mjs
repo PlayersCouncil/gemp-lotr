@@ -84,12 +84,15 @@ export async function openPhone(browser, device, recording, count, { cookies = [
   await routeToStub(context, log);
   let waiting = await routeGame(context, recording, count, log);
   await context.addCookies(
-    [['animation-speed', '4'], ['gempGameTheme', 'modern'], ...cookies].map(([name, value]) => ({
-      name,
-      value,
-      domain: new URL(STUB_ORIGIN).hostname,
-      path: '/gemp-lotr',
-    })),
+    // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+    [['animation-speed', '4'], ['gempActionPause', '0'], ['gempGameTheme', 'modern'], ...cookies].map(
+      ([name, value]) => ({
+        name,
+        value,
+        domain: new URL(STUB_ORIGIN).hostname,
+        path: '/gemp-lotr',
+      }),
+    ),
   );
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(String(error)));

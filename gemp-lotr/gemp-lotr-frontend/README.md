@@ -307,7 +307,14 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   `clock/GameAttention` flashes the tab's title and plays the decision sound. The sounds, title and navigation are
   the browser's: `core/platform/page-cues.ts`. `session/event-pacing.ts` says how long each event holds the page (the
   legacy animation queue's durations, times the speed setting) and `GameSession` applies the events one by one by it;
-  a replay (`?replayId=`) is played the same way. `table/GameCardInfo` adds the server's modifiers to the card
+  a replay (`?replayId=`) is played the same way. Besides the animations, the page pauses between the steps one
+  answer of the server brings (`nextStep`: each card the other side plays or uses, each move of the game, each effect
+  not a card's own; messages, stats and twilight go with their step), never before the first step or after the last,
+  for the "Action pause" setting (`GameSettings.actionPause`, the cookie `gempActionPause`: 0 to 2 s in quarter
+  seconds, default `DEFAULT_ACTION_PAUSE_SECONDS`); in a game not scaled by the animation speed, in a replay scaled
+  as its animations are (the speed setting and its Slower and Faster); also for a spectator, never while the whole
+  game is applied. At 0 the page plays exactly as the legacy page; the parity specs and
+  browser checks set it to 0. `table/GameCardInfo` adds the server's modifiers to the card
   information.
 - **Coming back (D10).** A reload, or opening the game again in the tab, shows the page exactly as it was: the
   server sends the game, and the tab's session storage keeps the rest per game: the choices not sent yet, the view's
@@ -327,8 +334,7 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   `GameSession.reopen` reads the game again from nothing on the same page (answers to requests sent before are
   dropped; the choices not sent and what the page made of the game go; the chat box keeps its lines and gets the new
   game's from its line about the revert on) and the banner says so; a replay lays its table out again at its second P
-  event, at once up to its GR. "Skip extra confirmations" (`skipConfirmations`, the legacy cookie) answers a
-  `confirmOnly` decision with nothing. View (`ui/game/undo`, the DOM contract in each component): the Undo button in the
+  event, at once up to its GR. View (`ui/game/undo`, the DOM contract in each component): the Undo button in the
   alert box's lower right (`button[data-undo=last]`; the phone's divider has it too), "Revert..." and "Auto-decline
   revert requests" in the Options tab (`data-button=undoGame`, `data-setting=undoAutoDecline`; on the phone the menu's
   `revert` and the settings), `gd-undo-list` and `gd-undo-request` (non-modal dialogs, `data-dialog` undo-list and

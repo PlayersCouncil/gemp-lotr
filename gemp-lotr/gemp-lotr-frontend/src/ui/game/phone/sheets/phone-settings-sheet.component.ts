@@ -1,18 +1,27 @@
 import { Component, computed, inject, input } from '@angular/core';
+import { FoilPresentation } from '../../../../core/cards/foil-presentation';
 import { GameSheets } from '../../../../core/game/phone/game-sheets';
 import { CARD_SIZE_MAX, CARD_SIZE_MIN, ChoicesScroll, PhoneSettings } from '../../../../core/game/phone/phone-settings';
 import { Sheet } from '../../../../core/game/phone/sheet';
-import { AUTO_PASS_PHASES, GameSettings, UnderButton } from '../../../../core/game/settings/game-settings';
+import {
+  ACTION_PAUSE_STEP_SECONDS,
+  actionPauseLabel,
+  AUTO_PASS_PHASES,
+  GameSettings,
+  MAX_ACTION_PAUSE_SECONDS,
+  UnderButton,
+} from '../../../../core/game/settings/game-settings';
 import { GameUndo } from '../../../../core/game/undo/game-undo.service';
 import { phaseLabel } from '../phone-status.component';
 
 /**
  * The phone layout's settings: one column, finger-sized rows, in two tabs. The game's (passing automatically, playing,
- * alerts), kept in the legacy page's cookies or this device's; and the display's (card size, animation speed, stacks,
+ * alerts), kept in the legacy page's cookies or this device's; and the display's (card size, animation speed, the pause
+ * between the other side's actions, stacks, foil cards,
  * offered cards' scrolling, the button under a card holding others).
  *
  * DOM contract: `.gd-phone-settings` holding `button.gd-phone-tab[data-settings-tab]` (`aria-selected`), and each
- * setting's `input[data-setting]` (among them skipConfirmations; and undoAutoDecline under "This game", where anybody
+ * setting's `input[data-setting]` (among them undoAutoDecline under "This game", where anybody
  * would be asked for a revert).
  */
 @Component({
@@ -66,6 +75,22 @@ import { phaseLabel } from '../phone-status.component';
           />
           <output>{{ settings.animationSpeed() }}</output>
         </div>
+        <h3>Action pause</h3>
+        <div class="gd-phone-scale">
+          <input
+            type="range"
+            data-setting="actionPause"
+            aria-label="Action pause"
+            min="0"
+            [max]="pauseMax"
+            [step]="pauseStep"
+            [value]="settings.actionPause()"
+            [attr.aria-valuetext]="pauseLabel(settings.actionPause())"
+            (input)="settings.setActionPause(number($event))"
+          />
+          <output>{{ pauseLabel(settings.actionPause()) }}</output>
+        </div>
+        <div class="gd-phone-note">Between the steps of the other side's actions.</div>
         <h3>Cards</h3>
         <label class="gd-phone-toggle">
           <input
@@ -76,6 +101,22 @@ import { phaseLabel } from '../phone-status.component';
           />
           <span>Stacked cards upright<small>As the old look drew them.</small></span>
         </label>
+        <h3>Foil cards</h3>
+        @for (choice of foilChoices; track choice.value) {
+          <label class="gd-phone-toggle">
+            <input
+              type="radio"
+              name="gd-phone-foil"
+              data-setting="foilPresentation"
+              [value]="choice.value"
+              [checked]="settings.foilPresentation() === choice.value"
+              (change)="settings.setFoilPresentation(choice.value)"
+            />
+            <span
+              >{{ choice.label }}<small>{{ choice.note }}</small></span
+            >
+          </label>
+        }
         <h3>A deck or other cards to choose, in the hand's place</h3>
         @for (choice of choicesScrollChoices; track choice.value) {
           <label class="gd-phone-toggle">
@@ -165,20 +206,6 @@ import { phaseLabel } from '../phone-status.component';
           />
           <span>Skip the look at your own deck when searching it</span>
         </label>
-        <label class="gd-phone-toggle">
-          <input
-            type="checkbox"
-            data-setting="skipConfirmations"
-            [checked]="settings.skipConfirmations()"
-            (change)="settings.setSkipConfirmations(checked($event))"
-          />
-          <span
-            >Skip extra confirmations<small
-              >Answers a question that only asks you to confirm, such as DONE on a full starting fellowship. You can no
-              longer undo the choice before it.</small
-            ></span
-          >
-        </label>
         @if (autoDeclineShown()) {
           <h3>This game</h3>
           <label class="gd-phone-toggle">
@@ -237,6 +264,9 @@ export class PhoneSettingsSheetComponent {
 
   protected readonly sizeMin = CARD_SIZE_MIN;
   protected readonly sizeMax = CARD_SIZE_MAX;
+  protected readonly pauseMax = MAX_ACTION_PAUSE_SECONDS;
+  protected readonly pauseStep = ACTION_PAUSE_STEP_SECONDS;
+  protected readonly pauseLabel = actionPauseLabel;
   protected readonly phases = AUTO_PASS_PHASES;
   /** How offered cards scroll in the hand's place (PhoneSettings.choicesScroll). */
   protected readonly choicesScrollChoices: readonly { value: ChoicesScroll; label: string; note: string }[] = [
@@ -252,6 +282,12 @@ export class PhoneSettingsSheetComponent {
       note: 'The button without its look: the space under the card opens them.',
     },
     { value: 'none', label: 'Nothing', note: 'They only peek out on its left.' },
+  ];
+  /** How foil cards are drawn (GameSettings.foilPresentation): cards drawn from then on. */
+  protected readonly foilChoices: readonly { value: FoilPresentation; label: string; note: string }[] = [
+    { value: 'static', label: 'Static sheen', note: 'A still holo layer.' },
+    { value: 'animated', label: 'Animated sheen', note: 'A moving foil layer.' },
+    { value: 'none', label: 'Plain', note: 'No layer.' },
   ];
   /** The chat's order (GameSettings.chatNewestFirst). */
   protected readonly chatOrderChoices: readonly { value: boolean; label: string; note: string }[] = [
