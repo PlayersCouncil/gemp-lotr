@@ -3,6 +3,7 @@ import { stripBlueprintId } from '../../cards/card-blueprint';
 import { CardImageService } from '../../cards/card-image.service';
 import { CardView } from '../../cards/card-view';
 import { CardViews } from '../../cards/card-views.service';
+import { FoilSetting } from '../../platform/foil-setting';
 import { GameSession } from '../session/game-session.service';
 import { GameCard } from '../state/game-model';
 import { metaSitesOf } from './pre-game';
@@ -24,6 +25,7 @@ export class GameCardViews {
   private readonly views = inject(CardViews);
   private readonly images = inject(CardImageService);
   private readonly session = inject(GameSession);
+  private readonly foil = inject(FoilSetting);
   private readonly cache = new Map<string, { key: string; view: CardView<GameCardRef> }>();
 
   /** RTMD: each meta-site modifier the pre-game setup names (its bare blueprint), with the visual card it is drawn on. */
@@ -39,7 +41,8 @@ export class GameCardViews {
 
   of(card: GameCard): CardView<GameCardRef> {
     const visual = card.hindered ? null : this.metaSiteVisual(card.blueprintId);
-    const key = `${card.blueprintId}|${card.zone}|${card.hindered}|${visual}`;
+    // (the foil setting too: a change applies at once to every card on the page)
+    const key = `${card.blueprintId}|${card.zone}|${card.hindered}|${visual}|${this.foil.overlayImage()}`;
     const cached = this.cache.get(card.id);
     if (cached?.key === key) return cached.view;
     let view = this.views.create<GameCardRef>({

@@ -283,11 +283,11 @@ export class PhoneSettingsSheetComponent {
     },
     { value: 'none', label: 'Nothing', note: 'They only peek out on its left.' },
   ];
-  /** How foil cards are drawn (GameSettings.foilPresentation): cards drawn from then on. */
+  /** How foil cards are drawn (GameSettings.foilPresentation), in game.html's words. */
   protected readonly foilChoices: readonly { value: FoilPresentation; label: string; note: string }[] = [
-    { value: 'static', label: 'Static sheen', note: 'A still holo layer.' },
-    { value: 'animated', label: 'Animated sheen', note: 'A moving foil layer.' },
-    { value: 'none', label: 'Plain', note: 'No layer.' },
+    { value: 'static', label: 'Static layer', note: 'A still holo sheen.' },
+    { value: 'animated', label: 'Animated layer', note: 'A moving foil sheen.' },
+    { value: 'none', label: 'None', note: 'Foil cards drawn plain.' },
   ];
   /** The chat's order (GameSettings.chatNewestFirst). */
   protected readonly chatOrderChoices: readonly { value: boolean; label: string; note: string }[] = [

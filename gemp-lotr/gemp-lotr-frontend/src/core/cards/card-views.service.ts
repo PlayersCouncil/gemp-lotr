@@ -28,8 +28,8 @@ export interface CardViewSpec<Ref> {
 
 /**
  * Builds the CardView of every card a page shows, from its blueprint. Per page (provideCardInteractions). The foil
- * setting is read as each view is built: a card drawn after the setting changes uses the new one, as on the legacy
- * page (Card.getFoilPresentation, read as each card's div was made).
+ * setting (a signal) is read as each view is built: a view built where signals are tracked is built again when it
+ * changes.
  */
 @Injectable()
 export class CardViews {

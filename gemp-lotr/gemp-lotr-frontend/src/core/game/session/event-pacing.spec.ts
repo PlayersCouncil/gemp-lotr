@@ -15,7 +15,14 @@ import {
   StepState,
 } from './event-pacing';
 
-const PLAYING: PacingContext = { animate: true, replay: false, spectator: false, bottom: 'alice', has: () => true };
+const PLAYING: PacingContext = {
+  animate: true,
+  replay: false,
+  spectator: false,
+  bottom: 'alice',
+  has: () => true,
+  ownerOf: () => null,
+};
 const REPLAY: PacingContext = { ...PLAYING, replay: true };
 
 const message = (html: string, on: ScenarioMessage['on'] = null) => ({ html, on }) as ScenarioMessage;
@@ -105,15 +112,41 @@ describe('event pacing', () => {
       expect(
         paced([card('PCIP', 'alice'), card('CA', 'alice'), card('EP', 'alice'), card('PCIP', 'bob', 'HAND')]),
       ).toBe('PCIP CA EP PCIP');
-      expect(paced([card('PCIP', 'alice'), phase, card('CA', 'alice'), phase])).toBe('PCIP GPC CA | GPC');
+      expect(paced([phase, card('CA', 'alice'), card('PCIP', 'bob')])).toBe('GPC CA | PCIP');
       // Watching, or in a replay, everybody's cards are steps
       expect(paced([card('PCIP', 'alice'), card('CA', 'alice')], { ...PLAYING, spectator: true })).toBe('PCIP | CA');
       expect(paced([card('PCIP', 'alice'), card('CA', 'alice')], REPLAY)).toBe('PCIP | CA');
     });
 
+    it("a card event the server sends with nobody performing it is its owner's (a required trigger)", () => {
+      const owned = (owner: string): PacingContext => ({ ...PLAYING, ownerOf: () => owner });
+      const trigger = { ...card('CA', 'bob'), participantId: null } as GameEvent;
+      expect(paced([phase, trigger, said, phase], owned('alice'))).toBe('GPC CA M GPC');
+      expect(paced([phase, trigger, said, phase], owned('bob'))).toBe('GPC | CA M | GPC');
+      // Unknown: another's, as legacy took it
+      expect(paced([phase, trigger], PLAYING)).toBe('GPC | CA');
+      // The flash itself plays as legacy played it: for anybody's event the server names nobody for
+      expect(eventPauses(trigger, owned('alice'))).toHaveLength(1);
+      // Cards removed: the page's own ones go with what the player did; ones it never had go unseen
+      const removed = (cardId: string) => ({ type: 'RCFP', cardIds: [cardId], participantId: null }) as GameEvent;
+      expect(paced([phase, removed('5')], owned('alice'))).toBe('GPC RCFP');
+      expect(paced([phase, removed('5')], owned('bob'))).toBe('GPC | RCFP');
+      expect(paced([phase, removed('5')], { ...owned('bob'), has: () => false })).toBe('GPC RCFP');
+    });
+
+    it('a move of the game after a move of the game, whatever went with it, is one step: nobody acted between', () => {
+      const ended = { type: 'ES' } as GameEvent;
+      const moved = { type: 'PP', participantId: 'alice', index: 2 } as GameEvent;
+      expect(paced([phase, said, said, phase, stats, said, phase, said])).toBe('GPC M M GPC GS M GPC M');
+      expect(paced([phase, assigned, assigned, said])).toBe('GPC AA AA M');
+      expect(paced([ended, stats, phase, said, moved])).toBe('ES GS GPC M PP');
+      // A card or an effect and a move of the game are two steps, either way round
+      expect(paced([card('PCIP', 'bob'), said, phase, said, card('CA', 'bob')])).toBe('PCIP M | GPC M | CA');
+      expect(paced([phase, wound, stats, ended, stats, phase])).toBe('GPC | AT GS | ES GS GPC');
+    });
+
     it("joins to a step what is part of it: the same right after, a card or effect's effects, the skirmish phase", () => {
-      expect(paced([phase, assigned, assigned, said])).toBe('GPC | AA AA M');
-      expect(paced([phase, wound, wound, stats])).toBe('GPC | AT AT GS');
+      expect(paced([card('CA', 'bob'), wound, wound, stats])).toBe('CA AT AT GS');
       expect(paced([card('PCIP', 'bob', 'FREE_CHARACTERS'), card('PCIP', 'bob', 'ATTACHED')])).toBe('PCIP PCIP');
       expect(paced([card('PCIP', 'bob'), said, card('PCIP', 'bob')])).toBe('PCIP M | PCIP');
       expect(
@@ -130,7 +163,7 @@ describe('event pacing', () => {
       expect(paced([said, removed, started, { type: 'GPC', phase: 'Skirmish' } as GameEvent, stats])).toBe(
         'M RA SS GPC GS',
       );
-      expect(paced([{ type: 'ES' } as GameEvent, stats, phase])).toBe('ES GS | GPC');
+      expect(paced([{ type: 'ES' } as GameEvent, stats, phase])).toBe('ES GS GPC');
     });
 
     it("an activated card the page doesn't have (the opponent's hand or deck) is no step and holds nothing", () => {
@@ -139,7 +172,7 @@ describe('event pacing', () => {
       expect(eventPauses(card('CA', 'bob'), PLAYING)).toEqual([
         { animation: { kind: 'activate', cardId: '5' }, duration: DURATIONS.cardActivated, when: 'after' },
       ]);
-      expect(paced([phase, said, card('CA', 'bob'), said, twilight, phase], unseen)).toBe('GPC M CA M TP | GPC');
+      expect(paced([phase, said, card('CA', 'bob'), said, twilight, phase], unseen)).toBe('GPC M CA M TP GPC');
       // What it did is shown as the effect it is
       expect(paced([phase, card('CA', 'bob'), wound], unseen)).toBe('GPC CA | AT');
     });
@@ -147,7 +180,13 @@ describe('event pacing', () => {
     it('starts afresh after a decision, and never pauses while the whole game is applied', () => {
       expect(paced([card('PCIP', 'bob'), decision, phase, card('CA', 'bob')])).toBe('PCIP D GPC | CA');
       expect(paced([card('PCIP', 'bob'), phase], { ...PLAYING, animate: false })).toBe('PCIP GPC');
-      expect(nextStep(phase, { ...PLAYING, animate: false }, { opened: 'card', last: 'PCIP' }).state).toEqual(NO_STEPS);
+      expect(
+        nextStep(
+          phase,
+          { ...PLAYING, animate: false },
+          { opened: 'card', last: { type: 'PCIP', kind: 'card' }, touching: true },
+        ).state,
+      ).toEqual(NO_STEPS);
     });
 
     /** The events of an answer of the server (an exchange of a recording). */
@@ -160,7 +199,7 @@ describe('event pacing', () => {
      * game of every answer before it, then the answer's own events up to that one).
      */
     function answer(recording: string, exchange: number): string {
-      const exchanges = readGameRecording(recording).exchanges;
+      const { exchanges, participant } = readGameRecording(recording);
       let model: GameModel = emptyGame();
       for (const before of exchanges.slice(0, exchange)) {
         if (before.path === '/game/<id>') for (const event of eventsOf(before.body)) model = applyEvent(model, event);
@@ -169,26 +208,41 @@ describe('event pacing', () => {
       const shown: string[] = [];
       for (const event of eventsOf(exchanges[exchange]?.body ?? '')) {
         const now = model;
-        const step = nextStep(event, { ...player, has: (cardId) => now.cards[cardId] !== undefined }, state);
+        const step = nextStep(
+          event,
+          {
+            ...PLAYING,
+            bottom: participant,
+            has: (cardId) => now.cards[cardId] !== undefined,
+            ownerOf: (cardId) => now.cards[cardId]?.owner ?? null,
+          },
+          state,
+        );
         state = step.state;
         shown.push(`${step.pause ? '| ' : ''}${event.type}`);
         model = applyEvent(model, event);
       }
       return shown.join(' ');
     }
-    const player: PacingContext = { ...PLAYING, bottom: 'GamePlayer0' };
 
     it('paces real answers a step at a time', () => {
       // The opponent's shadow phase, in one answer to a question for news: three cards played, two used, and the
       // phases the game passes through
       expect(answer('effects-skirmish', 12)).toBe(
-        'M TP M GS PCIP M TP M GS | PCIP M TP M GS | PCIP GS | CA M M TP | CA M M FCIP GS M | GPC M M | GPC GS M M M | GPC GS M D',
+        'M TP M GS PCIP M TP M GS | PCIP M TP M GS | PCIP GS | CA M M TP | CA M M FCIP GS M | GPC M M GPC GS M M M GPC GS M D',
       );
-      // The player passing the fellowship phase: the opponent's site, the fellowship moving, the next phase
-      expect(answer('effects-skirmish', 11)).toBe('PCIP M GS | PP GS M TP M | GPC GS M');
+      // The player passing the fellowship phase: the opponent's site; the fellowship moving into the next phase
+      expect(answer('effects-skirmish', 11)).toBe('PCIP M GS | PP GS M TP M GPC GS M');
       // The player's own choice of skirmish and own skirmish event: shown at once
       expect(answer('skirmish-event', 14)).toBe('M RA SS GPC GS D');
       expect(answer('skirmish-event', 15)).toBe('M RCFP EP TP GS CAC M GS PCIP GS');
+      // The player's own pass after Gimli's skirmish: the player's own triggers (the Dwarven Axe, Let Them Come!) go
+      // with the click; the skirmish ends into the regroup phase; a card turned over
+      expect(answer('effects-skirmish', 19)).toBe('CA M M GS CA M ES GS GPC M M | FCIP GS M');
+      // A skirmish lost: the wounds at once (the player's own pass), then the skirmish's end with the next phase
+      expect(answer('effects-transfer', 17)).toBe('M M AT GS M AT GS M RT RCFP PCIP GS | ES GS GPC M M');
+      // Regroup: the opponent's minion discarded, then the turn passing into the next phase
+      expect(answer('shadow-turn', 15)).toBe('RCFP GS M | GPC M TP TC GS M M GPC GS M');
     });
   });
 });

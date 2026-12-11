@@ -117,20 +117,31 @@ export class GameSession {
    */
   readonly speed = linkedSignal(() => speedFactor(this.settings.animationSpeed()));
   /**
-   * Events waiting to be applied, each with whether it animates, its pauses, and how far it got; `fresh` on the first
-   * of an answer that came while nothing waited (its steps start afresh), `gap` the action pause before it (ms).
+   * Events waiting to be applied, each with whether it animates, its pauses, and how far it got; `own` for the events
+   * of the answer to the player's own request (`fresh` on its first: its steps start afresh), `gap` the action pause
+   * before it (ms), `step` whether it is part of a step (nextStep).
    */
   private readonly queue: {
     event: GameEvent;
     animate: boolean;
+    own?: boolean;
     fresh?: boolean;
     pauses?: EventPause[];
     gap?: number;
+    step?: boolean;
     stage: number;
     applied: boolean;
   }[] = [];
-  /** The steps shown of what the events bring (nextStep): where the action pause falls. */
+  /**
+   * The steps shown of what the events bring (nextStep): where the action pause falls. They go on from one answer of
+   * the server to the next, but for the answer to the player's own request, which starts afresh.
+   */
   private steps: StepState = NO_STEPS;
+  /**
+   * When the last step was shown (its animations over; Date.now()), or the player's own answer came: news that comes
+   * sooner than the pause after it waits out the rest. Null until then (and after the game was read again).
+   */
+  private lastStepAt: number | null = null;
   /** What runs once the queue is empty (asking for news). */
   private afterQueue: (() => void)[] = [];
   private holding = false;
@@ -207,7 +218,7 @@ export class GameSession {
     this.lifetime.write(this.api.answer(this.gameId, this.channel, waiting.decision.id, value), {
       next: (update) => {
         if (generation !== this.generation) return;
-        this.receive(update);
+        this.receive(update, true, true, true);
         this.afterEvents(() => this.keepCurrent(update));
       },
       error: (error: unknown) => this.fail(error, generation),
@@ -232,6 +243,7 @@ export class GameSession {
     this.queue.length = 0;
     this.afterQueue = [];
     this.steps = NO_STEPS;
+    this.lastStepAt = null;
     this.holding = false;
     this.holdToken++;
     this.animation.set(null);
@@ -377,16 +389,19 @@ export class GameSession {
 
   /**
    * An answer of the server: its clocks at once, its events one after the other, each held as long as its animation
-   * (eventPauses), with the action pause between its steps (nextStep). The game's whole state, as the page opens,
-   * animates nothing and is applied at once. An answer that comes while events still wait goes on with their steps.
+   * (eventPauses), with the action pause between steps (nextStep). The game's whole state, as the page opens, animates
+   * nothing and is applied at once. `own`: the answer to the player's own request, whose steps start afresh and whose
+   * first step is never held; news goes on with the steps before it, also across answers (a bot's actions often come
+   * in several).
    */
-  private receive(update: GameUpdate, save = true, animate = true): void {
+  private receive(update: GameUpdate, save = true, animate = true, own = false): void {
     this.channel = update.channel ?? this.channel;
     if (update.events.length > 0) this.moved.update((count) => count + 1);
     this.state.update((model) => ({ ...model, clocks: { ...model.clocks, ...update.clocks } }));
-    const fresh = this.queue.length === 0 && !this.holding;
+    // The player's own answer is a step of its own: what the other side does next waits the pause after it
+    if (own && animate) this.lastStepAt = Date.now();
     update.events.forEach((event, index) =>
-      this.queue.push({ event, animate, fresh: fresh && index === 0, stage: 0, applied: false }),
+      this.queue.push({ event, animate, own, fresh: own && index === 0, stage: 0, applied: false }),
     );
     this.pump();
     if (save) this.afterEvents(() => this.save());
@@ -412,14 +427,22 @@ export class GameSession {
           spectator: model.spectator,
           bottom: model.participantId,
           has: (cardId: string) => model.cards[cardId] !== undefined,
+          ownerOf: (cardId: string) => model.cards[cardId]?.owner ?? null,
         };
         item.pauses = eventPauses(item.event, context);
-        const step = nextStep(item.event, context, item.fresh ? NO_STEPS : this.steps);
+        const before = item.fresh ? NO_STEPS : this.steps;
+        const step = nextStep(item.event, context, before);
         this.steps = step.state;
-        // In a game not scaled by the animation speed (the pause has its own setting); a replay scales it as it
-        // scales its animations, by its Slower and Faster too
-        const factor = context.replay ? this.speed() : 1;
-        item.gap = step.pause ? this.settings.actionPause() * 1000 * factor : 0;
+        item.step = step.state.touching;
+        // News whose first step opens a run of steps (after the player's own answer, or after the page went idle)
+        // waits the pause after the last step too, whatever answer that was in (not in a replay: one stream)
+        const after =
+          !item.own &&
+          !context.replay &&
+          this.lastStepAt !== null &&
+          before.opened === null &&
+          step.state.opened !== null;
+        item.gap = step.pause || after ? this.gapBefore(context.replay) : 0;
       }
       if (item.gap) {
         const gap = item.gap;
@@ -445,6 +468,7 @@ export class GameSession {
         this.hold(next.animation, next.duration * this.speed());
         return;
       }
+      if (item.step || item.own) this.lastStepAt = Date.now();
       this.queue.shift();
     }
     this.busy.set(false);
@@ -453,6 +477,17 @@ export class GameSession {
     for (const action of waiting) action();
     // A replay goes on with its next event while it plays
     if (this.replaying()) this.lifetime.later(() => this.playNext(), 0);
+  }
+
+  /**
+   * The action pause before a step, less the time since the last step was shown (ms; 0: none). In a game not scaled
+   * by the animation speed (the pause has its own setting); a replay scales it as it scales its animations, by its
+   * Slower and Faster too.
+   */
+  private gapBefore(replay: boolean): number {
+    const pause = this.settings.actionPause() * 1000 * (replay ? this.speed() : 1);
+    if (pause <= 0) return 0;
+    return this.lastStepAt === null ? pause : Math.max(0, pause - (Date.now() - this.lastStepAt));
   }
 
   /** Holds the page for `duration` ms, drawing `animation` meanwhile (nothing for the action pause). */

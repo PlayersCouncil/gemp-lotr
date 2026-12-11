@@ -36,6 +36,7 @@ const withMetaSites = (metaSites: string): GameModel => ({
 
 describe('GameCardViews', () => {
   const model = signal<GameModel>(emptyGame());
+  const foil = signal<string | null>('foil.png');
   let views: GameCardViews;
   let images: CardImageService;
 
@@ -45,12 +46,21 @@ describe('GameCardViews', () => {
       providers: [
         GameCardViews,
         CardViews,
-        { provide: FoilSetting, useValue: { overlayImage: () => 'foil.png' } },
+        { provide: FoilSetting, useValue: { overlayImage: () => foil() } },
         { provide: GameSession, useValue: { model } },
       ],
     });
     views = TestBed.inject(GameCardViews);
     images = TestBed.inject(CardImageService);
+  });
+
+  it('draws every foil card with the foil setting as it now is: a change applies to the cards drawn already', () => {
+    foil.set('foil.png');
+    const before = views.of(card('1', '1_7*'));
+    expect(before.foilImage).toBe('foil.png');
+    foil.set(null);
+    expect(views.of(card('1', '1_7*')).foilImage).toBeNull();
+    foil.set('foil.png');
   });
 
   it('draws a card as its own picture, with no overlay', () => {
