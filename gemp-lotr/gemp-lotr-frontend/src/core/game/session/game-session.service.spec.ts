@@ -554,11 +554,27 @@ describe('GameSession', () => {
       expect(delays().filter((ms) => ms !== POLL_DELAY_MS)).toEqual([]);
     });
 
-    it('at 0, an answer is applied as it ever was: held by its animations only', () => {
+    it('at 0, an answer is applied as it ever was: held by its animations only, with no timer of its own', () => {
       settings().setActionPause(0);
-      news(bobPlays('5') + phase('Maneuver') + phase('Archery') + decision());
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS));
+      vi.advanceTimersByTime(POLL_DELAY_MS);
+      const delays = timers();
+      const shown: unknown[] = [];
+      const poll = backend.expectOne((r) => r.url === GAME && r.method === 'POST');
+      poll.flush(update('2', bobPlays('5') + phase('Maneuver') + bobPlays('6') + phase('Archery') + decision()));
+      shown.push(session.animation());
       expect(session.model().phase).toBeNull();
       vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      shown.push(session.animation());
+      expect(session.model().phase).toBe('Maneuver');
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      // The two cards' flights, nothing else
+      expect(delays()).toEqual([DURATIONS.putCardIntoPlay, DURATIONS.putCardIntoPlay]);
+      expect(shown.map((current) => (current as { animation: { kind: string } } | null)?.animation.kind)).toEqual([
+        'put',
+        'put',
+      ]);
       expect(session.model()).toMatchObject({ phase: 'Archery', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
       expect(session.busy()).toBe(false);
     });
