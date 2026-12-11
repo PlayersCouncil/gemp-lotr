@@ -141,6 +141,9 @@ describe('GameAnimationComponent', () => {
     play({ kind: 'event', blueprintId: '1_7', testingText: null });
     expect(animate.mock.contexts.at(-1)).toBe(images()[0]);
     expect(images()[0]?.style.getPropertyValue('--gd-animation-height')).toBe(`${window.innerHeight / 2}px`);
+    // Fading out as gameAnimations.js did (easeOutQuart)
+    const [shown] = animate.mock.calls.at(-1) as [Keyframe[]];
+    expect(shown[2]).toMatchObject({ offset: 6 / 8, easing: 'cubic-bezier(0.165, 0.84, 0.44, 1)' });
 
     play({ kind: 'affect', blueprintId: '1_8', cardIds: ['1', '9'] });
     fixture.detectChanges();

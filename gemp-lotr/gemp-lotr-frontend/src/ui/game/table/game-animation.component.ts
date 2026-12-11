@@ -321,7 +321,7 @@ export class GameAnimationComponent {
     };
   }
 
-  /** The played event, half the table high in its middle: growing in, shown a while, fading out. */
+  /** The played event, half the table high in its middle: growing in, shown a while, fading out (easeOutQuart). */
   private showEvent(duration: number): void {
     const image = this.layer().nativeElement.querySelector<HTMLElement>('.gd-game-animation__card');
     if (!image) return;
@@ -345,7 +345,7 @@ export class GameAnimationComponent {
       [
         { transform: this.transform(full, half), opacity: 0, offset: 0 },
         { transform: 'none', opacity: 1, offset: 1 / 8 },
-        { transform: 'none', opacity: 1, offset: 6 / 8 },
+        { transform: 'none', opacity: 1, offset: 6 / 8, easing: 'cubic-bezier(0.165, 0.84, 0.44, 1)' },
         { transform: 'none', opacity: 0, offset: 1 },
       ],
       { duration, fill: 'forwards' },
