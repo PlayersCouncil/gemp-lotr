@@ -31,10 +31,13 @@ const ZOOM_MAX = 1;
 const ZOOM_STEP = 0.1;
 const DEFAULT_ZOOM = 0.5;
 
-/** RTMD meta-site modifiers (sets 90-94) can't be flipped. */
-function isMetaSiteModifier(blueprintId: string): boolean {
+/**
+ * RTMD meta-site modifiers can't be flipped: sets 90-94, and any card the page draws as one (with its modifier over a
+ * visual card: on the game page, any card the game's pre-game setup names one), as game.html's Card.isMetaSiteModifier.
+ */
+function isMetaSiteModifier(blueprintId: string, overlayImage: string | null): boolean {
   const { setNo } = parseBlueprint(blueprintId);
-  return setNo >= 90 && setNo <= 94;
+  return overlayImage !== null || (setNo >= 90 && setNo <= 94);
 }
 
 /**
@@ -168,7 +171,7 @@ export class CardInfoComponent {
         name: card.name ?? image.name,
       },
       wikiUrl: image.wikiUrl,
-      flippable: !isMetaSiteModifier(image.bareBlueprint),
+      flippable: !isMetaSiteModifier(image.bareBlueprint, card.overlayImage),
     };
   });
 

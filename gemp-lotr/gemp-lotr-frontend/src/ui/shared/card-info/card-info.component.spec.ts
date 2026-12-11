@@ -157,6 +157,20 @@ describe('CardInfoComponent', () => {
     expect(info.isOpen()).toBe(false);
   });
 
+  it('does not flip a card drawn as a meta-site modifier from outside sets 90-94 (one the game names)', async () => {
+    const { fixture, dialog, click } = await render();
+    info.show({
+      ...CARD,
+      blueprintId: '1_7',
+      imageUrl: testPicture('visual.jpg'),
+      overlayImage: testPicture('mod.jpg'),
+    });
+    await fixture.whenStable();
+    expect(dialog.querySelector('.gd-card-info__card')!.hasAttribute('data-flippable')).toBe(false);
+    await click('.gd-card-info__flip');
+    expect(info.isOpen()).toBe(false);
+  });
+
   it('closes on a click on the frame around the picture, which does not flip the card', async () => {
     const { fixture, click } = await render();
     info.show(CARD);
