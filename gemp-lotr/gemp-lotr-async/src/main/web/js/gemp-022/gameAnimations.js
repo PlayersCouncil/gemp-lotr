@@ -1216,11 +1216,6 @@ var GameAnimations = Class.extend({
                 if(!that.game.replayMode) {
                     that.game.startTimerTick();
                 }
-                
-                if (that.game.confirmsItself(decision)) {
-                    next();
-                    return;
-                }
 
                 var decisionType = decision.getAttribute("decisionType");
                 if (decisionType == "INTEGER") {

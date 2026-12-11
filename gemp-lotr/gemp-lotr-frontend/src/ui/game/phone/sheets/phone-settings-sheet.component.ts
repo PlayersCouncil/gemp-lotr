@@ -12,7 +12,7 @@ import { phaseLabel } from '../phone-status.component';
  * offered cards' scrolling, the button under a card holding others).
  *
  * DOM contract: `.gd-phone-settings` holding `button.gd-phone-tab[data-settings-tab]` (`aria-selected`), and each
- * setting's `input[data-setting]` (among them skipConfirmations; and undoAutoDecline under "This game", where anybody
+ * setting's `input[data-setting]` (among them undoAutoDecline under "This game", where anybody
  * would be asked for a revert).
  */
 @Component({
@@ -164,20 +164,6 @@ import { phaseLabel } from '../phone-status.component';
             (change)="settings.setAutoDismissDeckReveal(checked($event))"
           />
           <span>Skip the look at your own deck when searching it</span>
-        </label>
-        <label class="gd-phone-toggle">
-          <input
-            type="checkbox"
-            data-setting="skipConfirmations"
-            [checked]="settings.skipConfirmations()"
-            (change)="settings.setSkipConfirmations(checked($event))"
-          />
-          <span
-            >Skip extra confirmations<small
-              >Answers a question that only asks you to confirm, such as DONE on a full starting fellowship. You can no
-              longer undo the choice before it.</small
-            ></span
-          >
         </label>
         @if (autoDeclineShown()) {
           <h3>This game</h3>

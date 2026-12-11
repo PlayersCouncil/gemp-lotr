@@ -313,7 +313,6 @@ describe('the game on a phone (G7)', () => {
 
     await click('[data-phone="menu"]');
     await click('[data-menu="settings"]');
-    expect(el.querySelector('[data-setting="skipConfirmations"]')).not.toBeNull();
     const decline = el.querySelector<HTMLInputElement>('[data-setting="undoAutoDecline"]')!;
     decline.checked = true;
     decline.dispatchEvent(new Event('change'));

@@ -169,7 +169,6 @@ with each player on a page of their own and checks taking a game back as the pla
   once; both pages show the game as it was and say so, the button is gone, and the game goes on;
 - **done**: a starting fellowship nothing more fits into asks only for DONE; the last card is green meanwhile and
   is taken back, offered again and chosen again, and after DONE the opponent goes on;
-- **skip**: with "Skip extra confirmations" on, the page presses that DONE itself;
 - **approve**: once the opponent has answered there is no Undo button and every place in the list is a revert with
   its reasons; the "i" button explains the tiers. Asked, the asker waits (and may withdraw) and the opponent is
   shown the same place, tier and reasons. Nothing in the request is the default (Enter does nothing, the first Tab

@@ -29,7 +29,7 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
  * DOM contract: `gd-game-tabs` with `data-extras` (how many switches), holding `.gd-game-tabs__strip` with an `a[data-tab]` (a link, as the legacy tab) per tab (`aria-selected`) and
  * `[data-toggle]` auto-zoom and timer-mute; then `.gd-game-tabs__panel` (`data-panel`). Settings: `[data-setting]`
  * named as the legacy ids (foilPresentation, animation-slider, autoAccept, autoDismissDeckReveal,
- * use-old-stack-checkbox, alwaysDropDown, skipConfirmations, autoPassFELLOWSHIP ...), `[data-timer-alert]`
+ * use-old-stack-checkbox, alwaysDropDown, autoPassFELLOWSHIP ...), `[data-timer-alert]`
  * timerAlertBelow and timerAlertEvery; options: `[data-button]` undoGame ("Revert...", there for a player in a game
  * where something can be taken back; disabled while a request waits), concedeGame and cancelGame, and beside Revert
  * `[data-setting=undoAutoDecline]` where anybody would be asked.
@@ -172,19 +172,6 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
             [checked]="settings.alwaysDropDown()"
             (change)="settings.setAlwaysDropDown(checked($event))"
           /><label for="gd-game-drop-down">Always display drop-down in answer selection</label>
-        </div>
-        <div class="gd-game-setting">
-          <input
-            id="gd-game-skip-confirmations"
-            type="checkbox"
-            data-setting="skipConfirmations"
-            [checked]="settings.skipConfirmations()"
-            (change)="settings.setSkipConfirmations(checked($event))"
-          /><label
-            for="gd-game-skip-confirmations"
-            title="Answer for you any question that only asks you to confirm, such as pressing DONE on a starting fellowship that is already full. You can no longer undo the choice before it."
-            >Skip extra confirmations</label
-          >
         </div>
         <div class="gd-game-setting" data-group>
           <div class="gd-game-setting__title">

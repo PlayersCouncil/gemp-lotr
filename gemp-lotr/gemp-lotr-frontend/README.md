@@ -327,8 +327,7 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   `GameSession.reopen` reads the game again from nothing on the same page (answers to requests sent before are
   dropped; the choices not sent and what the page made of the game go; the chat box keeps its lines and gets the new
   game's from its line about the revert on) and the banner says so; a replay lays its table out again at its second P
-  event, at once up to its GR. "Skip extra confirmations" (`skipConfirmations`, the legacy cookie) answers a
-  `confirmOnly` decision with nothing. View (`ui/game/undo`, the DOM contract in each component): the Undo button in the
+  event, at once up to its GR. View (`ui/game/undo`, the DOM contract in each component): the Undo button in the
   alert box's lower right (`button[data-undo=last]`; the phone's divider has it too), "Revert..." and "Auto-decline
   revert requests" in the Options tab (`data-button=undoGame`, `data-setting=undoAutoDecline`; on the phone the menu's
   `revert` and the settings), `gd-undo-list` and `gd-undo-request` (non-modal dialogs, `data-dialog` undo-list and

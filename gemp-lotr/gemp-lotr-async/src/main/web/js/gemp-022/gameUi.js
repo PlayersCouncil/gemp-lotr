@@ -79,7 +79,6 @@ var GempLotrGameUI = Class.extend({
     settingsAutoAccept: false,
     settingsAutoDismissDeckReveal: false,
     settingsAlwaysDropDown: false,
-    settingsSkipConfirmations: false,
 
     windowWidth: null,
     windowHeight: null,
@@ -683,18 +682,6 @@ var GempLotrGameUI = Class.extend({
             $.cookie("alwaysDropDown", "" + selected, {expires: 365});
         });
 
-        // Off unless the player turns it on: see confirmsItself
-        if ($.cookie("skipConfirmations") == "true") {
-            $("#skipConfirmations").prop("checked", true);
-            this.settingsSkipConfirmations = true;
-        }
-
-        $("#skipConfirmations").bind("change", function () {
-            var selected = $("#skipConfirmations").prop("checked");
-            that.settingsSkipConfirmations = selected;
-            $.cookie("skipConfirmations", "" + selected, {expires: 365});
-        });
-
         // The server reads autoPassPhases, but a cookie written from this page has the path /gemp-lotr and never
         // reaches /gemp-lotr-server; a copy with the server's path is what the server receives.
         var saveAutoPassPhases = function (value) {
@@ -1285,15 +1272,6 @@ var GempLotrGameUI = Class.extend({
                     that.answeringOnce = false;
                 }
             }, this.gameErrorMap());
-    },
-
-    // A decision that asks for nothing but to be confirmed (the server marks it confirmOnly: DONE on a starting
-    // fellowship nothing more fits into) is answered for a player who has "Skip extra confirmations" on.
-    confirmsItself: function (decision) {
-        if (!this.settingsSkipConfirmations || this.replayMode || this.getDecisionParameter(decision, "confirmOnly") != "true")
-            return false;
-        this.decisionFunction(decision.getAttribute("id"), "");
-        return true;
     },
 
     decisionFunction: function (decisionId, result) {

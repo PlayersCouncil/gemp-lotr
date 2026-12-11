@@ -68,11 +68,6 @@ const UNDO = {
       await page.locator(LEGACY.tab('options')).click();
       return page.locator('#undoAutoDecline');
     },
-    /** "Skip extra confirmations", in the Settings tab. */
-    skipSetting: async (page) => {
-      await page.locator(LEGACY.tab('settings')).click();
-      return page.locator('#skipConfirmations');
-    },
     closeList: '.ui-dialog:has(.undoList) .ui-dialog-titlebar-close',
     /** A request waiting for an answer (its tier is its data-tier): the asker's and the asked player's dialog. */
     request: '.undoRequest',
@@ -107,10 +102,6 @@ const UNDO = {
     autoDecline: async (page) => {
       await page.locator(ANGULAR_CONTRACT.tab('options')).click();
       return page.locator(ANGULAR_CONTRACT.setting('undoAutoDecline'));
-    },
-    skipSetting: async (page) => {
-      await page.locator(ANGULAR_CONTRACT.tab('settings')).click();
-      return page.locator(ANGULAR_CONTRACT.setting('skipConfirmations'));
     },
     closeList: 'dialog[data-dialog="undo-list"] .gd-dialog__close',
     request: '[data-undo="request"]',
@@ -438,24 +429,6 @@ const CHECKS = {
       "the opponent's turn to choose",
     );
     table.note = `${picks} cards fill the fellowship`;
-  },
-
-  /** With "Skip extra confirmations" on, the page presses that DONE itself. */
-  async skip(table, problems) {
-    const { first, second } = table;
-    await (await first.ui.skipSetting(first.page)).check();
-    let picks = 0;
-    while (!(await second.decision())?.startsWith('Starting fellowship')) {
-      if (picks >= 4) throw new Error('four cards chosen and the opponent is still not asked');
-      await first.play(0);
-      picks++;
-      await sleep(800);
-      if ((await first.decision())?.includes('Nothing more can be added')) {
-        problems.push('the DONE ask was shown though extra confirmations are skipped');
-        return;
-      }
-    }
-    table.note = `${picks} cards, no DONE asked`;
   },
 
   /** Anything the opponent has answered since is a revert, and needs the opponent's leave: asked, shown, approved. */
