@@ -594,7 +594,11 @@ describe('BoardTabComponent', () => {
     expect(hover.hovered()).toBeNull();
     alias.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     expect(hover.hovered()?.card.blueprintId).toBe('1_311');
-    alias.dispatchEvent(new PointerEvent('pointerdown'));
+    // Reported once: the panel's card names (gdCardHints) leave a name that reports itself be
+    const reported = hover.hovered();
+    alias.dispatchEvent(new PointerEvent('pointerover', { pointerType: 'mouse', bubbles: true }));
+    expect(hover.hovered()).toBe(reported);
+    alias.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse' }));
     expect(hover.presses()).toBe(1);
     alias.dispatchEvent(new PointerEvent('pointerleave'));
     expect(hover.hovered()).toBeNull();

@@ -1,12 +1,12 @@
 import { DestroyRef, Directive, ElementRef, inject, input } from '@angular/core';
-import { CardHover } from '../../../../core/cards/card-hover.service';
 import { CardViews } from '../../../../core/cards/card-views.service';
+import { CardNameHover } from '../../table/card-name-hover';
 
 /**
  * A card named in the panel (by its blueprint, `gdCardHover="1_72"`) shown large while the mouse rests on it, as the
- * page's hover zoom shows the table's cards (the legacy page's AutoZoom did it for every `.cardHint`). Clicking one
- * that is a `.cardHint` opens its information: the page's `gdCardHints`, on whatever holds it. Without the page's
- * hover zoom (a test) it does nothing.
+ * page's hover zoom shows the table's cards (CardNameHover, shared with the card names in the server's texts, which
+ * leave it be). Clicking one that is a `.cardHint` opens its information: the page's `gdCardHints`, on whatever holds
+ * it. Without the page's hover zoom (a test) it does nothing.
  *
  * DOM contract: none of its own.
  */
@@ -15,32 +15,28 @@ import { CardViews } from '../../../../core/cards/card-views.service';
   host: {
     '(pointerenter)': 'entered($event)',
     '(pointerleave)': 'left()',
-    '(pointerdown)': 'pressed()',
+    '(pointerdown)': 'names.press($event)',
   },
 })
 export class CardHoverDirective {
   readonly blueprintId = input.required<string>({ alias: 'gdCardHover' });
 
-  private readonly hover = inject(CardHover, { optional: true });
+  protected readonly names = new CardNameHover();
   private readonly views = inject(CardViews, { optional: true });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
+    CardNameHover.own.add(this.host);
     inject(DestroyRef).onDestroy(() => this.left());
   }
 
   protected entered(event: PointerEvent): void {
-    if (event.pointerType !== 'mouse' || !this.hover || !this.views || this.blueprintId() === '') return;
-    const { left, top, right, bottom } = this.host.getBoundingClientRect();
+    if (!this.views || this.blueprintId() === '') return;
     const card = this.views.create({ ref: { hint: true }, blueprintId: this.blueprintId(), zone: 'SPECIAL' });
-    this.hover.enter(this, card, { left, top, right, bottom });
+    this.names.enter(this, event, card, this.host);
   }
 
   protected left(): void {
-    this.hover?.leave(this);
-  }
-
-  protected pressed(): void {
-    this.hover?.press();
+    this.names.leave(this);
   }
 }

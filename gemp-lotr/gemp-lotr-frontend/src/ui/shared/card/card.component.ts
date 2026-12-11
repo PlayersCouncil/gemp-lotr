@@ -147,8 +147,10 @@ export class CardComponent {
 
   protected onPointerEnter(event: PointerEvent): void {
     if (event.pointerType === 'mouse') {
-      const { left, top, right, bottom } = this.host.getBoundingClientRect();
-      this.hover.enter(this, this.card(), { left, top: this.snap(top), right, bottom: this.snap(bottom) });
+      this.hover.enter(this, this.card(), () => {
+        const { left, top, right, bottom } = this.host.getBoundingClientRect();
+        return { left, top: this.snap(top), right, bottom: this.snap(bottom) };
+      });
     }
   }
 

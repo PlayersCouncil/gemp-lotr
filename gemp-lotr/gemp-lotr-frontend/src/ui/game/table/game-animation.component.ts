@@ -10,17 +10,36 @@ import {
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
+import { CardHover } from '../../../core/cards/card-hover.service';
+import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { GameAnimation } from '../../../core/game/session/event-pacing';
 import { GameSession } from '../../../core/game/session/game-session.service';
+import { GameCardRef } from '../../../core/game/table/game-card-views';
 import { CompactLayout } from '../../../core/platform/compact-layout.service';
 import { pageRight } from '../../shared/page-room';
 
-interface Box {
+export interface Box {
   left: number;
   top: number;
   width: number;
   height: number;
+}
+
+/**
+ * Where the picture of a card affecting another starts (gameAnimations.js cardAffectsCard): over the card affected, in
+ * its own shape. Of the other orientation (a site over a companion, a character over a site of the adventure path), it
+ * is that card's box turned a quarter about its middle: as wide as the card is high, and as high as it is wide. The
+ * card's orientation is read from its box as drawn, so a card lying on its side (stacked) counts as landscape.
+ */
+export function affectingBox(target: Box, horizontal: boolean): Box {
+  if (target.width > target.height === horizontal) return target;
+  return {
+    left: target.left + (target.width - target.height) / 2,
+    top: target.top + (target.height - target.width) / 2,
+    width: target.height,
+    height: target.width,
+  };
 }
 
 /** A card drawn only for an animation (a played event, a card affecting others), where it starts. */
@@ -35,14 +54,15 @@ const CARD_SCALE = 350 / 490;
  * Plays the animation of the event that holds the page (gameAnimations.js), for as long as the session holds it:
  * a card put into play comes from the middle of the table to its place, removed cards fade, flipped cards turn over,
  * an activated card's frame flashes, a played event is shown in the middle of the table, a card affecting others
- * spreads out from each of them. Not scoped: it also styles the cards it moves (rules start at `gemp-game`).
+ * spreads out from each of them. Not scoped: it also styles the cards it moves (rules start at `gemp-game`). The cards
+ * it puts into play, fades and turns over aren't zoomed while it plays (CardHover.animating).
  *
  * In the phone layout (CompactLayout) a card put into play isn't moved itself: its row is a scroller that would clip
  * it. Its picture is shown over everything instead, as big as the screen lets it be, and fades; the card then pulses in
  * its row, scrolled sideways into view (the owner, 2026-11-16). Played events are sized to fit the screen too.
  *
- * DOM contract: `gd-game-animation` holding `.gd-game-animation__card` (`img`) for each card drawn only for the
- * animation; a card flashing has `data-activated` (with `--gd-animation-duration`), a card arriving in the phone
+ * DOM contract: `gd-game-animation` holding `.gd-game-animation__card` (a `div` holding `img.gd-game-animation__image`,
+ * framed as a card) for each card drawn only for the animation; a card flashing has `data-activated` (with `--gd-animation-duration`), a card arriving in the phone
  * layout `data-arrived`.
  */
 @Component({
@@ -53,7 +73,9 @@ const CARD_SCALE = 350 / 490;
   template: `
     <div #layer class="gd-game-animation" [attr.data-empty]="shown().length === 0 ? '' : null">
       @for (card of shown(); track $index) {
-        <img class="gd-game-animation__card" [src]="card.image" alt="" draggable="false" />
+        <div class="gd-game-animation__card">
+          <img class="gd-game-animation__image" [src]="card.image" alt="" draggable="false" />
+        </div>
       }
     </div>
   `,
@@ -79,9 +101,10 @@ export class GameAnimationComponent {
       return card ? [{ image: this.image(card.blueprintId), from: { left: 0, top: 0, width: 0, height: 0 } }] : [];
     }
     if (animation?.kind === 'affect') {
+      const card = this.views.create({ ref: null, blueprintId: animation.blueprintId, zone: 'ANIMATION' });
       return animation.cardIds.flatMap((id) => {
         const target = this.cardElement(id);
-        return target ? [{ image: this.image(animation.blueprintId), from: this.box(target) }] : [];
+        return target ? [{ image: card.imageUrl, from: affectingBox(this.box(target), card.horizontal) }] : [];
       });
     }
     return [];
@@ -90,10 +113,34 @@ export class GameAnimationComponent {
   /** Timers still to run (an activated card's flash, a card arriving): cleared when the page closes. */
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
 
+  /** The cards of the page the current animation moves, fades or turns over. */
+  private readonly moved = computed<ReadonlySet<string>>(() => {
+    const animation = this.session.animation()?.animation;
+    switch (animation?.kind) {
+      case 'put':
+        return new Set([animation.cardId]);
+      case 'remove':
+      case 'flip':
+        return new Set(animation.cardIds);
+      default:
+        return new Set();
+    }
+  });
+
   constructor() {
+    const hover = inject(CardHover);
     inject(DestroyRef).onDestroy(() => {
       for (const timer of this.timers) clearTimeout(timer);
       this.timers.clear();
+      this.unturn(undefined);
+      hover.animating.set(() => false);
+    });
+    effect(() => {
+      const moved = this.moved();
+      hover.animating.set((card: CardView) => {
+        const cardId = (card.ref as Partial<GameCardRef> | null)?.cardId;
+        return cardId !== undefined && moved.has(cardId);
+      });
     });
     effect(() => {
       const current = this.session.animation();
@@ -101,13 +148,30 @@ export class GameAnimationComponent {
       untracked(() => {
         const window = this.document.defaultView;
         // jsdom has no animations: the page is only held
-        if (!current || !window || typeof window.Element.prototype.animate !== 'function') return;
+        if (!window || typeof window.Element.prototype.animate !== 'function') return;
         window.requestAnimationFrame(() => {
+          const now = this.session.animation();
           // Over already (a very short one): nothing to play
-          if (this.session.animation() === current) this.play(current.animation, current.duration);
+          if (current && now === current) this.play(current.animation, current.duration);
+          this.unturn(now?.animation);
         });
       });
     });
+  }
+
+  /**
+   * A card's first half of a turn, held narrow until its second half starts: the card's new face is drawn between the
+   * two, and shows at full width for a frame unless the card is kept narrow (as legacy's width animation left it).
+   */
+  private readonly turning = new Map<string, { half: Animation; card: HTMLElement }>();
+
+  /** Lets the cards turned half over open again, but those the animation now playing turns. */
+  private unturn(now: GameAnimation | undefined): void {
+    for (const [id, { half }] of this.turning) {
+      if (now?.kind === 'flip' && now.cardIds.includes(id)) continue;
+      half.cancel();
+      this.turning.delete(id);
+    }
   }
 
   private play(animation: GameAnimation, duration: number): void {
@@ -129,9 +193,22 @@ export class GameAnimationComponent {
         break;
       case 'flip':
         for (const id of animation.cardIds) {
-          // Each half ends by itself: a card is never left narrow if the other half isn't played
-          const frames = [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }];
-          this.cardElement(id)?.animate(animation.phase === 'out' ? frames : frames.reverse(), { duration });
+          // Narrowing to its left edge and back, eased as jQuery's swing (gameAnimations.js animated the card's
+          // width). Added to the card's own transform, so a card lying on its side (stacked) narrows on its side
+          const at = (scale: number) => ({ transform: `translateX(-50%) scaleX(${scale}) translateX(50%)` });
+          // (a card held narrow has no width: it isn't found as drawn)
+          const held = this.turning.get(id);
+          const card = (held?.card.isConnected ? held.card : null) ?? this.cardElement(id);
+          const half = card?.animate(animation.phase === 'out' ? [at(1), at(0)] : [at(0), at(1)], {
+            duration,
+            easing: 'cubic-bezier(0.37, 0, 0.63, 1)',
+            composite: 'add',
+            fill: animation.phase === 'out' ? 'forwards' : 'none',
+          });
+          // The first half stays narrow until the second starts (unturn lets it go if none comes)
+          held?.half.cancel();
+          this.turning.delete(id);
+          if (animation.phase === 'out' && card && half) this.turning.set(id, { half, card });
         }
         break;
       case 'activate': {
@@ -154,9 +231,21 @@ export class GameAnimationComponent {
     }
   }
 
-  /** From the middle of the table at half size, to full size; a while there; then to its place. */
+  /**
+   * From the middle of the table at half size, to full size; a while there; then to its place. The flight moves and
+   * sizes the card's untransformed box, as gameAnimations.js moved and sized the card's div, and keeps the card's own
+   * transform after it: a stacked card flies in lying on its side, as it will lie, and lands exactly in its place.
+   */
   private flyIn(card: HTMLElement, duration: number): void {
-    const to = this.box(card);
+    const style = this.document.defaultView?.getComputedStyle(card);
+    const own = style?.transform && style.transform !== 'none' ? style.transform : null;
+    const to = own ? this.untransformedBox(card) : this.box(card);
+    const [ox = to.width / 2, oy = to.height / 2] = (style?.transformOrigin ?? '')
+      .split(' ')
+      .map(parseFloat)
+      .filter((value) => !Number.isNaN(value));
+    // The card's own transform, about its own origin (the flight's origin is the top left corner)
+    const lying = own ? ` translate(${ox}px, ${oy}px) ${own} translate(${-ox}px, ${-oy}px)` : '';
     const { width, height } = this.table();
     const cardHeight = height / 2;
     const cardWidth = (cardHeight * to.width) / to.height;
@@ -168,7 +257,7 @@ export class GameAnimationComponent {
     };
     const full: Box = { left: width / 2 - cardWidth / 2, top: height / 4, width: cardWidth, height: cardHeight };
     const at = (box: Box | null, opacity: number, offset: number): Keyframe => ({
-      transform: box ? this.transform(to, box) : 'none',
+      transform: box || own ? this.transform(to, box ?? to) + lying : 'none',
       transformOrigin: 'top left',
       opacity,
       zIndex: 100,
@@ -234,7 +323,7 @@ export class GameAnimationComponent {
     };
   }
 
-  /** The played event, half the table high in its middle: growing in, shown a while, fading out. */
+  /** The played event, half the table high in its middle: growing in, shown a while, fading out (easeOutQuart). */
   private showEvent(duration: number): void {
     const image = this.layer().nativeElement.querySelector<HTMLElement>('.gd-game-animation__card');
     if (!image) return;
@@ -258,14 +347,14 @@ export class GameAnimationComponent {
       [
         { transform: this.transform(full, half), opacity: 0, offset: 0 },
         { transform: 'none', opacity: 1, offset: 1 / 8 },
-        { transform: 'none', opacity: 1, offset: 6 / 8 },
+        { transform: 'none', opacity: 1, offset: 6 / 8, easing: 'cubic-bezier(0.165, 0.84, 0.44, 1)' },
         { transform: 'none', opacity: 0, offset: 1 },
       ],
       { duration, fill: 'forwards' },
     );
   }
 
-  /** Over each affected card, growing to twice its size around it while fading out. */
+  /** Over each affected card (affectingBox), growing to twice its size around its middle while fading out. */
   private spread(duration: number): void {
     const images = this.layer().nativeElement.querySelectorAll<HTMLElement>('.gd-game-animation__card');
     this.shown().forEach((shown, i) => {
@@ -316,6 +405,15 @@ export class GameAnimationComponent {
     const window = this.document.defaultView;
     // (what the page leaves of the window, beside a docked panel: see page-room.ts)
     return { width: (window?.innerWidth ?? 0) - pageRight(this.document), height: window?.innerHeight ?? 0 };
+  }
+
+  /** Where an element with a transform of its own would be without it. */
+  private untransformedBox(element: HTMLElement): Box {
+    const inline = element.style.transform;
+    element.style.transform = 'none';
+    const box = this.box(element);
+    element.style.transform = inline;
+    return box;
   }
 
   private box(element: Element): Box {

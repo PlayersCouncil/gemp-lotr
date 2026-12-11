@@ -1,3 +1,4 @@
+import { CardHover } from '../../core/cards/card-hover.service';
 import { GameSettings } from '../../core/game/settings/game-settings';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -597,6 +598,33 @@ describe('GamePageComponent', () => {
     await stable();
     expect(el.querySelector('gd-card-info [data-dialog-title]')?.textContent).toBe('Card Information');
     expect(el.querySelector('gd-card-info .gd-card-info__details')).toBeNull();
+  });
+
+  it('reports the mouse resting on a card named in a text to the hover zoom, placed beside its whole line', async () => {
+    const { el, fixture } = await open(state(TABLE));
+    const hover = fixture.debugElement.injector.get(CardHover);
+    const line = el.querySelector<HTMLElement>('.gd-game-chat__line')!;
+    const hint = line.querySelector<HTMLElement>('.cardHint')!;
+    line.getBoundingClientRect = () => ({ left: 1, top: 2, right: 300, bottom: 20 }) as DOMRect;
+    const pointer = (target: Element, type: string, related: Element | null, pointerType = 'mouse') => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: related });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      target.dispatchEvent(event);
+    };
+    pointer(hint, 'pointerover', line);
+    expect(hover.hovered()?.card.blueprintId).toBe('1_7');
+    expect(hover.hovered()?.card.zone).toBe('SPECIAL');
+    expect(hover.hovered()?.measure()).toEqual({ left: 1, top: 2, right: 300, bottom: 20 });
+    const presses = hover.presses();
+    pointer(hint, 'pointerdown', null);
+    expect(hover.presses()).toBe(presses + 1);
+    // Out onto the rest of its line: no longer on the name
+    pointer(hint, 'pointerout', line);
+    expect(hover.hovered()).toBeNull();
+    // Not a name, or not the mouse: nothing
+    pointer(line, 'pointerover', null);
+    pointer(hint, 'pointerover', line, 'touch');
+    expect(hover.hovered()).toBeNull();
   });
 
   it("shows a card named in a card's details inline as a card link, and its information when clicked", async () => {
