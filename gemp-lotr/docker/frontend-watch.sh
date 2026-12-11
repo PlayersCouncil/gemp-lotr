@@ -26,8 +26,8 @@ PREVIOUS_FILES="$WEB_DIR/.ng-previous-files"
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 
 # The card definitions the card image table and the Shadow cards' table are generated from (see
-# scripts/extract-card-data.mjs). The card pictures themselves come from lotrtcg-card-data, which each build fetches:
-# new data there alone starts no build.
+# scripts/extract-card-data.mjs). The card pictures themselves come from the build of lotrtcg-card-data that
+# scripts/card-data/snapshot.mjs names: naming another one there starts a build, as any change under scripts does.
 CARD_DEFINITIONS="../gemp-lotr-cards/src/main/resources/cards ../gemp-lotr-cards/src/main/resources/blueprintMapping.txt"
 
 # Hash of the file contents that affect the build (a checkout that doesn't change content doesn't rebuild).

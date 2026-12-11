@@ -6,15 +6,17 @@
 //                     pictures (scripts/card-data/gemp-images.mjs); see scripts/card-data/card-images.mjs
 //   card-sides.json   the Shadow cards' blueprint ids, from the card definitions
 //
-// Run by npm before build, start, watch (which first bring the snapshot up to lotrtcg-card-data's latest data) and
-// before test, lint and typecheck (which use the snapshot there is, fetching one only when there is none); so also
-// from Maven and docker/frontend-watch.sh. A fetch that fails is reported and the snapshot already here is used.
+// Run by npm before build, start, watch, test, lint and typecheck; so also from Maven and docker/frontend-watch.sh.
+// The snapshot is of the build of lotrtcg-card-data that snapshot.mjs names, fetched once. A fetch that fails is
+// reported and the build goes on from what is already here: the snapshot there is or, when that cannot be read
+// either, the card image table of the build before. Only with neither does it stop.
 //
 // Usage: node scripts/extract-card-data.mjs [--no-pull] [--check]
-//   --no-pull  build from the snapshot there is; fetch only when there is none
+//   --no-pull  with another source than the named build (GEMP_CARD_DATA_URL): build from the snapshot there is, and
+//              ask the source only when there is none
 //   --check    writes nothing and fetches nothing; exits with 1 if a generated file is missing or out of date
 
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildCardImages, parseMapping } from './card-data/card-images.mjs';
@@ -161,9 +163,10 @@ export function renderCardImages(table) {
 
 /** The card image table from the snapshot there is, and what the build tells about it. */
 export function extractCardImages(snapshotDir, definitionsDir = CARD_DEFINITIONS_DIR) {
-  const { cards } = readSnapshot(snapshotDir);
+  const { cards, locations } = readSnapshot(snapshotDir);
   return buildCardImages({
     cards,
+    locations,
     definitions: readDefinitions(definitionsDir),
     copies: parseMapping(readFileSync(join(definitionsDir, 'blueprintMapping.txt'), 'utf8')),
     gemp: GEMP_IMAGES,
@@ -194,16 +197,36 @@ function tell(report, version) {
   }
 }
 
+/**
+ * Brings the snapshot to the card data the build names (pullSnapshot's options). False when that fails with no
+ * snapshot to build from, yet a card image table of an earlier build is there: that table then stays as it is, with
+ * a warning, so that card data which cannot be had does not stop a build that had it before. With no such table
+ * either, the failure is thrown.
+ */
+export async function bringCardData({ imagesFile = IMAGES_FILE, log = console, ...pull } = {}) {
+  try {
+    const pulled = await pullSnapshot({ log, ...pull });
+    if (pulled.status === 'updated') log.log(`Card data: fetched the data built ${pulled.version.builtAt}.`);
+    return true;
+  } catch (error) {
+    if (!existsSync(imagesFile)) throw error;
+    log.warn(`Card data: ${error.message}`);
+    log.warn(
+      `Card images: WARNING: ${imagesFile} is left as the build before made it. Cards and pictures newer than ` +
+        'that build are missing from it until the card data can be fetched.',
+    );
+    return false;
+  }
+}
+
 async function main(args) {
   const check = args.includes('--check');
-  if (!check && !(args.includes('--no-pull') && snapshotVersion())) {
-    const pulled = await pullSnapshot();
-    if (pulled.status === 'updated') console.log(`Card data: fetched the data built ${pulled.version.builtAt}.`);
-  }
-  const { table, report } = extractCardImages();
+  // Without card data to build the table from (bringCardData), the one already built stays as it is
+  const cardData = check || (await bringCardData({ offline: args.includes('--no-pull') }));
+  const images = cardData ? extractCardImages() : null;
   let changed = false;
   for (const [file, json] of [
-    [IMAGES_FILE, renderCardImages(table)],
+    ...(images ? [[IMAGES_FILE, renderCardImages(images.table)]] : []),
     [SIDES_FILE, renderCardSides(extractShadowCards())],
   ]) {
     let current = null;
@@ -226,7 +249,7 @@ async function main(args) {
       changed = changed || file === IMAGES_FILE;
     }
   }
-  if (changed) tell(report, snapshotVersion());
+  if (changed) tell(images.report, snapshotVersion());
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
