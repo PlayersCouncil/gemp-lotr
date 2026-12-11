@@ -219,6 +219,15 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('.gd-game-player[data-current]')?.textContent).toContain('1. alice');
   });
 
+  it("draws a card's tokens over its numbers where they meet, as game.html did", async () => {
+    const { cardOf } = await open(state(TABLE + STATS, CLOCKS));
+    const layers = Array.from(
+      cardOf('1')?.querySelectorAll('gd-game-card-layers > *') ?? [],
+      (layer) => layer.classList[0],
+    );
+    expect(layers.indexOf('gd-game-token')).toBeGreaterThan(layers.lastIndexOf('gd-game-number'));
+  });
+
   it('draws a card attached to a site on the path, under the site, offered and used as any card', async () => {
     const { el, cardOf, stable } = await open(
       state(
