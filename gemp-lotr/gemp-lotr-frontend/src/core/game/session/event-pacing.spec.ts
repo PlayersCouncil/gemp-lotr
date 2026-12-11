@@ -15,7 +15,14 @@ import {
   StepState,
 } from './event-pacing';
 
-const PLAYING: PacingContext = { animate: true, replay: false, spectator: false, bottom: 'alice', has: () => true };
+const PLAYING: PacingContext = {
+  animate: true,
+  replay: false,
+  spectator: false,
+  bottom: 'alice',
+  has: () => true,
+  ownerOf: () => null,
+};
 const REPLAY: PacingContext = { ...PLAYING, replay: true };
 
 const message = (html: string, on: ScenarioMessage['on'] = null) => ({ html, on }) as ScenarioMessage;
@@ -144,6 +151,22 @@ describe('event pacing', () => {
       expect(paced([phase, card('CA', 'bob'), wound], unseen)).toBe('GPC CA | AT');
     });
 
+    it("a card event the server sends with nobody performing it is its owner's (a required trigger)", () => {
+      const owned = (owner: string): PacingContext => ({ ...PLAYING, ownerOf: () => owner });
+      const trigger = { ...card('CA', 'bob'), participantId: null } as GameEvent;
+      expect(paced([phase, trigger, said, card('PCIP', 'bob')], owned('alice'))).toBe('GPC CA M | PCIP');
+      expect(paced([phase, trigger, said, card('PCIP', 'bob')], owned('bob'))).toBe('GPC | CA M | PCIP');
+      // Unknown: another's, as legacy took it
+      expect(paced([phase, trigger], PLAYING)).toBe('GPC | CA');
+      // The flash itself plays as legacy played it: for anybody's event the server names nobody for
+      expect(eventPauses(trigger, owned('alice'))).toHaveLength(1);
+      // Cards removed: the page's own ones go with what the player did; ones it never had go unseen
+      const removed = (cardId: string) => ({ type: 'RCFP', cardIds: [cardId], participantId: null }) as GameEvent;
+      expect(paced([phase, removed('5')], owned('alice'))).toBe('GPC RCFP');
+      expect(paced([phase, removed('5')], owned('bob'))).toBe('GPC | RCFP');
+      expect(paced([phase, removed('5')], { ...owned('bob'), has: () => false })).toBe('GPC RCFP');
+    });
+
     it('starts afresh after a decision, and never pauses while the whole game is applied', () => {
       expect(paced([card('PCIP', 'bob'), decision, phase, card('CA', 'bob')])).toBe('PCIP D GPC | CA');
       expect(paced([card('PCIP', 'bob'), phase], { ...PLAYING, animate: false })).toBe('PCIP GPC');
@@ -160,7 +183,7 @@ describe('event pacing', () => {
      * game of every answer before it, then the answer's own events up to that one).
      */
     function answer(recording: string, exchange: number): string {
-      const exchanges = readGameRecording(recording).exchanges;
+      const { exchanges, participant } = readGameRecording(recording);
       let model: GameModel = emptyGame();
       for (const before of exchanges.slice(0, exchange)) {
         if (before.path === '/game/<id>') for (const event of eventsOf(before.body)) model = applyEvent(model, event);
@@ -169,14 +192,22 @@ describe('event pacing', () => {
       const shown: string[] = [];
       for (const event of eventsOf(exchanges[exchange]?.body ?? '')) {
         const now = model;
-        const step = nextStep(event, { ...player, has: (cardId) => now.cards[cardId] !== undefined }, state);
+        const step = nextStep(
+          event,
+          {
+            ...PLAYING,
+            bottom: participant,
+            has: (cardId) => now.cards[cardId] !== undefined,
+            ownerOf: (cardId) => now.cards[cardId]?.owner ?? null,
+          },
+          state,
+        );
         state = step.state;
         shown.push(`${step.pause ? '| ' : ''}${event.type}`);
         model = applyEvent(model, event);
       }
       return shown.join(' ');
     }
-    const player: PacingContext = { ...PLAYING, bottom: 'GamePlayer0' };
 
     it('paces real answers a step at a time', () => {
       // The opponent's shadow phase, in one answer to a question for news: three cards played, two used, and the
@@ -189,6 +220,9 @@ describe('event pacing', () => {
       // The player's own choice of skirmish and own skirmish event: shown at once
       expect(answer('skirmish-event', 14)).toBe('M RA SS GPC GS D');
       expect(answer('skirmish-event', 15)).toBe('M RCFP EP TP GS CAC M GS PCIP GS');
+      // The player's own pass after Gimli's skirmish: the player's own triggers (the Dwarven Axe, Let Them Come!) go
+      // with the click
+      expect(answer('effects-skirmish', 19)).toBe('CA M M GS CA M ES GS | GPC M M | FCIP GS M');
     });
   });
 });

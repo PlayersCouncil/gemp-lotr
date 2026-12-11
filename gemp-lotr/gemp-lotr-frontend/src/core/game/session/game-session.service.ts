@@ -412,6 +412,7 @@ export class GameSession {
           spectator: model.spectator,
           bottom: model.participantId,
           has: (cardId: string) => model.cards[cardId] !== undefined,
+          ownerOf: (cardId: string) => model.cards[cardId]?.owner ?? null,
         };
         item.pauses = eventPauses(item.event, context);
         const step = nextStep(item.event, context, item.fresh ? NO_STEPS : this.steps);

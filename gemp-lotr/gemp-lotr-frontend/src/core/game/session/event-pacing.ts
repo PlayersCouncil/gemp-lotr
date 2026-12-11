@@ -50,6 +50,11 @@ export interface PacingContext {
    * made one for every card it was sent.
    */
   has: (cardId: string) => boolean;
+  /**
+   * Whose the card is as the page holds it (null when unknown): a card event the server sends without who performed
+   * it (a required trigger's CA, a card discarded in reconciling) is the owner's for the steps.
+   */
+  ownerOf: (cardId: string) => string | null;
 }
 
 /** Zones a card put into play doesn't fly into (piles and the hand). */
@@ -152,6 +157,11 @@ export interface StepState {
 /** Nothing shown yet: the next step is the first, shown at once. */
 export const NO_STEPS: StepState = { opened: null, last: null };
 
+/** Who performed a card's event, for the steps: as the server says, or else the card's owner as the page holds it. */
+function performer(event: { participantId: string | null; cardId: string }, context: PacingContext): string | null {
+  return event.participantId ?? context.ownerOf(event.cardId);
+}
+
 /** What `event` is to the steps (see StepKind). */
 export function stepOf(event: GameEvent, context: PacingContext): StepKind | null {
   const others = (participantId: string | null) => othersOf(participantId, context);
@@ -160,19 +170,23 @@ export function stepOf(event: GameEvent, context: PacingContext): StepKind | nul
       return others(event.participantId) && !NO_FLIGHT.includes(event.zone ?? '') ? 'card' : null;
     case 'CA':
       // A card the page doesn't have shows nothing: no step either
-      return others(event.participantId) && context.has(event.cardId) ? 'card' : null;
+      return others(performer(event, context)) && context.has(event.cardId) ? 'card' : null;
     case 'EP':
     case 'CAC':
-      return others(event.participantId) ? 'card' : null;
+      return others(performer(event, context)) ? 'card' : null;
     case 'GPC':
     case 'PP':
     case 'AA':
     case 'SS':
     case 'ES':
       return 'game';
-    case 'RCFP':
+    case 'RCFP': {
+      // Cards the page doesn't have (from the opponent's hand) go unseen: no step
+      const shown = event.cardIds.filter((cardId) => context.has(cardId));
+      return shown.length > 0 && others(event.participantId ?? context.ownerOf(shown[0] ?? '')) ? 'effect' : null;
+    }
     case 'MCIP':
-      return others(event.participantId) ? 'effect' : null;
+      return others(performer(event, context)) ? 'effect' : null;
     case 'FCIP':
       return event.cardIds.length > 0 ? 'effect' : null;
     case 'AT':
