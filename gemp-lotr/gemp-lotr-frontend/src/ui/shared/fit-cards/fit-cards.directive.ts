@@ -8,6 +8,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { ThemeService } from '../../../core/platform/theme.service';
 import { FitCard, fitCards, parseFit, parsePx, rowSnaps } from './fit-cards';
@@ -24,7 +25,8 @@ const CARD_SNAP_X_PROPERTY = '--gd-card-snap-x';
 /**
  * Sizes a box of cards: whenever the box resizes or its cards change, works out the row height at which the cards fit
  * (fitCards) and sets it on the box as `--gd-card-height`, with `--gd-card-offset` (the space above the rows when
- * centred, as the legacy groups placed them). The theme decides the rest, through custom properties
+ * centred, as the legacy groups placed them). On a resize this happens at once, in the observer's callback, so the
+ * browser never paints the box at a size its cards weren't fitted to. The theme decides the rest, through custom properties
  * on the box: `--gd-card-max-height` (largest row height, default 200px), `--gd-card-gap` (space between cards, default
  * 5px), `--gd-card-fit` (`contain`, the default; `rows`, the classic layout; or `none` for always the largest and
  * scrolling) and `--gd-card-label` (with `contain`: room for a line of text under each row, default 0). Read again when the theme changes. `gdFitCardsScale` scales the largest row height (default 1).
@@ -67,6 +69,9 @@ export class FitCardsDirective {
         const box = entries.at(-1)?.contentRect;
         if (box) {
           this.size.set({ width: box.width, height: box.height });
+          // Fitted here and now: the browser paints right after its ResizeObserver callbacks, and the next render
+          // comes a frame later (a box just made would be painted once with its cards unfitted, at their own size)
+          untracked(() => this.apply());
         }
       });
       observer.observe(this.host);
