@@ -76,6 +76,27 @@ describe('GameAnimationComponent', () => {
     expect(animate).toHaveBeenCalledTimes(1);
   });
 
+  it('flies a card lying on its side (stacked) in on its side, and lands it as it lies', () => {
+    const shown = card('1');
+    const real = window.getComputedStyle.bind(window);
+    const computed = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((element, pseudo) =>
+        element === shown
+          ? ({ transform: 'matrix(0, -1, 1, 0, 7, 0)', transformOrigin: '25px 35px' } as CSSStyleDeclaration)
+          : real(element, pseudo),
+      );
+    render();
+    play({ kind: 'put', cardId: '1' });
+    computed.mockRestore();
+    // Measured without its own transform (and given it back)
+    expect(shown.style.transform).toBe('');
+    const [frames] = animate.mock.calls[0] as [Keyframe[]];
+    const lying = ' translate(25px, 35px) matrix(0, -1, 1, 0, 7, 0) translate(-25px, -35px)';
+    for (const frame of frames) expect(String(frame['transform']).endsWith(lying)).toBe(true);
+    expect(frames[3]).toMatchObject({ transform: `translate(0px, 0px) scale(1, 1)${lying}`, offset: 1 });
+  });
+
   it('fades removed cards, turns flipped ones over in two halves, flashes an activated one', () => {
     const a = card('1');
     card('2');
@@ -87,6 +108,8 @@ describe('GameAnimationComponent', () => {
     play({ kind: 'flip', cardIds: ['1'], phase: 'in' });
     expect(animate.mock.calls[2]?.[0]).toEqual([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }]);
     expect(animate.mock.calls[3]?.[0]).toEqual([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }]);
+    // After the card's own transform (a stacked card narrows on its side)
+    expect(animate.mock.calls[3]?.[1]).toEqual({ duration: 100, composite: 'add' });
     play({ kind: 'activate', cardId: '1' }, 300);
     expect(a.hasAttribute('data-activated')).toBe(true);
     expect(a.style.getPropertyValue('--gd-animation-duration')).toBe('300ms');

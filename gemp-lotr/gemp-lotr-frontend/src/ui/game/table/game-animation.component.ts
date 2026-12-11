@@ -173,9 +173,13 @@ export class GameAnimationComponent {
         break;
       case 'flip':
         for (const id of animation.cardIds) {
-          // Each half ends by itself: a card is never left narrow if the other half isn't played
+          // Each half ends by itself: a card is never left narrow if the other half isn't played. Added to the card's
+          // own transform, so a card lying on its side (stacked) narrows on its side
           const frames = [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }];
-          this.cardElement(id)?.animate(animation.phase === 'out' ? frames : frames.reverse(), { duration });
+          this.cardElement(id)?.animate(animation.phase === 'out' ? frames : frames.reverse(), {
+            duration,
+            composite: 'add',
+          });
         }
         break;
       case 'activate': {
@@ -198,9 +202,21 @@ export class GameAnimationComponent {
     }
   }
 
-  /** From the middle of the table at half size, to full size; a while there; then to its place. */
+  /**
+   * From the middle of the table at half size, to full size; a while there; then to its place. The flight moves and
+   * sizes the card's untransformed box, as gameAnimations.js moved and sized the card's div, and keeps the card's own
+   * transform after it: a stacked card flies in lying on its side, as it will lie, and lands exactly in its place.
+   */
   private flyIn(card: HTMLElement, duration: number): void {
-    const to = this.box(card);
+    const style = this.document.defaultView?.getComputedStyle(card);
+    const own = style?.transform && style.transform !== 'none' ? style.transform : null;
+    const to = own ? this.untransformedBox(card) : this.box(card);
+    const [ox = to.width / 2, oy = to.height / 2] = (style?.transformOrigin ?? '')
+      .split(' ')
+      .map(parseFloat)
+      .filter((value) => !Number.isNaN(value));
+    // The card's own transform, about its own origin (the flight's origin is the top left corner)
+    const lying = own ? ` translate(${ox}px, ${oy}px) ${own} translate(${-ox}px, ${-oy}px)` : '';
     const { width, height } = this.table();
     const cardHeight = height / 2;
     const cardWidth = (cardHeight * to.width) / to.height;
@@ -212,7 +228,7 @@ export class GameAnimationComponent {
     };
     const full: Box = { left: width / 2 - cardWidth / 2, top: height / 4, width: cardWidth, height: cardHeight };
     const at = (box: Box | null, opacity: number, offset: number): Keyframe => ({
-      transform: box ? this.transform(to, box) : 'none',
+      transform: box || own ? this.transform(to, box ?? to) + lying : 'none',
       transformOrigin: 'top left',
       opacity,
       zIndex: 100,
@@ -360,6 +376,15 @@ export class GameAnimationComponent {
     const window = this.document.defaultView;
     // (what the page leaves of the window, beside a docked panel: see page-room.ts)
     return { width: (window?.innerWidth ?? 0) - pageRight(this.document), height: window?.innerHeight ?? 0 };
+  }
+
+  /** Where an element with a transform of its own would be without it. */
+  private untransformedBox(element: HTMLElement): Box {
+    const inline = element.style.transform;
+    element.style.transform = 'none';
+    const box = this.box(element);
+    element.style.transform = inline;
+    return box;
   }
 
   private box(element: Element): Box {
