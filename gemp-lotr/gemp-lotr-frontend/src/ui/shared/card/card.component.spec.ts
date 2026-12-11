@@ -144,6 +144,12 @@ describe('CardComponent', () => {
       expect(el.querySelector('.gd-card__errata')).not.toBeNull();
       expect(el.querySelector<HTMLImageElement>('.gd-card__foil')!.src).toContain('holo.jpg');
       expect(el.querySelector<HTMLImageElement>('.gd-card__overlay')!.src).toBe('https://example.com/modifier.jpg');
+      // The modifier's strip lies under the errata marker and the foil layer, as game.html appended them
+      expect(
+        Array.from(el.children)
+          .map((child) => child.className)
+          .filter((name) => name.startsWith('gd-card__')),
+      ).toEqual(['gd-card__image', 'gd-card__overlay', 'gd-card__errata', 'gd-card__foil']);
       expect(el.querySelector('.gd-card__count')).toBeNull();
       expect(el.getAttribute('aria-label')).toBe('1_2');
     });
