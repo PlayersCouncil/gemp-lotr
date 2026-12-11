@@ -51,7 +51,8 @@ describe('the Play overlay and the Join dialog', () => {
     el.querySelector<HTMLButtonElement>('[data-flow=bot]')!.click();
     await update();
     expect(text(el.querySelector('[data-dialog-title]'))).toBe('Create Table ▸ Bot');
-    expect(el.querySelector<HTMLSelectElement>('gd-bot-form select[data-field=format]')?.disabled).toBe(true);
+    expect(el.querySelector<HTMLSelectElement>('gd-bot-form select[data-field=format]')?.disabled).toBe(false);
+    expect(el.querySelector('gd-bot-form select[data-field=bot]')).not.toBeNull();
     el.querySelector<HTMLButtonElement>('.gd-play-overlay__back')!.click();
     await update();
     expect(el.querySelector('.gd-play-overlay__choices')).not.toBeNull();

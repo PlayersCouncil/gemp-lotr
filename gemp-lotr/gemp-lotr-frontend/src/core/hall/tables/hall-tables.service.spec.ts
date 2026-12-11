@@ -347,6 +347,7 @@ describe('HallTablesService', () => {
     const creating = tables.createBot({
       format: 'fotr_block',
       deck: { name: 'FotR Starter - Gandalf', source: 'library' },
+      bot: '~Goblin-bot',
       botDeck: '',
     });
     const req = request('/hall/solo');
@@ -354,6 +355,7 @@ describe('HallTablesService', () => {
       format: 'fotr_block',
       deckName: 'FotR Starter - Gandalf',
       deckSource: 'library',
+      botName: '~Goblin-bot',
       botDeckName: '',
       isPrivate: 'false',
     });
