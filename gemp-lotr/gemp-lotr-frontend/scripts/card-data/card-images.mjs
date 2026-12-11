@@ -1,13 +1,17 @@
 // Builds the card image table (src/generated/card-images.json): for every blueprint ID the game can show, where its
 // picture is on the CDN and which wiki page is the card's.
 //
-// What each ID gets, first match first:
-//   1. a card or errata record of lotrtcg-card-data: the picture and wiki page it gives for that ID;
-//   2. a copy (blueprintMapping.txt) that names its own picture there: that picture, its card's wiki page;
-//   3. a copy lotrtcg-card-data lists a picture for (an "alt" of its card under the copy's ID): that picture and page;
-//   4. any other copy: its card's picture and page;
-//   5. a card of a set whose pictures are named by the tree's rule alone (GEMP_IMAGES.conventionalSets): that name;
-//   6. anything else Gemp defines: no picture. The client draws such a card as a "no image" card with its name, and
+// lotrtcg-card-data says what an ID shows wherever it knows the ID; blueprintMapping.txt and Gemp's own rules fill in
+// the rest. What each ID gets, first match first:
+//   1. a card of lotrtcg-card-data (the record's `gemp_id`): the picture of the revision Gemp plays it at, and its
+//      wiki page;
+//   2. a PC erratum (the `gemp_id` of one of a card's revisions): that revision's picture, and the card's wiki page;
+//   3. a copy lotrtcg-card-data knows by the copy's own ID (the `gemp_id` of a reprint's record, or of one of a
+//      card's `alts`): that printing's picture and page;
+//   4. a copy (blueprintMapping.txt) that names its own picture there: that picture, its card's wiki page;
+//   5. any other copy: its card's picture and page;
+//   6. a card of a set whose pictures are named by the tree's rule alone (GEMP_IMAGES.conventionalSets): that name;
+//   7. anything else Gemp defines: no picture. The client draws such a card as a "no image" card with its name, and
 //      the build lists them.
 
 /** LOTR-EN01S012.1, HDG-EN30S043.0, LOTR-ENV1U040.0: game, language, set, subset, number, revision. */
@@ -18,7 +22,15 @@ const WIKI_ID = /^([A-Z]+)-([A-Z]{2})([0-9A-Z]{2})([A-Z])(\d{3})\.(\d+)$/;
  */
 const PICTURE_DEPTH = 3;
 const CARD_FILE_SUFFIX = '_card.jpg';
+/** Of a record's `images`, the standard-size picture. */
+const STANDARD = '1x';
+/** The language code lotrtcg-card-data keeps a card's tengwar printing under. */
 const TENGWAR = 'TW';
+/**
+ * Whose revisions a card of Decipher's has under its own ID: Decipher's errata, and the corrections Gemp plays the
+ * card with. The PC's errata of it are blueprints of their own.
+ */
+const PLAYED_ISSUERS = new Set(['Decipher', 'Gemp']);
 
 export function parseWikiId(wikiId) {
   const match = WIKI_ID.exec(wikiId);
@@ -90,52 +102,89 @@ function fullName(definition) {
   return definition.subtitle ? `${definition.title}, ${definition.subtitle}` : definition.title;
 }
 
+/** An address of locations.json, ending in a slash: what the paths of the card data follow. */
+function address(value, name) {
+  if (typeof value !== 'string' || !/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i.test(value)) {
+    throw new Error(`The card data's locations.json gives no address for "${name}"`);
+  }
+  return value.endsWith('/') ? value : `${value}/`;
+}
+
+/**
+ * The revisions a card has under its own ID, in order. A card of Decipher's has Decipher's and Gemp's, the PC's being
+ * blueprints of their own; a card of any other set has every one.
+ */
+function ownRevisions(card, gemp) {
+  const id = splitBlueprintId(card.gemp_id);
+  if (!id || !inRanges(id.set, gemp.decipherSets)) {
+    return card.revs;
+  }
+  return card.revs.filter((rev, at) => at === 0 || PLAYED_ISSUERS.has(rev.issuer));
+}
+
 /**
  * @param cards        lotrtcg-card-data's card records (every set file's `cards`)
+ * @param locations    lotrtcg-card-data's locations.json: the addresses its picture and wiki page paths follow
  * @param definitions  Map of Gemp's blueprint IDs to { title, subtitle } (the card definitions)
  * @param copies       parseMapping's result
  * @param gemp         GEMP_IMAGES (gemp-images.mjs)
  * @returns { table, report }: the table to write, and what the build tells about it
  */
-export function buildCardImages({ cards, definitions, copies, gemp }) {
-  let tree = null;
+export function buildCardImages({ cards, locations, definitions, copies, gemp }) {
+  const tree = address(locations?.images, 'images');
+  const wiki = address(locations?.wiki, 'wiki');
   let size = null;
-  let wiki = null;
   /**
-   * A CDN address as a path under the tree's standard-size folder. The tree and that folder's name are learnt from
-   * the first address: the card data says where the pictures are, so renaming the folder there needs no change here.
+   * A picture's path in the tree (/1X/EN/01/LOTR-EN01S012.1_card.jpg) as a path under the tree's standard-size
+   * folder. That folder's name is learnt from the first path: the card data says where the pictures are, so renaming
+   * the folder there needs no change here.
    */
-  const picture = (url, what) => {
-    const parts = url.split('/');
-    const urlTree = `${parts.slice(0, -PICTURE_DEPTH - 1).join('/')}/`;
-    const urlSize = `${parts.at(-PICTURE_DEPTH - 1)}/`;
-    if (!/^[a-z][a-z0-9+.-]*:\/\/[^/]+\//i.test(urlTree) || parts.slice(-PICTURE_DEPTH - 1).includes('')) {
-      throw new Error(`${what}: ${url} is not a picture in a tree (<tree>/<size>/<language>/<set>/<file>)`);
+  const picture = (path, what) => {
+    const parts = String(path).split('/');
+    if (parts.length !== PICTURE_DEPTH + 2 || parts[0] !== '' || parts.slice(1).includes('')) {
+      throw new Error(`${what}: ${path} is not a picture's path in the tree (/<size>/<language>/<set>/<file>)`);
     }
-    tree ??= urlTree;
-    size ??= urlSize;
-    if (urlTree !== tree) {
-      throw new Error(`${what}: ${url} is not under ${tree}`);
+    const pathSize = `${parts[1]}/`;
+    size ??= pathSize;
+    if (pathSize !== size) {
+      throw new Error(`${what}: ${path} is not in the standard-size folder (${tree}${size})`);
     }
-    if (urlSize !== size) {
-      throw new Error(`${what}: ${url} is not in the standard-size folder (${tree}${size})`);
-    }
-    return parts.slice(-PICTURE_DEPTH).join('/');
+    return parts.slice(2).join('/');
   };
-  /** A wiki page address as the page's name in it; the wiki is learnt from the first one. */
-  const page = (url, what) => {
-    const at = url.lastIndexOf('/wiki/') + '/wiki/'.length;
-    wiki ??= url.slice(0, at);
-    if (!url.startsWith(wiki)) {
-      throw new Error(`${what}: ${url} is not a page of ${wiki}`);
+  /** The standard-size picture of a record's or a revision's `images`, or null when it has none. */
+  const pictureOf = (images, what) => (images?.[STANDARD] ? picture(images[STANDARD], what) : null);
+  /** A wiki page's path (/Gimli,_Dwarf_of_Erebor_(1U12)) as the page's name. */
+  const page = (path, what) => {
+    if (typeof path !== 'string' || !path.startsWith('/') || path.length === 1) {
+      throw new Error(`${what}: ${path} is not a wiki page's path (/<page>)`);
     }
-    return url.slice(wiki.length);
+    return path.slice(1);
+  };
+  /**
+   * What an ID shows of a card, given the revisions the ID has of it, in order: the last one's picture, or the
+   * nearest earlier one's when it has none (it changed the text and was never printed), and the card's wiki page.
+   * `history` is the pictures of the revisions before the one whose picture is shown (null where the tree has none):
+   * what the errata viewer shows as the original and as the previous version. Null for a card shown as first printed.
+   */
+  const shown = (card, revs) => {
+    const pictures = revs.map((rev) => pictureOf(rev.images, `${card.id}.${rev.revision}`));
+    const at = pictures.findLastIndex((path) => path !== null);
+    return {
+      entry: {
+        ...(at >= 0 ? { image: pictures[at] } : {}),
+        ...(card.wiki ? { wiki: page(card.wiki, card.id) } : {}),
+      },
+      history: at > 0 ? pictures.slice(0, at) : null,
+    };
   };
 
   const records = new Map(cards.map((card) => [card.id, card]));
   /** What each ID is called: a copy is called as its card. */
   const names = new Map(definitions);
   const entries = new Map();
+  /** The IDs that are a card or a PC erratum in lotrtcg-card-data, and those it knows as a copy of one. */
+  const ownIds = new Set();
+  const listedIds = new Set();
   const report = {
     records: 0,
     namedPictures: 0,
@@ -145,71 +194,95 @@ export function buildCardImages({ cards, definitions, copies, gemp }) {
     noPicture: [],
     notes: [],
   };
+  const own = (id, entry) => {
+    if (ownIds.has(id)) {
+      report.notes.push(`${id}: the ID of more than one card or revision in lotrtcg-card-data; the first is used`);
+      return;
+    }
+    ownIds.add(id);
+    entries.set(id, entry);
+    report.records++;
+  };
 
   for (const card of cards) {
-    const entry = {};
-    const url = card.images?.['1x'];
-    if (url) {
-      entry.image = picture(url, card.id);
+    if (!Array.isArray(card.revs) || card.revs.length === 0) {
+      throw new Error(`${card.id}: a record with no revisions, so not card data of the layout this build reads`);
     }
-    if (card.wikiUrl) {
-      entry.wiki = page(card.wikiUrl, card.id);
+    if (card.reprintOf) {
+      continue; // a printing of another card: a copy, below
     }
-    const tengwar = (card.translations ?? []).find(
-      (printing) => printing.language === TENGWAR && printing.subset === 'S' && printing.images?.['1x'],
-    );
-    if (tengwar) {
-      entry.tengwar = picture(tengwar.images['1x'], `${card.id} (Tengwar)`);
+    if (card.gemp_id) {
+      const { entry, history } = shown(card, ownRevisions(card, gemp));
+      // The standard printing's picture: the card data keeps a language's printings as one, a foil scan where it
+      // has no other
+      const tengwar = card.lang?.[TENGWAR]?.images?.[STANDARD];
+      if (tengwar && wikiIdOf(tengwar)?.subset === 'S') {
+        entry.tengwar = picture(tengwar, `${card.id} (Tengwar)`);
+      }
+      if (history) {
+        entry.history = history;
+      }
+      own(card.gemp_id, entry);
     }
-    const history = earlierPictures(card, records, picture);
-    if (history) {
-      entry.history = history;
-    }
-    entries.set(card.id, entry);
-    report.records++;
+    card.revs.forEach((rev, at) => {
+      if (rev.gemp_id) {
+        // A PC erratum is the card with every revision up to its own
+        const { entry, history } = shown(card, card.revs.slice(0, at + 1));
+        own(rev.gemp_id, history ? { ...entry, history } : entry);
+      }
+    });
   }
 
-  /** Step 3's pictures: what lotrtcg-card-data lists under a copy's own ID (its standard printing, if it lists several). */
-  const listed = new Map();
-  const listedStandard = new Set();
+  /**
+   * Step 3: the printings lotrtcg-card-data knows by an ID of their own. An ID that is also a card's own (a
+   * mega-sized printing of the card itself, say) shows the card.
+   */
+  const list = (id, image, wikiPath, what) => {
+    if (!image || ownIds.has(id)) {
+      return;
+    }
+    if (listedIds.has(id)) {
+      report.notes.push(`${id}: lotrtcg-card-data lists more than one printing under this ID; the first is used`);
+      return;
+    }
+    listedIds.add(id);
+    entries.set(id, { image, ...(wikiPath ? { wiki: page(wikiPath, what) } : {}) });
+    report.listedCopies++;
+  };
+  // Reprints first: a physical printing stands before one that never was
+  for (const card of cards) {
+    if (card.reprintOf && card.gemp_id) {
+      const wikiPath = card.wiki ?? records.get(card.reprintOf)?.wiki;
+      list(card.gemp_id, pictureOf(card.revs[0].images, card.id), wikiPath, card.id);
+    }
+  }
   for (const card of cards) {
     for (const alt of card.alts ?? []) {
-      const url = alt.images?.['1x'];
-      if (alt.gempId === card.id || !url) {
-        continue;
-      }
-      const standard = alt.subset === 'S';
-      if (listed.has(alt.gempId) && (!standard || listedStandard.has(alt.gempId))) {
-        if (standard) {
-          report.notes.push(`${alt.gempId}: lotrtcg-card-data lists more than one standard picture; the first is used`);
-        }
-        continue;
-      }
-      const wikiPage = alt.wikiUrl ?? card.wikiUrl;
-      listed.set(alt.gempId, {
-        image: picture(url, alt.gempId),
-        ...(wikiPage ? { wiki: page(wikiPage, alt.gempId) } : {}),
-      });
-      if (standard) {
-        listedStandard.add(alt.gempId);
+      if (alt.gemp_id) {
+        const what = `${alt.id} (${alt.gemp_id})`;
+        list(alt.gemp_id, pictureOf(alt.images, what), alt.wiki ?? card.wiki, what);
       }
     }
   }
 
   for (const { copy, card, picture: named } of copies) {
-    if (entries.has(copy)) {
+    if (ownIds.has(copy)) {
       report.notes.push(
         `${copy}: mapped to ${card} but also a card of its own in lotrtcg-card-data; the mapping is ignored`,
       );
       continue;
     }
     const of = entries.get(card);
-    if (named) {
+    if (listedIds.has(copy)) {
+      const listed = entries.get(copy).image;
+      if (named && picturePath(named) !== listed) {
+        report.notes.push(
+          `${copy}: blueprintMapping.txt names ${named}, lotrtcg-card-data lists ${listed}; the card data's is used`,
+        );
+      }
+    } else if (named) {
       entries.set(copy, { image: picturePath(named), ...(of?.wiki ? { wiki: of.wiki } : {}) });
       report.namedPictures++;
-    } else if (listed.has(copy)) {
-      entries.set(copy, listed.get(copy));
-      report.listedCopies++;
     } else if (of) {
       // Its card's own picture, drawn as the card is (a tengwar copy of it too)
       entries.set(copy, {
@@ -266,8 +339,8 @@ export function buildCardImages({ cards, definitions, copies, gemp }) {
     table[id] = entry;
   }
 
-  if (cards.length > 0 && (!tree || !wiki)) {
-    throw new Error('The card data names no picture or no wiki page at all');
+  if (cards.length > 0 && !size) {
+    throw new Error('The card data names no picture at all');
   }
   return {
     table: {
@@ -281,24 +354,6 @@ export function buildCardImages({ cards, definitions, copies, gemp }) {
     },
     report,
   };
-}
-
-/**
- * The pictures of the versions before the one a record shows, by revision (null where the tree has none): what the
- * errata viewer shows as the original and as the previous version. Null for a card shown at revision 0. A PC erratum's
- * versions are its original card's.
- */
-function earlierPictures(card, records, picture) {
-  const shown = card.images?.['1x'];
-  const versions = (card.kind === 'errata' ? records.get(card.errataOf)?.versions : card.versions) ?? [];
-  const at = versions.findIndex((version) => version.images?.['1x'] === shown);
-  if (!shown || at <= 0) {
-    return null;
-  }
-  return versions.slice(0, at).map((version) => {
-    const url = version.images?.['1x'];
-    return url ? picture(url, version.wikiId) : null;
-  });
 }
 
 function byBlueprint(a, b) {
