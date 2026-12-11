@@ -237,15 +237,18 @@ public class BotService {
     }
 
     /**
-     * The plain bot as {@code profile} has it without a council, which is also what plays a council's copies: not
-     * taking an action the game marks as doing nothing if it heeds (Ketura, 2026-12-10; its models are not shown
-     * the mark), and answering from the notes if it has them.
+     * The plain bot as {@code profile} has it without a council, which is also what plays a council's copies:
+     * answering from the notes if it has them, and not taking an action the game marks as doing nothing if it
+     * heeds (Ketura, 2026-12-10). The heeding is outermost: neither the models nor the notes read the mark, and
+     * the notes, which know a card and not the board, answer from the whole of what they are shown. Inside them
+     * it struck the marked actions from the models' sight alone, and the notes went on playing them (Noble
+     * Intentions 1_304 with no Hobbit in the skirmish).
      */
     private BotPlayer notedBot(String name, BotProfile profile) {
         BotPlayer bot = plainBot(name);
-        if (profile.heeds())
-            bot = new com.gempukku.lotro.bots.shape.Heed(bot, Map.of());
-        return profile.notes() ? new com.gempukku.lotro.bots.council.NotesBot(bot, notes(), 5, 0, profile.assigns()) : bot;
+        if (profile.notes())
+            bot = new com.gempukku.lotro.bots.council.NotesBot(bot, notes(), 5, 0, profile.assigns());
+        return profile.heeds() ? new com.gempukku.lotro.bots.shape.Heed(bot, Map.of()) : bot;
     }
 
     private synchronized com.gempukku.lotro.bots.council.Notes notes() {

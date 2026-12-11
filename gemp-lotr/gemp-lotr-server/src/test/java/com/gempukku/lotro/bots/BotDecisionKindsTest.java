@@ -126,6 +126,90 @@ public class BotDecisionKindsTest {
         everyKind(BotProfile.URUK.name());
     }
 
+    // ---- an action the game marks as doing nothing (Ketura, 2026-12-10)
+
+    @Test
+    public void snagaDoesNotTakeAnActionTheGameMarksAsDoingNothing() throws Exception {
+        noMarkedActionIsTaken(BotProfile.SNAGA.name());
+    }
+
+    @Test
+    public void goblinDoesNotTakeAnActionTheGameMarksAsDoingNothing() throws Exception {
+        noMarkedActionIsTaken(BotProfile.GOBLIN.name());
+    }
+
+    @Test
+    public void urukDoesNotTakeAnActionTheGameMarksAsDoingNothing() throws Exception {
+        noMarkedActionIsTaken(BotProfile.URUK.name());
+    }
+
+    /**
+     * Legolas fights an Uruk Guard, with Aragorn beside him and two copies of Noble Intentions 1_304 in hand
+     * ("Skirmish: Exert a companion (except a Hobbit) to make a Hobbit strength +3"). No Hobbit is in the skirmish,
+     * so the game offers both copies marked "skirmish": played, a companion exerts for nothing. This is the board
+     * Ketura met against Uruk, where Legolas was exerted twice and died of it.
+     */
+    private static final class MarkedTable extends VirtualTableScenario {
+        MarkedTable(String freepsName) throws CardNotFoundException, DecisionResultInvalidException {
+            super(new HashMap<>() {{
+                      put("legolas", "1_50");
+                      put("aragorn", "1_89");
+                      put("noble1", "1_304");
+                      put("noble2", "1_304");
+                      put("guard", "1_147");
+                  }},
+                    FellowshipSites, FOTRFrodo, RulingRing, Multipath, null, null, null, null, freepsName, OPPONENT);
+        }
+    }
+
+    private static void noMarkedActionIsTaken(String botName) throws Exception {
+        for (int time = 0; time < 3; time++) {
+            MarkedTable t = new MarkedTable(botName);
+            PhysicalCardImpl legolas = t.GetFreepsCard("legolas"), guard = t.GetShadowCard("guard");
+            t.MoveCompanionsToTable(legolas, t.GetFreepsCard("aragorn"));
+            t.MoveCardsToHand(t.GetFreepsCard("noble1"), t.GetFreepsCard("noble2"));
+            t.MoveMinionsToTable(guard);
+            t.StartGame();
+            t.SkipToAssignments();
+            t.FreepsAssignToMinions(new PhysicalCardImpl[]{legolas, guard});
+            if (t.ShadowDecisionAvailable("Assign minions"))
+                t.ShadowDeclineAssignments();
+            if (t.gameState().getCurrentPhase() != Phase.SKIRMISH)
+                t.FreepsResolveSkirmish(legolas);
+            assertEquals(Phase.SKIRMISH, t.gameState().getCurrentPhase());
+
+            AwaitingDecision decision = t.FreepsGetAwaitingDecision();
+            Map<String, String[]> p = decision.getDecisionParameters();
+            String[] ids = p.get("actionId"), texts = p.get("actionText"), marks = p.get("noEffect");
+            List<String> marked = new ArrayList<>();
+            for (int i = 0; i < ids.length; i++)
+                if (!"false".equals(marks[i])) {
+                    assertEquals("Play Noble Intentions", texts[i]);
+                    assertEquals("skirmish", marks[i]);
+                    marked.add(ids[i]);
+                }
+            assertEquals("both copies are offered, marked", 2, marked.size());
+
+            List<String> thought = new ArrayList<>();
+            com.gempukku.lotro.bots.council.CouncilBot.transcript = thought::add;
+            String answer;
+            try {
+                BotRandom.use(new Random(time));
+                answer = bot(botName).chooseAction(t.gameState(), decision, new AssignmentLegality(t.game()));
+            } finally {
+                com.gempukku.lotro.bots.council.CouncilBot.transcript = null;
+            }
+            assertFalse(botName + " played Noble Intentions for nothing", marked.contains(answer));
+            // a council does not so much as try it
+            for (String sitting : thought)
+                assertFalse(sitting, sitting.contains("Noble Intentions"));
+            // and the game takes the answer
+            t.PlayerDecided(botName, answer);
+            assertEquals(0, t.GetWoundsOn(legolas));
+            assertEquals(0, t.GetWoundsOn(t.GetFreepsCard("aragorn")));
+        }
+    }
+
     private static void everyKind(String botName) throws Exception {
         List<String> failures = new ArrayList<>();
 

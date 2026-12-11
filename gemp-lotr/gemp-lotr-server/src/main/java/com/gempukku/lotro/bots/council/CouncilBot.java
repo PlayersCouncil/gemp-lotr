@@ -633,11 +633,12 @@ public final class CouncilBot implements BotPlayer, com.gempukku.lotro.bots.Read
                 out.add(""); // pass
                 String[] ids = p.getOrDefault("actionId", new String[0]);
                 String[] idle = p.get("noEffect");
-                // an action the game itself flags as changing nothing waits behind the ones that do something
-                for (int pass = 0; pass < 2; pass++)
-                    for (int i = 0; i < ids.length; i++)
-                        if (!loopBanned(p, i) && (idle != null && i < idle.length && !"false".equals(idle[i])) == (pass == 1))
-                            out.add(ids[i]);
+                // An action the game itself marks as doing nothing is not an answer to try (Ketura, 2026-12-10): it
+                // was tried behind the others, came out within a few points of passing, and now and then was
+                // taken. The wrapped bot's own answer stays first whatever it is.
+                for (int i = 0; i < ids.length; i++)
+                    if (!loopBanned(p, i) && (idle == null || i >= idle.length || "false".equals(idle[i])))
+                        out.add(ids[i]);
             }
             case ACTION_CHOICE -> {
                 String[] ids = p.getOrDefault("actionId", new String[0]);

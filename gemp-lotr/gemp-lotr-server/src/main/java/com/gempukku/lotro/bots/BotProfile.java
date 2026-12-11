@@ -8,7 +8,8 @@ import java.util.List;
  *
  * <ul>
  * <li>{@code heeds}: it does not take an action the game marks as doing nothing (shape.Heed): the bot as it was
- *     put the Ring on again and again for a burden each time.</li>
+ *     put the Ring on again and again for a burden each time. It stands outside the notes, which do not read the
+ *     mark, and a council does not try a marked action.</li>
  * <li>{@code notes}: it answers from the council's notes on cards (bot-models/council-notes.json, NotesBot) where
  *     they have a view, and does not move twice in a turn of its own accord.</li>
  * <li>{@code assigns}: as the Free Peoples player it picks who fights whom by the weights in those notes
