@@ -1,5 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { FoilPresentation, parseFoilPresentation } from '../../cards/foil-presentation';
+import { FoilPresentation } from '../../cards/foil-presentation';
+import { FoilSetting } from '../../platform/foil-setting';
 import { SettingCookies } from '../../platform/setting-cookies';
 
 /** The phases the game passes for the player when they have nothing to play, as the server names them. */
@@ -24,7 +25,6 @@ export const COOKIES = {
   animationSpeed: 'animation-speed',
   timerAudioMuted: 'timerAudioMuted',
   timerAlertRules: 'timerAlertRules',
-  foilPresentation: 'foilPresentation',
 } as const;
 
 const DEFAULT_AUTO_PASS = 'FELLOWSHIP0MANEUVER0ARCHERY0ASSIGNMENT0REGROUP';
@@ -121,13 +121,9 @@ export class GameSettings {
   readonly autoDismissDeckReveal = computed(
     () => this.fixed().autoDismissDeckReveal ?? this.ownAutoDismissDeckReveal(),
   );
-  /**
-   * How foil cards are drawn (default a static layer). Cards drawn from then on use it, as on the legacy page
-   * (CardViews and the large views read the cookie as they draw a card).
-   */
-  readonly foilPresentation = signal<FoilPresentation>(
-    parseFoilPresentation(this.cookies.read(COOKIES.foilPresentation)),
-  );
+  private readonly foil = inject(FoilSetting);
+  /** How foil cards are drawn (default a static layer): every card on the page at once (FoilSetting). */
+  readonly foilPresentation = this.foil.presentation.asReadonly();
   /** Stacked cards drawn the old way (default off). */
   readonly oldStackVisuals = signal(this.cookies.read(COOKIES.oldStack) === 'true');
   /** The phone layout's button under a card others lie under (default shown). */
@@ -180,8 +176,7 @@ export class GameSettings {
   }
 
   setFoilPresentation(value: FoilPresentation): void {
-    this.foilPresentation.set(value);
-    this.cookies.write(COOKIES.foilPresentation, value);
+    this.foil.set(value);
   }
 
   setOldStackVisuals(value: boolean): void {

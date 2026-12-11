@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { FoilSetting } from '../../platform/foil-setting';
 import { SettingCookies } from '../../platform/setting-cookies';
 import {
   ACTION_PAUSE_COOKIE,
@@ -109,22 +110,14 @@ describe('GameSettings', () => {
     expect(cookies.values.get(ACTION_PAUSE_COOKIE)).toBe('2');
   });
 
-  it('the foil presentation: static unless set, the cookies of before 2025 read, each change written', () => {
-    expect(settings().settings.foilPresentation()).toBe('static');
-    for (const [saved, read] of [
-      ['none', 'none'],
-      ['animated', 'animated'],
-      ['true', 'animated'],
-      ['false', 'static'],
-    ] as const) {
-      TestBed.resetTestingModule();
-      expect(settings({ [COOKIES.foilPresentation]: saved }).settings.foilPresentation()).toBe(read);
-    }
-    TestBed.resetTestingModule();
-    const { settings: s, cookies } = settings();
+  it('the foil presentation is the page-wide foil setting: shown, and changed for every card at once', () => {
+    const { settings: s } = settings();
+    const foil = TestBed.inject(FoilSetting);
+    expect(s.foilPresentation()).toBe(foil.presentation());
     s.setFoilPresentation('none');
+    expect(foil.presentation()).toBe('none');
     expect(s.foilPresentation()).toBe('none');
-    expect(cookies.values.get(COOKIES.foilPresentation)).toBe('none');
+    for (const path of ['/', '/gemp-lotr']) document.cookie = `foilPresentation=; path=${path}; max-age=0`;
   });
 
   it('writes each change to its legacy cookie, as the legacy page wrote it', () => {
