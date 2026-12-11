@@ -441,7 +441,8 @@ opens it on this page, which shows the script's messages over the game. `game.ht
   their cookies, and `fix({})` gives them back. A replay keeps the watcher's own.
 - **View** (`ui/game/scenario/`): `gd-game-scenario` draws over the page (the bubble, joined to what a message is
   about by an arrow or lines; outlines round it and round what is to be clicked next; a hint at a click the step
-  doesn't take; a card shown large), placed each frame against the page's DOM contract (`scenario-anchors.ts`);
+  doesn't take; a card shown large), placed each frame against the page's DOM contract (`scenario-anchors.ts`) and
+  as soon as a new message is rendered, before it is painted (what two messages both show large stays up);
   `gd-game-scenario-panels` the scenario's menu (Start again, Leave, Report a Bug), its ending's panel, and the
   notices that it can't be played here: the phone layout shows only "cannot be played on mobile devices" with a way
   to the hall, a window under 1000×600 offers to carry on anyway, and a hall open in another tab. A replay of a
