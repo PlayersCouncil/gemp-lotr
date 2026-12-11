@@ -230,8 +230,9 @@ public class UndoRequestTest {
             assertTrue("A bid is not gone back to", sitting.mediator.getRestorePoints(player).isEmpty());
 
         sitting.pick(first);
-        //(A pick never completes the fellowship by itself: with nothing more to add, the player is asked to press DONE)
-        assertTrue(sitting.waiting(), sitting.asked(first, "Starting fellowship"));
+        //(Whether or not the pick completed the first player's fellowship, the second player has still to choose and
+        // no hand is dealt)
+        assertTrue(sitting.waiting(), sitting.asked(first, "Starting fellowship") || sitting.asked(sitting.other(first), "Starting fellowship"));
         List<LotroGameMediator.RestorePointView> points = sitting.mediator.getRestorePoints(first);
         assertEquals(1, points.size());
         assertTrue(points.get(0).label(), points.get(0).label().startsWith("Played "));
@@ -246,39 +247,48 @@ public class UndoRequestTest {
     }
 
     @Test
-    public void TheLastPickOfTheStartingFellowshipsIsTakenBackAtOnceUntilDoneIsPressedAndNotAfter() {
+    public void APickThatCompletesTheFirstFellowshipIsTakenBackAtOnceUntilTheOtherPlayerAnswers() {
         MediatorSitting sitting = new MediatorSitting(Boards.ONE_COMPANION, Boards.ONE_COMPANION);
         String first = sitting.toStartingFellowships();
         String second = sitting.other(first);
-        sitting.pick(first);
-        sitting.pressDone(first);
 
         String board = sitting.board();
         String waiting = sitting.waiting();
-        int lastPick = sitting.mediator.journalSize();
-        sitting.pick(second);
+        int pick = sitting.mediator.journalSize();
+        sitting.pick(first);
 
-        //Merry was the one companion to add: the second player is asked only to press DONE, and the pick is on offer
-        assertTrue(sitting.waiting(), sitting.askedToPressDone(second));
-        List<LotroGameMediator.RestorePointView> points = sitting.mediator.getRestorePoints(second);
-        assertEquals(lastPick, points.get(0).entryCount());
+        //Merry was the one companion to add: the first player's fellowship is complete, the second player is
+        // choosing, and the pick is on offer as the first player's own
+        assertTrue(sitting.waiting(), sitting.asked(second, "Starting fellowship - Choose next character"));
+        List<LotroGameMediator.RestorePointView> points = sitting.mediator.getRestorePoints(first);
+        assertEquals(pick, points.get(0).entryCount());
         assertEquals("GREEN", points.get(0).tier());
 
-        LotroGameMediator.UndoReply reply = sitting.mediator.requestUndo(second, null);
+        LotroGameMediator.UndoReply reply = sitting.mediator.requestUndo(first, null);
 
         assertEquals(reply.message(), "done", reply.status());
         assertNull("Nobody was asked", sitting.mediator.getPendingUndo());
         assertEquals(board, sitting.board());
-        assertEquals("The second player is choosing again, with Merry on offer", waiting, sitting.waiting());
+        assertEquals("The first player is choosing again, with Merry on offer", waiting, sitting.waiting());
+    }
 
-        //Chosen again, and DONE pressed: that has the hands dealt, and the fellowships are closed
+    @Test
+    public void TheLastPickOfTheStartingFellowshipsDealsTheHandsAndCannotBeTakenBack() {
+        MediatorSitting sitting = new MediatorSitting(Boards.ONE_COMPANION, Boards.ONE_COMPANION);
+        String first = sitting.toStartingFellowships();
+        String second = sitting.other(first);
+        sitting.pick(first);
+
+        int lastPick = sitting.mediator.journalSize();
         sitting.pick(second);
-        sitting.pressDone(second);
 
+        //Merry was the one companion to add: the pick completes the second fellowship, the hands are dealt at once,
+        // and with them the fellowships are closed
         assertTrue(sitting.waiting(), sitting.asked(first, "Do you wish to mulligan"));
         for (String player : MediatorSitting.PLAYERS)
             assertTrue("With the hands dealt the fellowships are closed", sitting.mediator.getRestorePoints(player).isEmpty());
         assertEquals("refused", sitting.mediator.requestUndo(second, lastPick).status());
+        assertNull(sitting.mediator.getPendingUndo());
     }
 
     @Test
@@ -330,13 +340,15 @@ public class UndoRequestTest {
 
     @Test
     public void TheUndoButtonsAskUndoesOnlyAChoiceOfOnesOwnAndNeverAsksAnybody() {
-        MediatorSitting sitting = new MediatorSitting(Boards.ONE_COMPANION, Boards.ONE_COMPANION);
+        MediatorSitting sitting = new MediatorSitting(Boards.TWO_COMPANIONS, Boards.TWO_COMPANIONS);
         String first = sitting.toStartingFellowships();
         String second = sitting.other(first);
         sitting.pick(first);
-        sitting.pressDone(first);
-        //The button was drawn while the choice was the player's own; the other player has answered since
+        sitting.answer(first, "");
+        //The button was drawn while the choice was the player's own; the other player has answered since (one of
+        // two companions: still choosing, and no hand dealt)
         sitting.pick(second);
+        assertTrue(sitting.waiting(), sitting.asked(second, "Starting fellowship - Choose next character"));
 
         LotroGameMediator.UndoReply reply = sitting.mediator.requestUndo(first, null, true);
         assertEquals("refused", reply.status());

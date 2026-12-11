@@ -218,18 +218,13 @@ public class Card_08_087_Tests
 		int shuffles = scn.GetFreepsDeckShuffleCount();
 		scn.FreepsChooseCard(eomer);
 
-		// His 3 leaves 1 of the 4, which no companion left fits, so nobody is left to offer; nothing is offered
-		// him either: all he is asked is to press DONE.
+		// His 3 leaves 1 of the 4, which no companion left fits, so the choice is over; nothing is offered him,
+		// and the other player is choosing now.
 		assertInZone(Zone.FREE_CHARACTERS, eomer);
 		assertInZone(Zone.DECK, rshield, firefoot);
 		assertFalse(scn.FreepsHasOptionalTriggerAvailable());
-		assertTrue(scn.FreepsIsAskedOnlyToConfirm());
-		assertEquals(shuffles, scn.GetFreepsDeckShuffleCount());
-
-		scn.FreepsConfirm();
-
-		// His fellowship is complete with nothing offered on the way, and the other player is choosing now.
 		assertFalse(scn.FreepsAnyDecisionsAvailable());
+		assertEquals(shuffles, scn.GetFreepsDeckShuffleCount());
 		assertTrue(scn.ShadowDecisionAvailable("Starting fellowship"));
 	}
 
