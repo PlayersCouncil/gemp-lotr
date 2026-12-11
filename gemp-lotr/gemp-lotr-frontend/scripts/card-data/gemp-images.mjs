@@ -9,8 +9,9 @@ export const GEMP_IMAGES = {
   // The back every card shares, as the wiki names it. Drawn for a face-down card, so never for a missing picture.
   cardBack: 'LOTR-EN00S000.0',
 
-  // Decipher's own sets: a later revision of one of their standard pictures is an errata'd printing, drawn with the
-  // errata marker.
+  // Decipher's own sets. A later revision of one of their standard pictures is an errata'd printing, drawn with the
+  // errata marker; and the PC's errata of their cards are blueprints of their own (set + 50), so a card's own ID
+  // shows it with Decipher's and Gemp's revisions only.
   decipherSets: [[0, 19]],
 
   // Sets with no cards in lotrtcg-card-data whose pictures the CDN's tree keeps under the name its rule gives a card

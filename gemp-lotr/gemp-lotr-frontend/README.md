@@ -117,8 +117,9 @@ the card image table, `src/generated/card-images.json` (gitignored), which `scri
   (`cdn.lotrtcgpc.net/wiki/1X/...`), its earlier versions' pictures, its tengwar printing's, and its wiki page.
   That data is built from the wiki, so **a card's picture is changed on the wiki**, never here.
 - **`blueprintMapping.txt`** (the card definitions' folder): a promo or other copy of a card shows the picture
-  lotrtcg-card-data lists under the copy's own ID, or its card's. A copy the wiki has no card for names its picture
-  itself, as the third value of its line: `1_366,1_298,LOTR-EN01U298.0`.
+  lotrtcg-card-data has under the copy's own ID (a reprint's, or an art card's), or its card's. The third value of a
+  line (`1_366,1_298,LOTR-EN01U298.0`) names the copy's own picture; it is used only where lotrtcg-card-data has none
+  under that ID, and the build says where the two name different pictures.
 - **`scripts/card-data/gemp-images.mjs`**: what Gemp alone knows. The products' pictures (packs, starters,
   selections; add a new product's there), the pictures Gemp serves itself, the card back, and the sets whose pictures
   are found by the tree's naming rule alone (Race to Mount Doom).
@@ -130,20 +131,26 @@ the card image table, `src/generated/card-images.json` (gitignored), which `scri
 (`ng/card-images.json`), where the server reads it for the pictures it names itself (share previews, deck and draft
 pages): `CardImages.java`.
 
-lotrtcg-card-data is fetched, not committed. `scripts/card-data/snapshot.mjs` keeps a snapshot of its `data/` folder
-in `.card-data/` (gitignored):
+lotrtcg-card-data is fetched, not committed. The app is built from one build of it, named by its commit in
+`scripts/card-data/snapshot.mjs` (`CARD_DATA_COMMIT`): **newer card data reaches the app when that commit is changed**,
+not when lotrtcg-card-data publishes. `snapshot.mjs` keeps a snapshot of that build's `data/` folder in `.card-data/`
+(gitignored):
 
-- `npm run card-data` (run by `prestart`, `prebuild` and `prewatch`) first brings the snapshot up to the `main`
-  branch's latest data: one small request when nothing changed.
-- `npm run card-data:offline` (run by `pretest`, `prelint` and `pretypecheck`) builds from the snapshot there is, and
-  fetches only when there is none.
-- A fetch that fails is reported and the build goes on from the snapshot already there. With no snapshot at all the
-  build stops and says so.
+- `npm run card-data` (run by `prestart`, `prebuild` and `prewatch`) and `npm run card-data:offline` (run by
+  `pretest`, `prelint` and `pretypecheck`) fetch the named build when the snapshot is not of it. That happens once:
+  after it nothing is asked of the network.
+- A fetch that fails is reported and the build goes on from what is there: the snapshot already there (of the build
+  named before, say) or, when there is none this code can read, the card image table the build before made. With
+  neither, the build stops and says so.
+- To take newer data, set `CARD_DATA_COMMIT` to a commit of lotrtcg-card-data's `main`. Its `data/version.json` must
+  have the `schemaVersion` that `snapshot.mjs` reads (`SCHEMA_VERSION`); data of another one needs `card-images.mjs`
+  changed to read it.
 - `GEMP_CARD_DATA_URL` names another source: a `file:` URL of a lotrtcg-card-data checkout's `data/` folder builds
-  without the network, or from data not yet on `main`.
+  without the network, or from data not yet published. Such a source is asked for its version on each
+  `npm run card-data`; `card-data:offline` builds from the snapshot there is.
 - Maven: `pom.xml` runs `npm run lint`, `npm test` and `npm run build`, so the pre-scripts apply.
 - Docker: `docker/frontend-watch.sh` runs `npm run card-data` before its `npx ng build` (which skips npm's
-  pre-scripts). New data in lotrtcg-card-data alone starts no build: the next build picks it up.
+  pre-scripts). Naming another commit in `snapshot.mjs` starts a build, as any change under `scripts/` does.
 
 `npm run card-images:check` asks the CDN's file list whether every picture the table names is there.
 
