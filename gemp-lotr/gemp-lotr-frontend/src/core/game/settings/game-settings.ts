@@ -73,7 +73,8 @@ const DEFAULT_TIMER_ALERTS = '600:30,300:10,60:1';
 
 function readActionPause(text: string | null): number {
   const seconds = text === null || text.trim() === '' ? NaN : Number(text);
-  return Number.isFinite(seconds) ? actionPauseSeconds(seconds) : DEFAULT_ACTION_PAUSE_SECONDS;
+  // A number out of range is clamped, whatever its size; only what is no number is the default
+  return Number.isNaN(seconds) ? DEFAULT_ACTION_PAUSE_SECONDS : actionPauseSeconds(seconds);
 }
 
 function parseRules(text: string): TimerAlertRule[] {

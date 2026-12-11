@@ -92,6 +92,8 @@ describe('GameSettings', () => {
       ['0.3', 0.25],
       ['9', 2],
       ['-1', 0],
+      ['Infinity', 2],
+      ['-Infinity', 0],
       ['', 0.5],
       ['slow', 0.5],
     ] as const) {

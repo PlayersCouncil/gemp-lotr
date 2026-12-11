@@ -317,7 +317,8 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   first step is never held, nor is a decision held after the last step, but the other side's next step after it
   waits the pause. In a game it is not scaled by the animation speed; in a replay it is scaled as the replay's
   animations are (the speed setting and its Slower and Faster). It applies to a spectator too, and never while the
-  whole game is applied. At 0 the page plays exactly as the legacy page, with no timer of its own; the parity specs
+  whole game is applied; a scripted game's fixed settings (`GameSettings.fix`) do not include it, so a scripted game
+  plays at the player's own pause. At 0 the page plays exactly as the legacy page, with no timer of its own; the parity specs
   and browser checks set it to 0. `table/GameCardInfo` adds the server's modifiers to the card
   information.
 - **Coming back (D10).** A reload, or opening the game again in the tab, shows the page exactly as it was: the
