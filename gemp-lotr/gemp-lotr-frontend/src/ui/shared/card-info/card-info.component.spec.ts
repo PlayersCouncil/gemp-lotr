@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
+import { foilOverlayImage } from '../../../core/cards/foil-presentation';
 import { THEME_BEHAVIOUR, ThemeService } from '../../../core/platform/theme.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { CardInfoComponent, ZOOM_COOKIE } from './card-info.component';
@@ -114,6 +115,20 @@ describe('CardInfoComponent', () => {
     info.show({ ...CARD, blueprintId: '1_3' });
     await fixture.whenStable();
     expect(dialog.querySelector('.gd-card-info__card')!.hasAttribute('data-flipped')).toBe(false);
+  });
+
+  it("draws a foil card's layer as the small card draws it, by the foil setting: animated, static or none", async () => {
+    const { fixture, dialog } = await render();
+    const shown: (string | null)[] = [];
+    for (const presentation of ['animated', 'static', 'none'] as const) {
+      info.show({ ...CARD, blueprintId: `1_${shown.length + 1}*`, foilImage: foilOverlayImage(presentation) });
+      await fixture.whenStable();
+      const card = dialog.querySelector<HTMLElement>('.gd-card-info__card')!;
+      shown.push(card.querySelector('img.gd-card-info__foil')?.getAttribute('src') ?? null);
+      expect(card.hasAttribute('data-foil')).toBe(presentation !== 'none');
+    }
+    expect(shown).toEqual([foilOverlayImage('animated'), foilOverlayImage('static'), null]);
+    expect(shown[0]).toContain('foil.gif');
   });
 
   it("opens a card drawn face down (a game's hindered card) on its front, and flips it to its back", async () => {

@@ -12,18 +12,21 @@ export interface CardDisplayData {
   /** The card back, shown when the card is flipped; null when it can't be flipped. */
   back: string | null;
   horizontal: boolean;
-  foil: boolean;
+  /** The layer drawn over a foil card, as its small one draws it (the player's foil setting), or null for none. */
+  foilImage: string | null;
   /** RTMD meta-site modifier drawn over the lower part. */
   overlayImage: string | null;
 }
 
 /**
- * The large card view from a resolved card image. The standard card back makes every card flippable, as before.
- * `ignoreTengwar` shows a tengwar card's normal image (the hover zoom did that).
+ * The large card view from a resolved card image and the card's small view: its RTMD overlay, and its foil layer (the
+ * same one the small card draws, from the foil setting: game.html's CardDisplay drew the animated layer, the static
+ * one or none by that setting too). The standard card back makes every card flippable, as before. `ignoreTengwar`
+ * shows a tengwar card's normal image (the hover zoom did that).
  */
 export function cardDisplayData(
   image: CardImage,
-  overlayImage: string | null,
+  card: Pick<CardView, 'overlayImage' | 'foilImage'>,
   ignoreTengwar = false,
   baseImage?: string,
 ): CardDisplayData {
@@ -35,8 +38,8 @@ export function cardDisplayData(
     image: ignoreTengwar && image.tengwar && baseImage ? baseImage : image.imageUrl,
     back: flippable ? back : null,
     horizontal: image.horizontal,
-    foil: image.foil,
-    overlayImage,
+    foilImage: image.foil ? card.foilImage : null,
+    overlayImage: card.overlayImage,
   };
 }
 

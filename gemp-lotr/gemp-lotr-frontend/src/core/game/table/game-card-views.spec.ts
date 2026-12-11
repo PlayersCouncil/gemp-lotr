@@ -112,12 +112,12 @@ describe('GameCardViews', () => {
   it('shows a meta-site large as it is drawn: the visual card with the overlay (asDrawn)', () => {
     model.set(withMetaSites('alice:90_1|91_1'));
     const view = views.of(card('1', '91_1'));
-    const data = asDrawn(cardDisplayData(images.resolve(view.blueprintId, view.zone), view.overlayImage), view);
+    const data = asDrawn(cardDisplayData(images.resolve(view.blueprintId, view.zone), view), view);
     expect(data.image).toBe(images.imageUrl('90_1'));
     expect(data.overlayImage).toBe(images.imageUrl('91_1'));
     // Any other card keeps its own picture
     const plain = views.of(card('2', '1_7'));
-    const plainData = cardDisplayData(images.resolve('1_7', 'SUPPORT'), null);
+    const plainData = cardDisplayData(images.resolve('1_7', 'SUPPORT'), plain);
     expect(asDrawn(plainData, plain)).toBe(plainData);
   });
 });

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
+import { foilOverlayImage } from '../../../core/cards/foil-presentation';
 import { AutoZoomSetting } from '../../../core/platform/auto-zoom-setting';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { CardHover } from '../../../core/cards/card-hover.service';
@@ -146,6 +147,22 @@ describe('AutoZoomComponent', () => {
     hover.leave(source);
     step();
     expect(hidePopover).toHaveBeenCalledOnce();
+  });
+
+  it("draws a foil card's layer as the small card draws it, by the foil setting: animated, static or none", () => {
+    const { zoom, step } = render();
+    const shown: (string | null)[] = [];
+    for (const presentation of ['animated', 'static', 'none'] as const) {
+      const source = {};
+      hover.enter(source, { ...card('1_12*'), foilImage: foilOverlayImage(presentation) }, box);
+      step(HOVER_DELAY_MS);
+      shown.push(zoom.querySelector<HTMLImageElement>('img.gd-zoom__foil')?.getAttribute('src') ?? null);
+      expect(zoom.hasAttribute('data-foil')).toBe(presentation !== 'none');
+      hover.leave(source);
+      step(HOVER_COOLDOWN_MS);
+    }
+    expect(shown).toEqual([foilOverlayImage('animated'), foilOverlayImage('static'), null]);
+    expect(shown[0]).toContain('foil.gif');
   });
 
   it("draws the card's overlay over it", () => {
