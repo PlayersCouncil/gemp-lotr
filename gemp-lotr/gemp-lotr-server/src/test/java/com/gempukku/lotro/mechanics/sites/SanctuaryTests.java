@@ -87,7 +87,7 @@ public class SanctuaryTests
 		// The turn at the sanctuary begins with the first of five heals: any wounded companion, or none,
 		// and not the ally.
 		assertEquals(3, scn.GetCurrentSiteNumber());
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(frodo, aragorn, boromir, gimli, sam, guard));
 		assertTrue(scn.FreepsHasCardChoiceNotAvailable(bounder));
 		assertEquals(0, scn.FreepsGetChoiceMin());
@@ -96,15 +96,15 @@ public class SanctuaryTests
 		assertEquals(0, scn.GetWoundsOn(frodo));
 
 		// A companion with no wound left is no longer among them.
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 4"));
+		assertTrue(scn.FreepsDecisionAvailable("- 4 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(aragorn, boromir, gimli, sam, guard));
 		assertTrue(scn.FreepsHasCardChoiceNotAvailable(frodo, bounder));
 		scn.FreepsChooseCard(aragorn);
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 3"));
+		assertTrue(scn.FreepsDecisionAvailable("- 3 left"));
 		scn.FreepsChooseCard(boromir);
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 2"));
+		assertTrue(scn.FreepsDecisionAvailable("- 2 left"));
 		scn.FreepsChooseCard(gimli);
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 1"));
+		assertTrue(scn.FreepsDecisionAvailable("- 1 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(sam, guard));
 		assertTrue(scn.FreepsHasCardChoiceNotAvailable(bounder));
 		scn.FreepsChooseCard(sam);
@@ -135,10 +135,10 @@ public class SanctuaryTests
 		scn.SkipToSite(3);
 
 		// Sam twice: after his first heal he is still among the wounded.
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("- 5 left"));
 		scn.FreepsChooseCard(sam);
 		assertEquals(1, scn.GetWoundsOn(sam));
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 4"));
+		assertTrue(scn.FreepsDecisionAvailable("- 4 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(aragorn, sam));
 		scn.FreepsChooseCard(sam);
 		assertEquals(0, scn.GetWoundsOn(sam));
@@ -147,7 +147,7 @@ public class SanctuaryTests
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(aragorn);
 		assertEquals(1, scn.GetWoundsOn(aragorn));
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 1"));
+		assertTrue(scn.FreepsDecisionAvailable("- 1 left"));
 		scn.FreepsChooseCard(aragorn);
 
 		assertEquals(0, scn.GetWoundsOn(aragorn));
@@ -169,7 +169,7 @@ public class SanctuaryTests
 		scn.SkipToSite(3);
 
 		// "You may choose any number from zero to 5": none
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("- 5 left"));
 		assertEquals(0, scn.FreepsGetChoiceMin());
 		scn.FreepsDeclineSanctuaryHealing();
 
@@ -195,7 +195,7 @@ public class SanctuaryTests
 		// Two of the five
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(frodo);
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 3"));
+		assertTrue(scn.FreepsDecisionAvailable("- 3 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(aragorn));
 		assertTrue(scn.FreepsHasCardChoiceNotAvailable(frodo));
 		scn.FreepsDeclineSanctuaryHealing();
@@ -229,7 +229,7 @@ public class SanctuaryTests
 		// Site 3: the heals are offered, and left.
 		scn.SkipToSite(3);
 		assertEquals(3, scn.GetCurrentSiteNumber());
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		scn.FreepsDeclineSanctuaryHealing();
 
 		// Sites 4 and 5: nothing is offered.
@@ -246,7 +246,7 @@ public class SanctuaryTests
 		// Site 6: five heals again.
 		scn.SkipToSite(6);
 		assertEquals(6, scn.GetCurrentSiteNumber());
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(aragorn);
@@ -292,7 +292,7 @@ public class SanctuaryTests
 		// "At the start of your turn when your fellowship is at a sanctuary"
 		scn.SkipToOtherPlayersTurn();
 		assertEquals(3, scn.GetCurrentSiteNumber());
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(aragorn);
 		assertEquals(0, scn.GetWoundsOn(aragorn));
@@ -313,7 +313,7 @@ public class SanctuaryTests
 		scn.SkipToSite(3);
 
 		// Player 1's turn at the sanctuary: his own Aragorn, and not the other player's.
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(aragorn));
 		assertTrue(scn.FreepsHasCardChoiceNotAvailable(otherAragorn));
 		scn.FreepsChooseCard(aragorn);
@@ -325,7 +325,7 @@ public class SanctuaryTests
 		// Player 2's fellowship reached site 3 on his last turn, and his own turn now starts there.
 		scn.SkipToOtherPlayersTurn();
 		assertEquals(3, scn.ShadowGetSiteNumber());
-		assertTrue(scn.ShadowDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.ShadowDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		assertTrue(scn.ShadowHasCardChoiceAvailable(otherAragorn));
 		assertTrue(scn.ShadowHasCardChoiceNotAvailable(aragorn));
 		scn.ShadowChooseCard(otherAragorn);
@@ -366,7 +366,7 @@ public class SanctuaryTests
 		scn.SkipToOtherPlayersTurn();
 		scn.SkipToOtherPlayersTurn();
 		assertEquals(3, scn.GetCurrentSiteNumber());
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(aragorn));
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(aragorn);

@@ -22,9 +22,9 @@ import java.util.Locale;
  *     reconcile          cards      "Reconcile - choose card to discard or    PlayerReconcilesAction: the Regroup
  *                                   press DONE"                                phase, or whatever reconciles
  *     sanctuary          cards      "Sanctuary healing - Choose companion to  SanctuaryRule, ChooseHealOrRemove-
- *                        choice     heal - remaining heals: n"; "Sanctuary    BurdenEffect: the start of a turn at a
- *                                   healing - remaining heals: n - heal the   sanctuary
- *                                   Ring-bearer or remove a burden?"
+ *                        choice     heal - n left"; "Sanctuary healing - n    BurdenEffect: the start of a turn at a
+ *                                   left - heal the Ring-bearer or remove a   sanctuary
+ *                                   burden?"
  *     anotherMove        choice     "Do you want to make another move?"       FellowshipPlayerChoosesToMoveOrStay-
  *                                                                               GameProcess, Regroup phase
  *     optionalResponses  action     "Optional responses"                      TurnProcedure: optional triggers

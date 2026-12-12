@@ -61,7 +61,7 @@ public class SanctuaryHealingTests
 
 		// The turn at the sanctuary begins with the first of the five heals.
 		assertEquals(3, scn.GetCurrentSiteNumber());
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 
 		scn.FreepsDeclineSanctuaryHealing();
 
@@ -88,7 +88,7 @@ public class SanctuaryHealingTests
 		// One heal for Aragorn; four are left, and both companions could still take one.
 		scn.FreepsChooseCard(aragorn);
 		assertEquals(1, scn.GetWoundsOn(aragorn));
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 4"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 4 left"));
 
 		// Four answers and no fifth: five used to be sent, and the last passed the fellowship phase.
 		scn.FreepsDeclineSanctuaryHealing();
@@ -119,7 +119,7 @@ public class SanctuaryHealingTests
 		// At the sanctuary, once the only wound there was has been healed: the game asks no more, and the
 		// fellowship phase that has begun is not passed by declining.
 		scn.SkipToSite(3);
-		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing - Choose companion to heal - 5 left"));
 		scn.FreepsChooseCard(aragorn);
 		assertEquals(0, scn.GetWoundsOn(aragorn));
 		assertTrue(scn.AwaitingFellowshipPhaseActions());

@@ -47,7 +47,7 @@ public class SanctuaryRule {
                                     action.appendEffect(new ChooseHealOrRemoveBurdenEffect(action, healingPlayerId, remainingHeals));
                                 } else {
                                     ChooseAndHealCharactersEffect healEffect = new ChooseAndHealCharactersEffect(action, healingPlayerId, 0, 1, CardType.COMPANION);
-                                    healEffect.setChoiceText("Sanctuary healing - Choose companion to heal - remaining heals: " + remainingHeals);
+                                    healEffect.setChoiceText("Sanctuary healing - Choose companion to heal - " + remainingHeals + " left");
                                     action.appendEffect(healEffect);
                                 }
                             }
