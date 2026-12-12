@@ -24,6 +24,9 @@ public class Card_01_360_Tests
 					put("troop", "1_177");      // Goblin Patrol Troop: [moria] Orc minion, vitality 3, no text
 					put("savage", "1_151");     // Uruk Savage: [isengard] Uruk-hai minion, strength 5, vitality 3, damage +1 only
 					put("cantea", "1_230");     // Úlairë Cantëa: [wraith] Nazgûl, fierce, vitality 3; a skirmish ability never used here
+					put("hunt", "1_126");       // Hunt Them Down!: maneuver event, makes an Uruk-hai fierce until the regroup phase
+					// Killing Field: [elven] condition, "Each wounded minion is prevented from being fierce"; a discard in regroup
+					put("field", "4_72");
 					put("aragorn", "1_89");     // Aragorn, Ranger of the North: strength 8, beats the Savage; a maneuver ability used only on purpose
 				}},
 				VirtualTableScenario.FellowshipSites,
@@ -196,6 +199,59 @@ public class Card_01_360_Tests
 		scn.FreepsPass();
 
 		assertFalse(scn.HasKeyword(troop, Keyword.FIERCE));
+		assertTrue(scn.ShadowActionAvailable(emyn));
+		assertEquals("false", scn.ShadowActionNoEffect(emyn));
+	}
+
+	@Test
+	public void WithAMinionFierceOnlyThroughAnotherCardTheActionIsNotFlagged() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var savage = scn.GetShadowCard("savage");
+		var hunt = scn.GetShadowCard("hunt");
+		scn.MoveCardsToHand(hunt);
+
+		scn.StartGame();
+		scn.SkipToSite(8);
+		scn.FreepsPass();
+		var emyn = scn.GetCurrentSite();
+
+		scn.MoveMinionsToTable(savage);
+		scn.SkipToPhase(Phase.MANEUVER);
+		scn.SetTwilight(10);
+		scn.FreepsPass();
+		scn.ShadowPlayCard(hunt);
+		scn.FreepsPass();
+
+		// The Savage is fierce by the event's text, which is not his own: it is not counted as his for good.
+		assertTrue(scn.HasKeyword(savage, Keyword.FIERCE));
+		assertTrue(scn.AwaitingShadowManeuverPhaseActions());
+		assertTrue(scn.ShadowActionAvailable(emyn));
+		assertEquals("false", scn.ShadowActionNoEffect(emyn));
+	}
+
+	@Test
+	public void WithAPrintedFierceMinionPreventedFromBeingFierceTheActionIsNotFlagged() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var cantea = scn.GetShadowCard("cantea");
+		var field = scn.GetFreepsCard("field");
+
+		scn.StartGame();
+		scn.SkipToSite(8);
+		scn.FreepsPass();
+		var emyn = scn.GetCurrentSite();
+
+		// Laid after the regroup phases on the way, which discard it.
+		scn.MoveCardsToSupportArea(field);
+		scn.MoveMinionsToTable(cantea);
+		// Wounded, so Killing Field keeps Cantëa from being fierce; with 2 vitality left, he can still exert.
+		scn.AddWoundsToChar(cantea, 1);
+		scn.SkipToPhase(Phase.MANEUVER);
+		scn.FreepsPass();
+
+		assertTrue(cantea.getBlueprint().hasKeyword(Keyword.FIERCE));
+		assertFalse(scn.HasKeyword(cantea, Keyword.FIERCE));
 		assertTrue(scn.ShadowActionAvailable(emyn));
 		assertEquals("false", scn.ShadowActionNoEffect(emyn));
 	}
