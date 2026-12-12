@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
-import { GameEnding, replayUrl } from '../../../core/game/session/game-ending';
+import { Component, computed, inject, signal } from '@angular/core';
+import { GameEnding, replayUrl, thanksWithoutReplayNote } from '../../../core/game/session/game-ending';
 import { GameLog } from '../../../core/game/session/game-log';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { PageCues } from '../../../core/platform/page-cues';
@@ -8,19 +8,22 @@ import { PageLifetime } from '../../../core/platform/page-lifetime.service';
 import { DialogComponent } from '../../shared/dialog/dialog.component';
 import { HALL_URL } from './problem-dialog.component';
 
-/** How long "Link copied" shows on the copy button (ms). */
+/** How long "Link copied" (or "Copy failed") shows on the copy button (ms). */
 const COPIED_MS = 2500;
 
 /**
  * The game has ended (the owner, 2026-11-20; the modern theme, classic keeps game.html's feedback dialog): who won and
- * why, and for a player their replay of the game: watch it, or copy its link to share. The server's thanks with its
- * feedback form come in it too. It opens once the game's last events have played; closing it leaves the table as it
- * was, and the phone layout's menu and divider open it again.
+ * why, and for a player their replay of the game: watch it, or copy its link to share (two buttons, centred; the link
+ * itself is not shown, Ketura 2026-12-12). The server's thanks with its feedback form come in it too, without the
+ * server's note on the replay. It opens once the game's last events have played; closing it leaves the table as it
+ * was, and the phone layout's menu and divider open it again. Its texts are each 1rem larger than the dialog's own
+ * (Ketura, 2026-12-12), and nothing in it is wider than the dialog.
  *
  * DOM contract: a modal `gd-dialog` with `data-dialog=game-ended`: `[data-ended=result]` (`data-won`, `data-lost`),
- * `[data-ended=reason]`, `[data-ended=replay]` (`data-state`: looking, found, missing) with
- * `button[data-ended=watch]`, `button[data-ended=copy]` (`data-copied`) and `input[data-ended=link]`, the feedback in
- * `[data-ended=feedback]`, and `button[data-ended=hall]`, `button[data-ended=stay]`.
+ * `[data-ended=reason]`, `[data-ended=replay]` (`data-state`: looking, found, missing) with, once found,
+ * `button[data-ended=watch]` ("Watch Replay") and `button[data-ended=copy]` ("Copy Replay Link"; `data-copied` while it
+ * says "Link copied", `data-copy-failed` while it says "Copy failed"), the feedback in `[data-ended=feedback]`, and
+ * `button[data-ended=hall]` ("Back to the Game Hall"), `button[data-ended=stay]` ("Stay at the Table"), centred.
  */
 @Component({
   selector: 'gd-game-ended',
@@ -44,48 +47,44 @@ const COPIED_MS = 2500;
           }
           @if (ending.replay(); as replay) {
             @if (replay.state !== 'none') {
-              <section class="gd-game-ended__replay" data-ended="replay" [attr.data-state]="replay.state">
-                <h3>Your replay</h3>
+              <section
+                class="gd-game-ended__replay"
+                data-ended="replay"
+                aria-label="Replay"
+                [attr.data-state]="replay.state"
+              >
                 @if (replay.state === 'looking') {
-                  <p class="gd-game-ended__note">Looking for it…</p>
+                  <p class="gd-game-ended__note">Looking for the replay…</p>
                 } @else if (replay.state === 'found') {
-                  <input
-                    #link
-                    class="gd-game-ended__link"
-                    data-ended="link"
-                    readonly
-                    aria-label="The replay's link"
-                    [value]="url(replay.replayId)"
-                    (focus)="select($event)"
-                  />
                   <div class="gd-game-ended__buttons">
                     <button type="button" class="gd-button" data-ended="watch" (click)="watch(replay.replayId)">
-                      Watch the replay
+                      Watch Replay
                     </button>
                     <button
                       type="button"
                       class="gd-button"
                       data-ended="copy"
-                      [attr.data-copied]="copied() ? '' : null"
-                      (click)="copy(replay.replayId)"
+                      [attr.data-copied]="copy() === 'copied' ? '' : null"
+                      [attr.data-copy-failed]="copy() === 'failed' ? '' : null"
+                      (click)="copyLink(replay.replayId)"
                     >
-                      {{ copied() ? 'Link copied' : 'Copy the link' }}
+                      {{ copyLabel() }}
                     </button>
                   </div>
                 } @else {
-                  <p class="gd-game-ended__note">Not found yet: it will be in your game history in the hall.</p>
+                  <p class="gd-game-ended__note">Replay not found yet: it will be in your game history in the hall.</p>
                 }
               </section>
             }
           }
-          @if (log.feedback(); as feedback) {
+          @if (thanks(); as feedback) {
             <div class="gd-game-ended__feedback" data-ended="feedback" [innerHTML]="feedback"></div>
           }
         </div>
       }
-      <div class="gd-dialog__actions" gdDialogActions>
-        <button type="button" class="gd-button" data-ended="hall" (click)="hall()">Back to the game hall</button>
-        <button type="button" class="gd-button" data-ended="stay" (click)="ending.close()">Stay at the table</button>
+      <div class="gd-dialog__actions gd-game-ended__actions" gdDialogActions>
+        <button type="button" class="gd-button" data-ended="hall" (click)="hall()">Back to the Game Hall</button>
+        <button type="button" class="gd-button" data-ended="stay" (click)="ending.close()">Stay at the Table</button>
       </div>
     </gd-dialog>
   `,
@@ -102,8 +101,17 @@ export class GameEndedDialogComponent {
     this.ending.showReplay();
   }
 
-  protected readonly copied = signal(false);
-  private readonly link = viewChild<ElementRef<HTMLInputElement>>('link');
+  /** What the copy button says for a moment after a press: the link was copied, or the browser would not copy it. */
+  protected readonly copy = signal<'copied' | 'failed' | null>(null);
+  protected readonly copyLabel = computed(() =>
+    this.copy() === 'copied' ? 'Link copied' : this.copy() === 'failed' ? 'Copy failed' : 'Copy Replay Link',
+  );
+
+  /** The server's thanks with its feedback form, without its note on the replay (the buttons are the replay's). */
+  protected readonly thanks = computed(() => {
+    const feedback = this.log.feedback();
+    return feedback === null ? null : thanksWithoutReplayNote(feedback);
+  });
 
   /** Once what happened last has played: the end comes after the last card moved. */
   protected readonly open = computed(() => this.ending.dialogOpen() && !this.session.busy());
@@ -139,23 +147,23 @@ export class GameEndedDialogComponent {
     this.cues.go(this.url(replayId));
   }
 
-  /** Copies the replay's link; where the browser won't, the link's field is selected for the player to copy. */
-  protected copy(replayId: string): void {
+  /** Copies the replay's link; the button says for a moment whether it was copied or the browser would not copy it. */
+  protected copyLink(replayId: string): void {
     const clipboard = this.window?.navigator.clipboard;
-    const done = () => {
-      this.copied.set(true);
-      this.lifetime.later(() => this.copied.set(false), COPIED_MS);
+    const say = (result: 'copied' | 'failed') => {
+      this.copy.set(result);
+      this.lifetime.later(() => {
+        if (this.copy() === result) this.copy.set(null);
+      }, COPIED_MS);
     };
-    const field = () => this.link()?.nativeElement.select();
     if (!clipboard) {
-      field();
+      say('failed');
       return;
     }
-    clipboard.writeText(this.url(replayId)).then(done, field);
-  }
-
-  protected select(event: Event): void {
-    (event.target as HTMLInputElement).select();
+    clipboard.writeText(this.url(replayId)).then(
+      () => say('copied'),
+      () => say('failed'),
+    );
   }
 
   protected hall(): void {

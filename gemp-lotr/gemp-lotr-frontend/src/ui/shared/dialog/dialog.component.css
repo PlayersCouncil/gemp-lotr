@@ -236,10 +236,14 @@
 
 /*
  * The game's end (the modern theme's, the owner 2026-11-20): as tall as its content, centred, never larger than the
- * window (its content scrolls on a low screen, a phone held sideways)
+ * window (its content scrolls on a low screen, a phone held sideways). Each of its texts, its title too, is
+ * --gd-ended-larger larger than it would be at the dialog's own size (Ketura, 2026-12-12: 1rem), with lines to match;
+ * wide enough for that
  */
 .gd-dialog[data-dialog='game-ended'] {
-  --dialog-width: 400px;
+  --gd-ended-larger: 1rem;
+  --dialog-width: 640px;
+  line-height: 1.3;
   box-sizing: border-box;
   max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
@@ -250,6 +254,15 @@
 .gd-dialog[data-dialog='game-ended']:not([data-placed]) {
   inset: 0;
   margin: auto;
+}
+
+.gd-dialog[data-dialog='game-ended'] .gd-dialog__title {
+  font-size: calc(1em + var(--gd-ended-larger));
+}
+
+/* A low screen (a phone held sideways): the content scrolls, the title and the buttons stay in sight */
+.gd-dialog[data-dialog='game-ended'] .gd-dialog__body {
+  overscroll-behavior: contain;
 }
 
 /* A page's message with a link (the game's feedback dialog): 300 x 200 */

@@ -1,13 +1,15 @@
-/* The game's end (modern theme): the result, the reason, the player's replay and the server's thanks */
+/*
+ * The game's end (modern theme): the result, the reason, the player's replay and the server's thanks. Each text is
+ * --gd-ended-larger (the dialog's: 1rem) larger than it would be at the dialog's own size, `calc(<its em> + that)` on
+ * the text itself, so the order of their sizes is kept. Nothing is wider than the dialog: one column that may shrink,
+ * and a word longer than a line (a player's name) breaks.
+ */
 
 .gd-game-ended {
   display: grid;
-  gap: 8px;
-  max-width: 420px;
-  /* A low screen (a phone held sideways): the content scrolls, the title and the buttons stay in sight */
-  max-height: calc(100dvh - 150px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .gd-game-ended p {
@@ -15,50 +17,44 @@
 }
 
 .gd-game-ended__result {
-  font-size: 1.15em;
+  font-size: calc(1.15em + var(--gd-ended-larger));
   font-weight: 700;
 }
 
 .gd-game-ended__reason,
 .gd-game-ended__note {
+  font-size: calc(1em + var(--gd-ended-larger));
   font-style: italic;
 }
 
 .gd-game-ended__replay {
   display: grid;
-  gap: 6px;
-  padding-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--theme-separator);
 }
 
-.gd-game-ended__replay > h3 {
-  margin: 0;
-  font-size: 0.85em;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.gd-game-ended__link {
-  min-width: 0;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 4px 6px;
-  border: 1px solid var(--theme-separator);
-  border-radius: var(--theme-radius);
-  background: var(--theme-field-bg);
-  color: var(--theme-text);
-  font: inherit;
-  font-size: 0.85em;
-}
-
-.gd-game-ended__buttons {
+/* The replay's two buttons and the dialog's two, each pair centred; a pair too wide for a phone wraps, still centred */
+.gd-game-ended__buttons,
+.gd-game-ended__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
+.gd-game-ended__actions {
+  padding: 8px 0.5em;
+}
+
+/* (the dialog's buttons are 70% of its text, as jQuery UI's: that, larger) */
+.gd-game-ended__buttons .gd-button,
+.gd-game-ended__actions .gd-button {
+  margin: 0;
+  font-size: calc(0.7em + var(--gd-ended-larger));
+}
+
 .gd-game-ended__feedback {
-  padding-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--theme-separator);
-  font-size: 0.9em;
+  font-size: calc(0.9em + var(--gd-ended-larger));
 }

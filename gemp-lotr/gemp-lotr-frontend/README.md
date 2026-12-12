@@ -353,8 +353,10 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   sizes are shares of the card, in CSS). `panel/` holds the game state panel, the stats bar and the alert box, `tabs/`
   the tab box (chat, settings with the timer alert rules, options, players), `pregame/` the panel shown until the
   players are known, `decision/` the decisions' dialogs (a number's spinner, a choice's buttons or list, cards to
-  choose from, sized to their cards as a revealed hand's is: `gdCardWindow`) and a card's menu of actions, `dialogs/` the pile dialogs, the end-of-game feedback dialog and the
-  dialog for a game that can't go on (no connection, not logged in, ...). `table/gd-game-animation` plays the event
+  choose from, sized to their cards as a revealed hand's is: `gdCardWindow`) and a card's menu of actions, `dialogs/` the pile dialogs, the end-of-game feedback dialog (classic), the
+  game's end (modern: who won and why, Watch Replay and Copy Replay Link, the server's thanks without its note on the
+  replay; its texts 1rem larger than a dialog's) and the dialog for a game that can't go on (no connection, not logged
+  in, ...). `table/gd-game-animation` plays the event
   holding the page, `table/gdReorder` moves a card dragged sideways in its row, `table/gdCardHints` shows a card named
   in a text (and zooms it under the mouse, as the panels' `gdCardHover` does: `table/card-name-hover.ts`), `panel/gd-game-replay` has the replay's buttons.
 - **Theme.** The game page has its own choice (`gempGameTheme` cookie, `PAGE_THEMES` in `theme.service.ts`); a player
