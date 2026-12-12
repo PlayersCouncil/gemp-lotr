@@ -38,9 +38,11 @@
   left: calc(var(--long) * 0.09 - var(--box) / 2);
   width: var(--box);
   height: var(--box);
-  /* (box * 5.5)% of the page's 12px */
+  /* (box * 5.5)% of the page's 12px, its line the font's own wherever the card is */
+  font-family: var(--theme-game-number-font);
   font-size: calc(var(--long) * 0.05709);
   font-weight: bolder;
+  line-height: normal;
   text-align: center;
   color: var(--theme-game-number-text);
 }

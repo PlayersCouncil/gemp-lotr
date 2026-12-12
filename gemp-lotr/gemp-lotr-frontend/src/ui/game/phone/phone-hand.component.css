@@ -46,7 +46,7 @@
     inset 0 0 0 2px var(--theme-game-phone-frame-inner);
   border-radius: 9px;
   color: var(--theme-text);
-  font-family: var(--theme-game-phone-font-text);
+  font-family: var(--theme-game-number-font);
   letter-spacing: 0;
 }
 

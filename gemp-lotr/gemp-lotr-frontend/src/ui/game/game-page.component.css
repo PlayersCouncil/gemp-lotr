@@ -374,6 +374,7 @@
   z-index: 50;
   border-radius: 6px;
   color: var(--theme-game-strength-text);
+  font-family: var(--theme-game-number-font);
   text-align: center;
   opacity: 0.7;
 }

@@ -19,6 +19,7 @@
   height: 30px;
   background-repeat: no-repeat;
   color: var(--theme-game-stats-text);
+  font-family: var(--theme-game-number-font);
   font-size: 200%;
   font-weight: bolder;
 }

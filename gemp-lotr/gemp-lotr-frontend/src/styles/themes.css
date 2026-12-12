@@ -618,6 +618,11 @@
   --theme-game-main-active-bg: var(--theme-active-bg);
   --theme-game-main-active-edge: var(--theme-active-border);
   --theme-game-ui-frame-shadow: var(--theme-frame-shadow);
+  /*
+   * Numbers on and about the cards (their stats, the skirmish's totals, the piles' counters, the twilight pool, the
+   * players' numbers): the legacy page's font in every theme, which the cards' own printed numbers match
+   */
+  --theme-game-number-font: serif;
   /* The computer layout's player numbers ("1. name") and twilight box: plain text and box in classic */
   --theme-game-badge-display: inline;
   --theme-game-badge-width: auto;
@@ -1165,7 +1170,7 @@
   --theme-game-badge-edge: #c9a24a;
   --theme-game-badge-pad: 0 0 3px;
   --theme-game-badge-text: #fff;
-  --theme-game-badge-font: 'EB Garamond', Georgia, serif;
+  --theme-game-badge-font: var(--theme-game-number-font);
   --theme-game-badge-size: 12px;
   --theme-game-badge-weight: 700;
   --theme-game-badge-align: middle;
