@@ -53,6 +53,13 @@ export const DEFAULT_ACTION_PAUSE_SECONDS = 0.5;
 export const MAX_ACTION_PAUSE_SECONDS = 2;
 export const ACTION_PAUSE_STEP_SECONDS = 0.25;
 
+/**
+ * Whether the table stays a while with the other side's assignments, or the skirmish they started, laid out
+ * (event-pacing.ts TABLE_PAUSE_MS): on unless the cookie says "false". Not shown in the settings: the parity specs and
+ * the browser checks switch it off, as they set the action pause to 0, to time the page as the legacy page.
+ */
+export const TABLE_PAUSE_COOKIE = 'gempTablePause';
+
 /** A pause as the settings show it: "0.5 s". */
 export function actionPauseLabel(seconds: number): string {
   return `${seconds} s`;
@@ -137,6 +144,8 @@ export class GameSettings {
   readonly animationSpeed = computed(() => this.fixed().animationSpeed ?? this.ownAnimationSpeed());
   /** Seconds between the steps of what the other side did (0 to 2; default DEFAULT_ACTION_PAUSE_SECONDS). */
   readonly actionPause = this.ownActionPause.asReadonly();
+  /** The table pause after the other side's assignments or skirmish (default on; see TABLE_PAUSE_COOKIE). */
+  readonly tablePause = signal(this.cookies.read(TABLE_PAUSE_COOKIE) !== 'false').asReadonly();
   readonly timerAudioMuted = signal(this.cookies.read(COOKIES.timerAudioMuted) === 'true');
   readonly timerAlertRules = signal<readonly TimerAlertRule[]>(
     parseRules(this.cookies.read(COOKIES.timerAlertRules) ?? DEFAULT_TIMER_ALERTS),

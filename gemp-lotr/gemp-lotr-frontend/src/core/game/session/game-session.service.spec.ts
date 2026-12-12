@@ -4,8 +4,8 @@ import { provideGempHttp } from '../../api/gemp-interceptors';
 import { PAGE_QUERY_STRING } from '../../platform/page-location';
 import { GameApi } from '../api/game-api.service';
 import { provideGameState } from '../game-state';
-import { ACTION_PAUSE_COOKIE, GameSettings } from '../settings/game-settings';
-import { DURATIONS } from './event-pacing';
+import { ACTION_PAUSE_COOKIE, GameSettings, TABLE_PAUSE_COOKIE } from '../settings/game-settings';
+import { DURATIONS, TABLE_PAUSE_MS } from './event-pacing';
 import { PageLifetime } from '../../platform/page-lifetime.service';
 import { GameSession, POLL_DELAY_MS, problemFor } from './game-session.service';
 import { gameTable } from '../table/game-table';
@@ -759,6 +759,118 @@ describe('GameSession', () => {
       expect(session.model().cards['9']).toBeUndefined();
       vi.advanceTimersByTime(200);
       expect(session.model().cards['9']).toBeDefined();
+    });
+
+    describe("the table pause after the other side's assignments and skirmish", () => {
+      const assigned =
+        '<ge type="M" message="bob assigns characters to skirmish"/><ge type="AA" cardId="10" otherCardIds="20"/>';
+      const skirmish =
+        '<ge type="M" message="Next skirmish"/><ge type="RA" cardId="10"/><ge type="SS" cardId="10" otherCardIds="20"/>' +
+        '<ge type="GPC" phase="Skirmish"/>';
+      const bobEvent = '<ge type="EP" cardId="30" blueprintId="1_5" participantId="bob"/>';
+      const skirmishChoice = decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>');
+      const fight = () => ({
+        assigned: session.model().cards['20']?.assignedTo ?? null,
+        skirmish: session.model().skirmish !== null,
+        event: session.animation()?.animation.kind === 'event',
+      });
+
+      const CARDS =
+        '<ge type="PCIP" cardId="10" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+        '<ge type="PCIP" cardId="11" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+        '<ge type="PCIP" cardId="20" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>';
+
+      /** Opens the game with the seats and the cards known, and gets `events` as news. */
+      function cardsNews(events: string) {
+        session.open('7');
+        backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + CARDS));
+        expectPoll('1').flush(update('2', events));
+      }
+
+      afterEach(() => {
+        for (const path of ['/', '/gemp-lotr']) document.cookie = `${TABLE_PAUSE_COOKIE}=; path=${path}; max-age=0`;
+      });
+
+      it('holds a second on the assignments, then a second on the skirmish, even with the action pause at 0', () => {
+        settings().setActionPause(0);
+        cardsNews(assigned + skirmish + bobEvent);
+        expect(fight()).toEqual({ assigned: '10', skirmish: false, event: false });
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - 1);
+        expect(fight()).toEqual({ assigned: '10', skirmish: false, event: false });
+        vi.advanceTimersByTime(1);
+        expect(fight()).toEqual({ assigned: null, skirmish: true, event: false });
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - 1);
+        expect(fight().event).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight()).toEqual({ assigned: null, skirmish: true, event: true });
+      });
+
+      it('with a longer action pause, that one: the two never add up', () => {
+        settings().setActionPause(2);
+        cardsNews(assigned + skirmish);
+        vi.advanceTimersByTime(1999);
+        expect(fight().skirmish).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight().skirmish).toBe(true);
+      });
+
+      it("the player's own Done and own choice of skirmish show at once, and no decision is held back", () => {
+        settings().setActionPause(0);
+        session.open('7');
+        backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + CARDS + decision()));
+        const delays = timers();
+        const answer = (value: string, events: string) => {
+          session.answer(value);
+          backend
+            .expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'))
+            .flush(update('9', events));
+        };
+        answer('10 20', assigned.replace('bob assigns', 'alice assigns') + skirmishChoice);
+        expect(session.model()).toMatchObject({ decision: { decision: { type: 'CARD_SELECTION' } } });
+        answer('10', skirmish + decision('CARD_ACTION_CHOICE', ''));
+        expect(session.model()).toMatchObject({
+          phase: 'Skirmish',
+          decision: { decision: { type: 'CARD_ACTION_CHOICE' } },
+        });
+        // The skirmish chosen by the bot, the player's decision right after it: not held either
+        answer('', '<ge type="ES"/>' + skirmish.replace(/"10"/g, '"11"') + decision('CARD_ACTION_CHOICE', ''));
+        expect(session.model().decision).not.toBeNull();
+        expect(delays()).toEqual([]);
+      });
+
+      it('switched off (the parity specs and browser checks), the page times as the legacy page: no timer', () => {
+        document.cookie = `${TABLE_PAUSE_COOKIE}=false; path=/`;
+        TestBed.resetTestingModule();
+        setUp();
+        settings().setActionPause(0);
+        session.open('7');
+        backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + CARDS));
+        vi.advanceTimersByTime(POLL_DELAY_MS);
+        const delays = timers();
+        backend
+          .expectOne((r) => r.url === GAME && r.method === 'POST')
+          .flush(update('2', assigned + skirmish + decision()));
+        expect(fight().skirmish).toBe(true);
+        expect(session.model().decision).not.toBeNull();
+        expect(delays()).toEqual([]);
+      });
+
+      it('scaled in a replay as the action pause is', () => {
+        settings().setActionPause(0);
+        session.openReplay('x');
+        backend
+          .expectOne((r) => r.url === '/gemp-lotr-server/replay/x')
+          .flush(`<gameReplay>${SEATS}${CARDS}${assigned}${skirmish}</gameReplay>`);
+        session.faster();
+        session.togglePlay();
+        // (the cards fly in first, at twice the speed)
+        vi.advanceTimersByTime((3 * DURATIONS.putCardIntoPlay) / 2 + 10);
+        expect(session.model().cards['20']?.assignedTo).toBe('10');
+        vi.advanceTimersByTime(TABLE_PAUSE_MS / 2 - 60);
+        expect(session.model().skirmish).toBeNull();
+        vi.advanceTimersByTime(100);
+        expect(session.model().skirmish).not.toBeNull();
+      });
     });
 
     it('in a game, pauses as set whatever the animation speed', () => {
