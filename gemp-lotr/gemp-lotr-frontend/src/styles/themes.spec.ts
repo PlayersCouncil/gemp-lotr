@@ -119,8 +119,11 @@ describe('the game numbers', () => {
   });
 });
 
-/** Ketura (2026-12-12): the modern chat's thumb was drawn in its track's colour, so where the chat stood was unreadable. */
-describe("the game chat's scrollbar", () => {
+/**
+ * Ketura (2026-12-12): the modern chat's thumb was drawn in its track's colour, so where it stood was unreadable; every
+ * other box that takes the shared scrollbar values had the same fault.
+ */
+describe('the scrollbars', () => {
   /** A theme's value, as written. */
   function value(selector: string, name: string): string {
     const body = blocks()
@@ -143,22 +146,27 @@ describe("the game chat's scrollbar", () => {
   };
   const MODERN = ":root[data-theme='modern']";
 
-  it('shows a thumb that stands out from its track in the modern theme (3:1 at least), the same in both kinds', () => {
-    const [thumb, track] = value(MODERN, '--theme-game-chat-scrollbar-color').split(/\s+/);
-    expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
-    expect(value(MODERN, '--theme-game-chat-scrollbar-thumb')).toBe(thumb);
-    expect(value(MODERN, '--theme-game-chat-scrollbar-track')).toBe(track);
-    for (const state of ['hover', 'active']) {
-      expect(contrast(value(MODERN, `--theme-game-chat-scrollbar-thumb-${state}`), track)).toBeGreaterThan(
-        contrast(thumb, track),
-      );
-    }
-  });
+  // The modern theme's two surfaces: the deck builder and the hall (gray), the game page (its Middle-earth colours)
+  for (const prefix of ['--theme-scrollbar', '--theme-game-ui-scrollbar']) {
+    it(`shows a thumb that stands out from its track in the modern theme (${prefix}-*: 4:1 at least)`, () => {
+      const [thumb, track] = value(MODERN, `${prefix}-color`).split(/\s+/);
+      expect(contrast(thumb, track)).toBeGreaterThanOrEqual(4);
+      // WebKit's parts in the same colours: its thumb, and the track and track piece (the button slot) under it
+      expect(value(MODERN, `${prefix}-thumb`)).toBe(thumb);
+      expect(value(MODERN, `${prefix}-track`)).toBe(track);
+      expect(value(MODERN, `${prefix}-button`)).toBe(track);
+      for (const state of ['hover', 'active']) {
+        expect(contrast(value(MODERN, `${prefix}-thumb-${state}`), track)).toBeGreaterThan(contrast(thumb, track));
+      }
+    });
+  }
 
-  it("keeps classic's as every other box's", () => {
-    expect(value(':root', '--theme-game-chat-scrollbar-color')).toBe(
-      'var(--theme-game-ui-scrollbar-track) var(--theme-game-ui-scrollbar-button)',
-    );
-    expect(value(':root', '--theme-game-chat-scrollbar-track')).toBe('var(--theme-game-ui-scrollbar-button)');
+  it("keeps classic's as hall.css drew them, the game page's the same", () => {
+    expect(value(':root', '--theme-scrollbar-color')).toBe('#6666 #222a');
+    expect(value(':root', '--theme-scrollbar-thumb-hover')).toBe(value(':root', '--theme-scrollbar-thumb'));
+    expect(value(':root', '--theme-scrollbar-thumb-active')).toBe(value(':root', '--theme-scrollbar-thumb'));
+    for (const slot of ['color', 'thumb', 'thumb-hover', 'thumb-active', 'track', 'button']) {
+      expect(value(':root', `--theme-game-ui-scrollbar-${slot}`)).toBe(`var(--theme-scrollbar-${slot})`);
+    }
   });
 });
