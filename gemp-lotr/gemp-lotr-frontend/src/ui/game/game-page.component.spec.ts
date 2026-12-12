@@ -784,9 +784,14 @@ describe('GamePageComponent', () => {
       `${recording === null ? '' : ` gameRecordingId="${recording}"`}/></gameHistory>`;
     const END =
       '<ge type="M" message="alice is the winner due to: Surviving to Sanctuary"/>' +
-      '<ge type="M" message="Thank you for playing! &lt;a href=\'x\'&gt;using this form.&lt;/a&gt;"/><ge type="EG"/>';
+      // (the server's thanks as GameRecorder writes it, with its note on the replay and a stray closing tag)
+      '<ge type="M" message="Thank you for playing!  Please report any bugs or other feedback ' +
+      "&lt;a href= 'x' target='_blank'&gt;using this form.&lt;/a&gt;&lt;br&gt;&lt;br&gt;" +
+      'The above link will fill in the replay for you automatically.&lt;/a&gt;"/><ge type="EG"/>';
 
     it('says who won and why, with the replay to watch or copy, and the thanks; classic keeps its feedback', async () => {
+      // (Ketura 2026-12-12: the replay as two buttons, centred, without its link or a heading; the server's note on the
+      // replay left out of the thanks; the dialog's own two buttons centred)
       const writeText = vi.fn(() => Promise.resolve());
       Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
       const { el, news, stable, text } = await open(state(TABLE), '?gameId=7', true, 'modern');
@@ -802,16 +807,36 @@ describe('GamePageComponent', () => {
       expect(dialog.querySelector('[data-ended="replay"]')?.getAttribute('data-state')).toBe('looking');
       expect(dialog.querySelector('[data-ended="feedback"] a')?.textContent).toBe('using this form.');
 
+      expect(text('[data-ended="feedback"]')).toBe(
+        'Thank you for playing! Please report any bugs or other feedback using this form.',
+      );
+      expect(dialog.querySelector('[data-ended="feedback"]')?.innerHTML).not.toContain('<br>');
+      const actions = Array.from(dialog.querySelectorAll('.gd-game-ended__actions > button'), (b) =>
+        b.textContent.trim(),
+      );
+      expect(actions).toEqual(['Back to the Game Hall', 'Stay at the Table']);
+
       backend.expectOne((r) => r.url === HISTORY).flush(entry('bob', 'r42'));
       await stable();
-      expect(dialog.querySelector('[data-ended="replay"]')?.getAttribute('data-state')).toBe('found');
+      const replay = dialog.querySelector('[data-ended="replay"]')!;
+      expect(replay.getAttribute('data-state')).toBe('found');
+      expect(replay.querySelector('input, h3, [data-ended="link"]')).toBeNull();
+      expect(replay.textContent).not.toContain('Your replay');
+      const buttons = Array.from(replay.querySelectorAll('.gd-game-ended__buttons > button'), (b) => [
+        b.getAttribute('data-ended'),
+        b.textContent.trim(),
+      ]);
+      expect(buttons).toEqual([
+        ['watch', 'Watch Replay'],
+        ['copy', 'Copy Replay Link'],
+      ]);
       const link = `${location.origin}/gemp-lotr/ng/game?replayId=alice%24r42`;
-      expect(dialog.querySelector<HTMLInputElement>('[data-ended="link"]')?.value).toBe(link);
       (dialog.querySelector('[data-ended="copy"]') as HTMLElement).click();
       await stable();
       await stable();
       expect(writeText).toHaveBeenCalledWith(link);
       expect(text('[data-ended="copy"]')).toBe('Link copied');
+      expect(dialog.querySelector('[data-ended="copy"]')?.hasAttribute('data-copied')).toBe(true);
 
       (dialog.querySelector('[data-ended="stay"]') as HTMLElement).click();
       await stable();
@@ -826,12 +851,13 @@ describe('GamePageComponent', () => {
       const { el, news } = await open(state(TABLE));
       await news(END);
       expect(el.querySelector('dialog[data-dialog="feedback"]')?.hasAttribute('open')).toBe(true);
+      expect(el.querySelector('dialog[data-dialog="feedback"]')?.textContent).toContain('The above link');
       expect(el.querySelector('dialog[data-dialog="game-ended"]')).toBeNull();
       expect(el.querySelector('[data-game="ended"]')).toBeNull();
       backend.expectNone((r) => r.url === HISTORY);
     });
 
-    it('opens the replay, and selects its link for the player to copy where the browser cannot copy it', async () => {
+    it('opens the replay, and says so on its button where the browser cannot copy the link', async () => {
       let page: HTMLElement | null = null;
       for (const clipboard of [undefined, { writeText: () => Promise.reject(new Error('denied')) }]) {
         TestBed.resetTestingModule();
@@ -841,15 +867,13 @@ describe('GamePageComponent', () => {
         await news(END);
         backend.expectOne((r) => r.url === HISTORY).flush(entry('bob', 'r42'));
         await stable();
-        const field = el.querySelector<HTMLInputElement>('[data-ended="link"]')!;
-        const select = vi.spyOn(field, 'select');
-        (el.querySelector('[data-ended="copy"]') as HTMLElement).click();
+        const copy = el.querySelector('[data-ended="copy"]') as HTMLElement;
+        copy.click();
         await stable();
         await stable();
-        expect(select).toHaveBeenCalledTimes(1);
-        expect(el.querySelector('[data-ended="copy"]')?.hasAttribute('data-copied')).toBe(false);
-        field.dispatchEvent(new Event('focus'));
-        expect(select).toHaveBeenCalledTimes(2);
+        expect(copy.textContent.trim()).toBe('Copy failed');
+        expect(copy.hasAttribute('data-copy-failed')).toBe(true);
+        expect(copy.hasAttribute('data-copied')).toBe(false);
       }
       const go = vi.spyOn(TestBed.inject(PageCues), 'go').mockImplementation(() => undefined);
       (page?.querySelector('[data-ended="watch"]') as HTMLElement).click();

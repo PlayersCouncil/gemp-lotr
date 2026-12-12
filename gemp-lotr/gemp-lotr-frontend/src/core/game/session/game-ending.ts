@@ -44,6 +44,20 @@ export function replayUrl(origin: string, replayId: string): string {
 }
 
 /**
+ * The server's note under its thanks at the end of a game ("<br><br>The above link will fill in the replay for you
+ * automatically."), with the line breaks before it and the stray closing tag the server writes after it.
+ */
+const REPLAY_NOTE = /(?:\s*<br\s*\/?>)*\s*The above link[^<]*(?:<\/a>)?/i;
+
+/**
+ * The server's thanks (HTML) without its note on the replay: the game's end has the replay's own buttons, and the
+ * note's "above link" is the feedback form's (Ketura, 2026-12-12).
+ */
+export function thanksWithoutReplayNote(html: string): string {
+  return html.replace(REPLAY_NOTE, '').trimEnd();
+}
+
+/**
  * Whether the player's last game in their history is this one: against one of this game's players, and just ended.
  * The history has no game id, so this is as close as it gets.
  */
