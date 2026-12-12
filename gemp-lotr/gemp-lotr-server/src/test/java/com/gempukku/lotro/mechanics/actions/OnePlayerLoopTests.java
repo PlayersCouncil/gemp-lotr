@@ -50,7 +50,7 @@ public class OnePlayerLoopTests
 		);
 	}
 
-	// The same, with Bill the Pony 3_106 in the deck: the first use plays him, and the loop begins after it.
+	// The same, with Bill the Pony 3_106 in the deck: the first use plays him, and the uses after it are flagged.
 	protected VirtualTableScenario GetSamWithBillScenario() throws CardNotFoundException, DecisionResultInvalidException {
 		return new VirtualTableScenario(
 				new HashMap<>()
@@ -172,7 +172,7 @@ public class OnePlayerLoopTests
 	}
 
 	@Test
-	public void SamWhoPlaysBillFirstGoesThreeTimesMoreOnTheSameBoardBeforeThePrompt() throws DecisionResultInvalidException, CardNotFoundException {
+	public void SamWhoPlaysBillFirstIsThenFlaggedAsDoingNothingAndNoLoopIsFound() throws DecisionResultInvalidException, CardNotFoundException {
 		var scn = GetSamWithBillScenario();
 
 		var sam = scn.GetFreepsCard("sam");
@@ -182,24 +182,27 @@ public class OnePlayerLoopTests
 		scn.StartGame();
 
 		// The first use plays Bill: the board is not as it was.
+		assertEquals("false", scn.FreepsActionNoEffect(sam));
 		scn.FreepsUseCardAction(sam);
 		scn.FreepsDismissRevealedCards();
 		scn.FreepsChooseCardBPFromSelection(bill);
 		scn.FreepsChooseCard(sam);
 		assertAttachedTo(bill, sam);
 
-		// Three uses that find nothing, each on the board the one before left.
-		for (int use = 1; use <= 3; use++) {
+		// With Bill, who is unique, in play, the ability is known to do nothing and is flagged so, and an action
+		// known to do nothing is no part of a loop: the uses that find nothing go on unasked.
+		for (int use = 1; use <= 4; use++) {
 			assertTrue(scn.AwaitingFellowshipPhaseActions());
 			assertFalse(scn.FreepsDecisionAvailable("LOOP DETECTED"));
+			assertEquals("effect", scn.FreepsActionNoEffect(sam));
 			scn.FreepsUseCardAction(sam);
 			scn.FreepsDismissRevealedCards();
 		}
 
-		assertTrue(scn.FreepsDecisionAvailable(OnePlayerLoopTracker.PROMPT));
-		scn.FreepsChoose("1");
+		assertTrue(scn.AwaitingFellowshipPhaseActions());
+		assertFalse(scn.FreepsDecisionAvailable(OnePlayerLoopTracker.PROMPT));
 		assertAttachedTo(bill, sam);
-		assertTrue(scn.FreepsActionLoopBanned(sam));
+		assertFalse(scn.FreepsActionLoopBanned(sam));
 	}
 
 	@Test

@@ -23,6 +23,7 @@ public class Card_01_360_Tests
 				{{
 					put("troop", "1_177");      // Goblin Patrol Troop: [moria] Orc minion, vitality 3, no text
 					put("savage", "1_151");     // Uruk Savage: [isengard] Uruk-hai minion, strength 5, vitality 3, damage +1 only
+					put("cantea", "1_230");     // Úlairë Cantëa: [wraith] Nazgûl, fierce, vitality 3; a skirmish ability never used here
 					put("aragorn", "1_89");     // Aragorn, Ranger of the North: strength 8, beats the Savage; a maneuver ability used only on purpose
 				}},
 				VirtualTableScenario.FellowshipSites,
@@ -149,5 +150,53 @@ public class Card_01_360_Tests
 
 		assertTrue(scn.AwaitingShadowManeuverPhaseActions());
 		assertFalse(scn.ShadowActionAvailable(emyn));
+	}
+
+	@Test
+	public void WithEveryMinionThatCanExertAlreadyFierceTheActionIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var cantea = scn.GetShadowCard("cantea");
+		var troop = scn.GetShadowCard("troop");
+
+		scn.StartGame();
+		scn.SkipToSite(8);
+		scn.FreepsPass();
+		var emyn = scn.GetCurrentSite();
+		assertEquals("Emyn Muil", emyn.getBlueprint().getTitle());
+
+		scn.MoveMinionsToTable(cantea, troop);
+		// The Troop, who is not fierce, is exhausted and cannot pay; Cantëa can, and is fierce already.
+		scn.AddWoundsToChar(troop, 2);
+		scn.SkipToPhase(Phase.MANEUVER);
+		scn.FreepsPass();
+
+		assertTrue(scn.HasKeyword(cantea, Keyword.FIERCE));
+		assertFalse(scn.HasKeyword(troop, Keyword.FIERCE));
+		assertEquals(1, scn.GetVitality(troop));
+		assertTrue(scn.AwaitingShadowManeuverPhaseActions());
+		assertTrue(scn.ShadowActionAvailable(emyn));
+		assertEquals("effect", scn.ShadowActionNoEffect(emyn));
+	}
+
+	@Test
+	public void WithAMinionThatIsNotFierceAndCanExertTheActionIsNotFlagged() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var cantea = scn.GetShadowCard("cantea");
+		var troop = scn.GetShadowCard("troop");
+
+		scn.StartGame();
+		scn.SkipToSite(8);
+		scn.FreepsPass();
+		var emyn = scn.GetCurrentSite();
+
+		scn.MoveMinionsToTable(cantea, troop);
+		scn.SkipToPhase(Phase.MANEUVER);
+		scn.FreepsPass();
+
+		assertFalse(scn.HasKeyword(troop, Keyword.FIERCE));
+		assertTrue(scn.ShadowActionAvailable(emyn));
+		assertEquals("false", scn.ShadowActionNoEffect(emyn));
 	}
 }

@@ -108,4 +108,9 @@ public class DelegateActionContext implements ActionContext {
     public boolean isBranchChosenAsDoableInFull() {
         return delegate.isBranchChosenAsDoableInFull();
     }
+
+    @Override
+    public boolean isForeseen(String memory) {
+        return delegate.isForeseen(memory);
+    }
 }

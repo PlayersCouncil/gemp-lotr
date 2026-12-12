@@ -54,6 +54,14 @@ public final class EffectForecast {
      * it is bookkeeping like any other.  It is told apart for the rule of Q-0224 (IdleOffers).
      */
     public static final EffectForecast COUNTING = new EffectForecast(Verdict.NOTHING, true, Collections.emptySet(), true, false, false);
+    /**
+     * Will do nothing, on a ground that only the no-effect flag is judged by: a keyword given to cards that all have
+     * it already, a total lowered that is already at 0, a unique card played from a draw deck while its title is in
+     * play, a site liberated with none to liberate while the action is still on offer.  An offer is never withheld
+     * on this ground (IdleOffers), and a choice or a prevention never takes it for an effect that is certain to do
+     * nothing (isCertainToDoNothing): what is offered and asked stays as it is, and only the flag changes.
+     */
+    public static final EffectForecast NOTHING_FOR_THE_FLAG = new EffectForecast(Verdict.NOTHING, true, Collections.emptySet(), false, false, false, true);
 
     private final Verdict verdict;
     private final boolean skirmishBound;
@@ -61,6 +69,7 @@ public final class EffectForecast {
     private final boolean bookkeeping;
     private final boolean restingOnADrawDeck;
     private final boolean remembering;
+    private final boolean forTheFlagOnly;
 
     private EffectForecast(Verdict verdict, boolean skirmishBound, Collection<PhysicalCard> reach, boolean bookkeeping) {
         this(verdict, skirmishBound, reach, bookkeeping, false);
@@ -73,12 +82,26 @@ public final class EffectForecast {
 
     private EffectForecast(Verdict verdict, boolean skirmishBound, Collection<PhysicalCard> reach, boolean bookkeeping,
             boolean restingOnADrawDeck, boolean remembering) {
+        this(verdict, skirmishBound, reach, bookkeeping, restingOnADrawDeck, remembering, false);
+    }
+
+    private EffectForecast(Verdict verdict, boolean skirmishBound, Collection<PhysicalCard> reach, boolean bookkeeping,
+            boolean restingOnADrawDeck, boolean remembering, boolean forTheFlagOnly) {
         this.verdict = verdict;
         this.skirmishBound = skirmishBound;
         this.reach = reach;
         this.bookkeeping = bookkeeping;
         this.restingOnADrawDeck = restingOnADrawDeck;
         this.remembering = remembering;
+        this.forTheFlagOnly = forTheFlagOnly;
+    }
+
+    /**
+     * @return True if this forecast of nothing, or any part of it, rests on a ground that only the no-effect flag
+     * is judged by (NOTHING_FOR_THE_FLAG).
+     */
+    public boolean isForTheFlagOnly() {
+        return forTheFlagOnly;
     }
 
     /**
@@ -175,6 +198,7 @@ public final class EffectForecast {
         boolean reachKnown = true;
         boolean onADrawDeck = false;
         boolean remembering = false;
+        boolean forTheFlagOnly = false;
         Set<PhysicalCard> reach = new LinkedHashSet<>();
         for (EffectForecast part : parts) {
             if (!part.bookkeeping)
@@ -183,6 +207,8 @@ public final class EffectForecast {
                 onADrawDeck = true;
             if (part.remembering)
                 remembering = true;
+            if (part.forTheFlagOnly)
+                forTheFlagOnly = true;
             if (part.verdict == Verdict.UNKNOWN) {
                 nothing = false;
                 if (!part.skirmishBound)
@@ -200,8 +226,8 @@ public final class EffectForecast {
                 return remembering ? BOOKKEEPING : COUNTING;
             if (atLimit)
                 return AT_LIMIT;
-            if (remembering)
-                return new EffectForecast(Verdict.NOTHING, true, Collections.emptySet(), false, onADrawDeck, true);
+            if (remembering || forTheFlagOnly)
+                return new EffectForecast(Verdict.NOTHING, true, Collections.emptySet(), false, onADrawDeck, remembering, forTheFlagOnly);
             return onADrawDeck ? NOTHING_FROM_A_DRAW_DECK : NOTHING;
         }
         return new EffectForecast(Verdict.UNKNOWN, skirmishBound, reachKnown ? Collections.unmodifiableSet(reach) : null, false);
@@ -238,7 +264,7 @@ public final class EffectForecast {
         try {
             for (EffectAppender effectAppender : effectAppenders) {
                 final EffectForecast forecast = effectAppender.forecast(atResolution);
-                if (forecast.verdict == Verdict.UNKNOWN || forecast.bookkeeping)
+                if (forecast.verdict == Verdict.UNKNOWN || forecast.bookkeeping || forecast.forTheFlagOnly)
                     return false;
             }
         } catch (RuntimeException exp) {

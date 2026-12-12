@@ -8,6 +8,7 @@ import com.gempukku.lotro.cards.build.field.effect.EffectForecast;
 import com.gempukku.lotro.cards.build.field.effect.appender.resolver.CardResolver;
 import com.gempukku.lotro.cards.build.field.effect.appender.resolver.ValueResolver;
 import com.gempukku.lotro.common.Filterable;
+import com.gempukku.lotro.common.SpotOverride;
 import com.gempukku.lotro.filters.Filters;
 import com.gempukku.lotro.game.PhysicalCard;
 import com.gempukku.lotro.game.state.LotroGame;
@@ -24,6 +25,7 @@ import com.gempukku.lotro.logic.timing.ExtraFilters;
 import com.gempukku.lotro.logic.timing.FailedEffect;
 import org.json.simple.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -71,12 +73,33 @@ public class PlayCardFromDrawDeck implements EffectAppenderProducer {
                 CardResolver.resolveCardsInDeck(select, playableFilterSource,
                         actionContext -> new ConstantEvaluator(1), memorize, "you", "you", showAll, "Choose card to play", environment);
 
+        // A play of a card of a title named outright ("Play Sam from your draw deck"), and whether a card of that
+        // title can be found in the deck.  The deck is looked at only once a reason in plain view rules the play
+        // out: a unique card of each title named is in play.
+        final List<FilterableSource> titlesNamed = titlesNamed(select, environment);
+        final EffectAppender playableInDeck = titlesNamed == null ? null :
+                CardResolver.resolveCardsInDeck(select, playableFilterSource,
+                        actionContext -> new ConstantEvaluator(1), memorize, "you", "you", showAll, "Choose card to play", environment);
+
         // As a branch of a choice: a deck may always be looked through for the card, so the play is certain to do
         // nothing only where the deck is asked to hold such a card (mustExist) and holds none.
         MultiEffectAppender result = new MultiEffectAppender() {
             @Override
             public boolean isCertainToDoNothingIfChosen(ActionContext actionContext) {
                 return existenceCheck != null && EffectForecast.findsNoCardNow(actionContext, existenceCheck);
+            }
+
+            // A unique card of each title named is in play, so no card of those titles can be played, and none
+            // is found in the deck: the play does nothing but look through the deck.  That is for the no-effect
+            // flag alone; with no such card in play the deck is a hidden zone, and an empty look is not judged.
+            @Override
+            public EffectForecast forecast(ActionContext actionContext) {
+                if (titlesNamed != null && everyTitleIsUniqueInPlay(actionContext, titlesNamed)) {
+                    final Collection<PhysicalCard> playable = EffectForecast.cardsFoundNow(actionContext, playableInDeck);
+                    if (playable != null && playable.isEmpty())
+                        return EffectForecast.NOTHING_FOR_THE_FLAG;
+                }
+                return super.forecast(actionContext);
             }
         };
         result.setPlayabilityCheckedForEffect(true);
@@ -143,5 +166,53 @@ public class PlayCardFromDrawDeck implements EffectAppenderProducer {
                     });
 
         return result;
+    }
+
+    // The titles a select names and nothing else: "choose(name(Sam))", or "choose(or(name(Merry),name(Pippin)))",
+    // each as a filter.  Null for a select of any other kind.
+    private static List<FilterableSource> titlesNamed(String select, CardGenerationEnvironment environment) throws InvalidCardDefinitionException {
+        if (select == null)
+            return null;
+        final String trimmed = select.trim();
+        if (!trimmed.toLowerCase().startsWith("choose(") || !trimmed.endsWith(")"))
+            return null;
+        final String filter = trimmed.substring("choose(".length(), trimmed.length() - 1).trim();
+        final List<String> parts = new ArrayList<>();
+        if (filter.toLowerCase().startsWith("or(") && filter.endsWith(")")) {
+            final String inner = filter.substring(3, filter.length() - 1);
+            int depth = 0;
+            int start = 0;
+            for (int i = 0; i <= inner.length(); i++) {
+                final char c = i < inner.length() ? inner.charAt(i) : ',';
+                if (c == '(')
+                    depth++;
+                else if (c == ')')
+                    depth--;
+                else if (c == ',' && depth == 0) {
+                    parts.add(inner.substring(start, i).trim());
+                    start = i + 1;
+                }
+            }
+        } else {
+            parts.add(filter);
+        }
+        final List<FilterableSource> titles = new ArrayList<>();
+        for (String part : parts) {
+            final String lower = part.toLowerCase();
+            if (!(lower.startsWith("name(") || lower.startsWith("title(")) || !part.endsWith(")")
+                    || part.indexOf(')') != part.length() - 1)
+                return null;
+            titles.add(environment.getFilterFactory().generateFilter(part, environment));
+        }
+        return titles;
+    }
+
+    private static boolean everyTitleIsUniqueInPlay(ActionContext actionContext, List<FilterableSource> titles) {
+        final LotroGame game = actionContext.getGame();
+        for (FilterableSource title : titles) {
+            if (!Filters.canSpot(game, 1, SpotOverride.INCLUDE_ALL, title.getFilterable(actionContext), Filters.unique))
+                return false;
+        }
+        return true;
     }
 }

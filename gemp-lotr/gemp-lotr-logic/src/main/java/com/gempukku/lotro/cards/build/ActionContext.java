@@ -79,4 +79,15 @@ public interface ActionContext {
     default boolean isBranchChosenAsDoableInFull() {
         return false;
     }
+
+    /**
+     * Whether, while the action is only on offer, the cards a memory of it will hold are foreseen: the memory reads
+     * as every card that the cost or effect which fills it could take ("exert your minion to make that minion
+     * fierce": every minion that could exert).  Only the no-effect flag is judged in such a context
+     * (DefaultActionSource.judge); an effect that selects from that memory may then say what it would do to each of
+     * those cards.  False in every other context.
+     */
+    default boolean isForeseen(String memory) {
+        return false;
+    }
 }
