@@ -9,6 +9,7 @@ import com.gempukku.lotro.cards.build.field.effect.appender.resolver.CardResolve
 import com.gempukku.lotro.cards.build.field.effect.appender.resolver.ValueResolver;
 import com.gempukku.lotro.common.Filterable;
 import com.gempukku.lotro.common.SpotOverride;
+import com.gempukku.lotro.filters.Filter;
 import com.gempukku.lotro.filters.Filters;
 import com.gempukku.lotro.game.PhysicalCard;
 import com.gempukku.lotro.game.state.LotroGame;
@@ -73,13 +74,9 @@ public class PlayCardFromDrawDeck implements EffectAppenderProducer {
                 CardResolver.resolveCardsInDeck(select, playableFilterSource,
                         actionContext -> new ConstantEvaluator(1), memorize, "you", "you", showAll, "Choose card to play", environment);
 
-        // A play of a card of a title named outright ("Play Sam from your draw deck"), and whether a card of that
-        // title can be found in the deck.  The deck is looked at only once a reason in plain view rules the play
-        // out: a unique card of each title named is in play.
+        // A play of a card of a title named outright ("Play Sam from your draw deck").  Whether it can play anything
+        // is judged only where the rule of uniqueness, from what is in plain view, bars a card of each title named.
         final List<FilterableSource> titlesNamed = titlesNamed(select, environment);
-        final EffectAppender playableInDeck = titlesNamed == null ? null :
-                CardResolver.resolveCardsInDeck(select, playableFilterSource,
-                        actionContext -> new ConstantEvaluator(1), memorize, "you", "you", showAll, "Choose card to play", environment);
 
         // As a branch of a choice: a deck may always be looked through for the card, so the play is certain to do
         // nothing only where the deck is asked to hold such a card (mustExist) and holds none.
@@ -89,16 +86,15 @@ public class PlayCardFromDrawDeck implements EffectAppenderProducer {
                 return existenceCheck != null && EffectForecast.findsNoCardNow(actionContext, existenceCheck);
             }
 
-            // A unique card of each title named is in play, so no card of those titles can be played, and none
-            // is found in the deck: the play does nothing but look through the deck.  That is for the no-effect
-            // flag alone; with no such card in play the deck is a hidden zone, and an empty look is not judged.
+            // A card of each title named is barred by the rule of uniqueness, and the deck holds no card of those
+            // titles that can be played: the play does nothing but look through the deck.  That is for the
+            // no-effect flag alone.  Where nothing in plain view bars the titles the deck, a hidden zone, is not
+            // judged, and an empty look is not flagged.
             @Override
             public EffectForecast forecast(ActionContext actionContext) {
-                if (titlesNamed != null && everyTitleIsUniqueInPlay(actionContext, titlesNamed)) {
-                    final Collection<PhysicalCard> playable = EffectForecast.cardsFoundNow(actionContext, playableInDeck);
-                    if (playable != null && playable.isEmpty())
-                        return EffectForecast.NOTHING_FOR_THE_FLAG;
-                }
+                if (titlesNamed != null && everyTitleIsBarredByUniqueness(actionContext, titlesNamed)
+                        && noneInDeckCanBePlayed(actionContext, titlesNamed, playableFilterSource))
+                    return EffectForecast.NOTHING_FOR_THE_FLAG;
                 return super.forecast(actionContext);
             }
         };
@@ -207,12 +203,35 @@ public class PlayCardFromDrawDeck implements EffectAppenderProducer {
         return titles;
     }
 
-    private static boolean everyTitleIsUniqueInPlay(ActionContext actionContext, List<FilterableSource> titles) {
+    // Whether, for each title, a unique card of it bars the play of another as PlayUtils.checkUniqueness counts:
+    // one in play and active (hindered or not), or one in the performing player's dead pile.  A card in play of the
+    // other player's bars only where its title is unique across both players (not uniquePerPlayer); that player's
+    // Free Peoples cards are not active on this player's turn.
+    private static boolean everyTitleIsBarredByUniqueness(ActionContext actionContext, List<FilterableSource> titles) {
         final LotroGame game = actionContext.getGame();
+        final String player = actionContext.getPerformingPlayer();
+        final Filter barsThisPlayer = (g, card) -> player.equals(card.getOwner()) || !card.getBlueprint().isUniquePerPlayer();
         for (FilterableSource title : titles) {
-            if (!Filters.canSpot(game, 1, SpotOverride.INCLUDE_ALL, title.getFilterable(actionContext), Filters.unique))
+            final Filterable named = title.getFilterable(actionContext);
+            if (Filters.countActive(game, SpotOverride.INCLUDE_HINDERED, named, Filters.unique, barsThisPlayer) == 0
+                    && Filters.filter(game, game.getGameState().getDeadPile(player), named, Filters.unique).isEmpty())
                 return false;
         }
         return true;
+    }
+
+    // Whether no card of the titles in the performing player's draw deck can be played.  The deck is narrowed by
+    // title before each card left is asked whether it can be played.
+    private static boolean noneInDeckCanBePlayed(ActionContext actionContext, List<FilterableSource> titles,
+            FilterableSource playableFilterSource) {
+        final LotroGame game = actionContext.getGame();
+        final Filterable[] named = new Filterable[titles.size()];
+        for (int i = 0; i < named.length; i++)
+            named[i] = titles.get(i).getFilterable(actionContext);
+        final Collection<PhysicalCard> ofTheTitles = Filters.filter(game,
+                game.getGameState().getDeck(actionContext.getPerformingPlayer()), Filters.or(named));
+        if (ofTheTitles.isEmpty())
+            return true;
+        return Filters.filter(game, ofTheTitles, playableFilterSource.getFilterable(actionContext)).isEmpty();
     }
 }

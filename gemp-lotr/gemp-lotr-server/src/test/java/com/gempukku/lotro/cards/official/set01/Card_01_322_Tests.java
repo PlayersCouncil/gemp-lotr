@@ -221,4 +221,46 @@ public class Card_01_322_Tests
 		assertTrue(scn.FreepsActionAvailable(inn));
 		assertEquals("false", scn.FreepsActionNoEffect(inn));
 	}
+
+	@Test
+	public void WithOnlyTheOtherPlayersSamInPlayTheActionIsNotFlaggedWhateverTheDeckHolds() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var sam = scn.GetFreepsCard("sam");
+		var faithful = scn.GetFreepsCard("faithful");
+		var shadowSam = scn.GetShadowCard("sam");
+		scn.MoveCompanionsToTable(shadowSam);
+
+		scn.StartGame();
+
+		// The Shadow player's Sam is not active on this turn and bars nothing; a Sam in the deck could be played.
+		var inn = scn.GetCurrentSite();
+		assertInZone(Zone.DECK, sam, faithful);
+		assertTrue(scn.FreepsActionAvailable(inn));
+		assertEquals("false", scn.FreepsActionNoEffect(inn));
+
+		// With no Sam left in the deck the hidden deck is not judged either.
+		scn.MoveCardsToDiscard(sam, faithful);
+		scn.FreepsRefreshDecision();
+		assertTrue(scn.FreepsActionAvailable(inn));
+		assertEquals("false", scn.FreepsActionNoEffect(inn));
+	}
+
+	@Test
+	public void WithHisOwnSamInPlayTheActionIsFlaggedWhateverTheDeckHolds() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var sam = scn.GetFreepsCard("sam");
+		var faithful = scn.GetFreepsCard("faithful");
+		scn.MoveCompanionsToTable(sam);
+
+		scn.StartGame();
+		scn.MoveCardsToDiscard(faithful);
+		scn.FreepsRefreshDecision();
+
+		var inn = scn.GetCurrentSite();
+		assertInZone(Zone.DISCARD, faithful);
+		assertTrue(scn.FreepsActionAvailable(inn));
+		assertEquals("effect", scn.FreepsActionNoEffect(inn));
+	}
 }

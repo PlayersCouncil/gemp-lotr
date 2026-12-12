@@ -58,6 +58,8 @@ public final class NoEffectForesight {
         // heal among the effects heals the action's own card and nobody else.
         boolean woundsMayReachSelf;
         boolean healsOnlySelf = true;
+        // Whether a cost already read heals: a heal paid first can widen who an exertion after it may choose.
+        boolean healCostSeen;
         final StringBuilder selects = new StringBuilder();
     }
 
@@ -277,6 +279,12 @@ public final class NoEffectForesight {
         }
         boolean known = INERT.contains(type);
         if (WOUNDS.contains(type)) {
+            // What an exertion or exhaustion after a healing cost remembers for the effects (DefaultActionSource
+            // foresees it as every card that could be chosen) may be widened by that heal.
+            if (footprint.healCostSeen && (type.equals("exert") || type.equals("exhaust")) && object.get("memorize") != null)
+                footprint.unknown = true;
+            if (type.equals("heal"))
+                footprint.healCostSeen = true;
             footprint.wounds = true;
             if (!excludesSelf(object.get("select")))
                 footprint.woundsMayReachSelf = true;
