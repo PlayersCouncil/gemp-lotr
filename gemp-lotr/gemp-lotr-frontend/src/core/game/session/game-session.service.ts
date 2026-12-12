@@ -7,10 +7,24 @@ import { applyEvent } from '../state/apply-event';
 import { GameSettings } from '../settings/game-settings';
 import { eventPauses, EventPause, GameAnimation, nextStep, NO_STEPS, speedFactor, StepState } from './event-pacing';
 import { emptyGame, GameModel } from '../state/game-model';
-import { assignMinion, clearSelection, decisionAnswered, selectCard, unassignMinion } from '../state/local-choices';
+import {
+  assignMinion,
+  choicesDropped,
+  clearSelection,
+  decisionAnswered,
+  decisionSent,
+  selectCard,
+  unassignMinion,
+} from '../state/local-choices';
 import { noticeRead, scenarioAnswered, stepRead } from '../scenario/scenario-state';
 import { GameLog } from './game-log';
 import { continuedMessages, GameRestore } from './game-restore';
+
+/**
+ * The events that change the fights the table draws (assignments made or taken away, a skirmish starting or ending):
+ * the first of them in the answer to the player's own request ends the drawing of the choices sent with it.
+ */
+const FIGHT_EVENTS: readonly GameEvent['type'][] = ['AA', 'RA', 'SS', 'ES'];
 
 /** How long after an answer the page asks for news again (the legacy page's 100 ms). */
 export const POLL_DELAY_MS = 100;
@@ -142,6 +156,12 @@ export class GameSession {
    * sooner than the pause after it waits out the rest. Null until then (and after the game was read again).
    */
   private lastStepAt: number | null = null;
+  /**
+   * Whether the choices of the answer just sent are still drawn (decisionSent): until the server's answer to it changes
+   * what they draw (FIGHT_EVENTS) or has been shown in full, so the table goes from the player's drawing straight to
+   * the server's, with nothing between. An answer that fails, or a game read again, drops them too.
+   */
+  private choicesSent = false;
   /** What runs once the queue is empty (asking for news). */
   private afterQueue: (() => void)[] = [];
   private holding = false;
@@ -211,8 +231,10 @@ export class GameSession {
   answer(value: string): void {
     const waiting = this.state().decision;
     if (!waiting || !this.gameId || this.channel === null) return;
-    // (a scripted game's step about this decision has had its say)
-    this.state.update((model) => ({ ...decisionAnswered(model), scenario: scenarioAnswered(model.scenario) }));
+    // (a scripted game's step about this decision has had its say); what was chosen stays drawn until the server's
+    // answer is shown (choicesSent)
+    this.state.update((model) => ({ ...decisionSent(model), scenario: scenarioAnswered(model.scenario) }));
+    this.choicesSent = true;
     this.save();
     const generation = this.generation;
     this.lifetime.write(this.api.answer(this.gameId, this.channel, waiting.decision.id, value), {
@@ -242,6 +264,8 @@ export class GameSession {
     this.polling = false;
     this.queue.length = 0;
     this.afterQueue = [];
+    // (the choices of an answer sent before go with the game they were for, as it is read again)
+    this.choicesSent = false;
     this.steps = NO_STEPS;
     this.lastStepAt = null;
     this.holding = false;
@@ -403,6 +427,8 @@ export class GameSession {
     update.events.forEach((event, index) =>
       this.queue.push({ event, animate, own, fresh: own && index === 0, stage: 0, applied: false }),
     );
+    // An answer that brings nothing has nothing to draw the table by but what the page already holds
+    if (own && update.events.length === 0) this.dropSentChoices();
     this.pump();
     if (save) this.afterEvents(() => this.save());
   }
@@ -461,6 +487,8 @@ export class GameSession {
       if (!item.applied) {
         item.applied = true;
         this.apply(item.event);
+        // The server's fights take over from the player's drawing of them in the same moment
+        if (item.own && this.choicesSent && FIGHT_EVENTS.includes(item.event.type)) this.dropSentChoices();
       }
       const next = after[item.stage - before.length];
       if (next) {
@@ -470,6 +498,8 @@ export class GameSession {
       }
       if (item.step || item.own) this.lastStepAt = Date.now();
       this.queue.shift();
+      // The answer shown in full: the table is the server's
+      if (this.choicesSent && !this.queue.some((waiting) => waiting.own)) this.dropSentChoices();
     }
     this.busy.set(false);
     const waiting = this.afterQueue;
@@ -477,6 +507,13 @@ export class GameSession {
     for (const action of waiting) action();
     // A replay goes on with its next event while it plays
     if (this.replaying()) this.lifetime.later(() => this.playNext(), 0);
+  }
+
+  /** The choices of the answer sent are drawn no more: the table shows the game as the server has it. */
+  private dropSentChoices(): void {
+    this.choicesSent = false;
+    this.state.update(choicesDropped);
+    this.save();
   }
 
   /**
@@ -577,6 +614,8 @@ export class GameSession {
   /** `generation`: of the request that failed; one sent before the game was read again from nothing is no problem. */
   private fail(error: unknown, generation = this.generation): void {
     if (generation !== this.generation) return;
+    // An answer that failed brings nothing to draw the table by: the choices sent are drawn no more
+    if (this.choicesSent) this.dropSentChoices();
     const problem = problemFor(ApiError.from(error).status);
     this.problem.set(problem);
     // A problem with a title is a dialog; the others are warnings in the chat box, as on the legacy page

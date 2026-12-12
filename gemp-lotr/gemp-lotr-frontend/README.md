@@ -302,7 +302,10 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   panels are scrolled). `decision/decision-view.ts` is what a waiting decision shows (pure: the alert box's text,
   frame and buttons, how each card is offered, the dialogs) and `decision/GameDecisions` what each gesture does
   (choosing cards, a card's action or its menu, assigning minions, the buttons, Escape, the 200 ms bounce guard,
-  auto-accept, the deck reveal skipped). `clock/GameClocks` counts the player's clock and the decision's while a
+  auto-accept, the deck reveal skipped). An answer sent leaves the choices the table draws (the minions in the fights
+  the player put them in) drawn until the server's answer changes the fights or has been shown in full, or fails
+  (`GameSession`, `local-choices.ts` `decisionSent`): the cards never fall back to their rows meanwhile.
+  `clock/GameClocks` counts the player's clock and the decision's while a
   decision waits, with the legacy colour bands, pulses, expiry and alert sounds (`clock/timer-cues.ts`);
   `clock/GameAttention` flashes the tab's title and plays the decision sound. The sounds, title and navigation are
   the browser's: `core/platform/page-cues.ts`. `session/event-pacing.ts` says how long each event holds the page (the
