@@ -80,7 +80,7 @@ public class IfEffect implements EffectAppenderProducer {
                     return EffectForecast.AT_LIMIT;
                 if (checksOnlyTheSite)
                     return EffectForecast.together(actionContext, checkRequirements(actionContext) ? trueEffectAppenders : falseEffectAppenders);
-                if (checksOnlyWhereThingsAre) {
+                if (checksOnlyWhereThingsAre && !anyPlaceCheckedIsForeseenAsSeveral(actionContext)) {
                     if (everyPlaceCheckedIsRemembered(actionContext))
                         return EffectForecast.together(actionContext, checkRequirements(actionContext) ? trueEffectAppenders : falseEffectAppenders);
                     if (!mayHoldBeforeTheCardIsChosen(actionContext))
@@ -96,6 +96,20 @@ public class IfEffect implements EffectAppenderProducer {
             public boolean isCertainToDoNothingIfChosen(ActionContext actionContext) {
                 return EffectForecast.areCertainToDoNothingIfChosen(actionContext,
                         checkRequirements(actionContext) ? trueEffectAppenders : falseEffectAppenders);
+            }
+
+            // Whether a check is of where a remembered card is, and that memory, foreseen while the action is only on
+            // offer (ActionContext.isForeseen), holds several candidates: they need not all come out of the check
+            // alike, so either branch may be the one taken.
+            private boolean anyPlaceCheckedIsForeseenAsSeveral(ActionContext actionContext) {
+                for (int i = 0; i < conditions.length; i++) {
+                    if (placeChecks[i] == null)
+                        continue;
+                    final String memory = placeCheckMemory(conditionArray[i]);
+                    if (actionContext.isForeseen(memory) && actionContext.getCardsFromMemory(memory).size() > 1)
+                        return true;
+                }
+                return false;
             }
 
             // Each check of the site as it stands, each check of where a remembered card is as it stands once the
