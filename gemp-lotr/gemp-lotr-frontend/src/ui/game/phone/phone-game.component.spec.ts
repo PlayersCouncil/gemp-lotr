@@ -405,10 +405,10 @@ describe('the game on a phone (G7)', () => {
     space?.dispatchEvent(new Event('change'));
     await stable();
     expect(settings.underButton()).toBe('space');
-    expect(settings.chatNewestFirst()).toBe(true);
-    el.querySelector('[data-setting="chatNewestFirst"][value="false"]')?.dispatchEvent(new Event('change'));
-    await stable();
     expect(settings.chatNewestFirst()).toBe(false);
+    el.querySelector('[data-setting="chatNewestFirst"][value="true"]')?.dispatchEvent(new Event('change'));
+    await stable();
+    expect(settings.chatNewestFirst()).toBe(true);
     // The cookies these wrote, gone again for the tests after this one
     for (const name of [
       'autoPassPhases',
