@@ -366,6 +366,8 @@
   --theme-game-undo-banner-radius: 0.5em;
   /* A card's frame, and the frame an activated card flashes (game.css .highlightBorderOverlay) */
   --theme-game-card-frame: #000;
+  /* The frame of a card drawn only for an animation (a played event, a card affecting others; gameAnimations.js) */
+  --theme-game-animation-frame-width: 8px;
   --theme-game-highlight: #fff;
   /* An inactive card that is offered or chosen is only lightly dimmed */
   --theme-game-inactive-offered-filter: grayscale(0.3) brightness(0.85);
@@ -996,6 +998,8 @@
   --theme-game-actionable: #8f9cff;
   --theme-game-selected: #36b7ae;
   --theme-game-card-frame: #0d0b08;
+  /* (unset: framed as the theme's cards are) */
+  --theme-game-animation-frame-width: initial;
   --theme-game-highlight: #f4ead2;
   --theme-game-scenario-font: var(--theme-font-text);
   --theme-game-scenario-bg: #241d15;

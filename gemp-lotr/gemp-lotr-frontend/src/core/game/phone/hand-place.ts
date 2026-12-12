@@ -79,6 +79,7 @@ const OFFERED: ReadonlySet<CardMark> = new Set<CardMark>(['selectable', 'actiona
 
 export function offeredUnder(table: PhoneTable, marks: Readonly<Record<string, CardMark>>): UnderOffer[] {
   const hosts = [
+    ...table.path.flatMap(({ card, under }) => (card ? [{ card, under }] : [])),
     ...table.above.flatMap((row) => row.cards),
     ...table.pairs.flatMap((pair) => [...pair.characters, ...pair.minions]),
     ...table.below.flatMap((row) => row.cards),

@@ -3,6 +3,7 @@ import { stripBlueprintId } from '../../cards/card-blueprint';
 import { CardImageService } from '../../cards/card-image.service';
 import { CardView } from '../../cards/card-view';
 import { CardViews } from '../../cards/card-views.service';
+import { FoilSetting } from '../../platform/foil-setting';
 import { GameSession } from '../session/game-session.service';
 import { GameCard } from '../state/game-model';
 import { metaSitesOf } from './pre-game';
@@ -14,7 +15,8 @@ export interface GameCardRef {
 
 /**
  * The picture of each card of a game (CardView), kept while the card shows the same thing, so a card that didn't
- * change is the same object from one state of the game to the next. A hindered card shows its back. An RTMD meta-site
+ * change is the same object from one state of the game to the next. A hindered card shows its back (`faceDown`: its
+ * hover zoom and its information show its front, as game.html's did). An RTMD meta-site
  * the game's pre-game setup names shows its visual card with the modifier over its lower part, as game.html draws it
  * (Card.applyMetaSiteOverlay): on the table, in the piles, zoomed and in the card information. Page-scoped.
  */
@@ -23,6 +25,7 @@ export class GameCardViews {
   private readonly views = inject(CardViews);
   private readonly images = inject(CardImageService);
   private readonly session = inject(GameSession);
+  private readonly foil = inject(FoilSetting);
   private readonly cache = new Map<string, { key: string; view: CardView<GameCardRef> }>();
 
   /** RTMD: each meta-site modifier the pre-game setup names (its bare blueprint), with the visual card it is drawn on. */
@@ -38,7 +41,8 @@ export class GameCardViews {
 
   of(card: GameCard): CardView<GameCardRef> {
     const visual = card.hindered ? null : this.metaSiteVisual(card.blueprintId);
-    const key = `${card.blueprintId}|${card.zone}|${card.hindered}|${visual}`;
+    // (the foil setting too: a change applies at once to every card on the page)
+    const key = `${card.blueprintId}|${card.zone}|${card.hindered}|${visual}|${this.foil.overlayImage()}`;
     const cached = this.cache.get(card.id);
     if (cached?.key === key) return cached.view;
     let view = this.views.create<GameCardRef>({
@@ -48,7 +52,7 @@ export class GameCardViews {
       wholePixels: true,
     });
     if (card.hindered) {
-      view = { ...view, imageUrl: this.images.resolve(card.blueprintId, card.zone).backSideImageUrl };
+      view = { ...view, imageUrl: this.images.resolve(card.blueprintId, card.zone).backSideImageUrl, faceDown: true };
     } else {
       view = this.asMetaSite(view);
     }

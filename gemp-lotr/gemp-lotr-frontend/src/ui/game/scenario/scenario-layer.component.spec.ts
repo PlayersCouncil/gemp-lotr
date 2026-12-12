@@ -199,8 +199,8 @@ describe('ScenarioLayerComponent', () => {
     guide.message.set(message({ highlight: ['card:frodo', 'card:nobody'], avoid: ['ui:twilightPool', 'ui:gone'] }));
     guide.count.set({ at: 1, of: 3 });
     fixture.detectChanges();
-    // Kept out of sight until it has been measured
-    expect(bubble()?.hasAttribute('data-placed')).toBe(false);
+    // Measured as soon as it is rendered, before the page is painted (it is kept out of sight until then)
+    expect(bubble()?.hasAttribute('data-placed')).toBe(true);
     expect(bubble()?.hasAttribute('data-headed')).toBe(true);
     expect(el.querySelector('.gd-scenario-bubble__title')?.textContent).toBe('Frodo');
     expect(el.querySelector('.gd-scenario-bubble__count')?.textContent).toBe('1 / 3');
@@ -343,6 +343,30 @@ describe('ScenarioLayerComponent', () => {
     guide.message.set(message({ side: 'below' }));
     frame();
     expect(placed(bubble()!)).toEqual([400, 580]);
+  });
+
+  it('draws the next message where it goes before the page is seen, with nothing left over from the last', () => {
+    guide.message.set(message({ highlight: ['card:frodo'] }));
+    guide.hint.set({ html: 'Not that one', cardId: '7', button: null, option: null } as GuideHint);
+    frame();
+    guide.message.set(message({ anchors: ['card:gandalf'], highlight: ['card:sam'] }));
+    guide.hint.set({ html: 'Nor that', cardId: '9', button: null, option: null } as GuideHint);
+    fixture.detectChanges();
+    const next = {
+      placed: bubble()?.hasAttribute('data-placed'),
+      at: placed(bubble()!),
+      outlines: outlines(),
+      hint: placed(el.querySelector<HTMLElement>('.gd-scenario-hint')!),
+    };
+    expect(next.placed).toBe(true);
+    expect(next.outlines).toEqual(['gold 616px 396px 108px 148px']);
+    frame();
+    expect({
+      placed: bubble()?.hasAttribute('data-placed'),
+      at: placed(bubble()!),
+      outlines: outlines(),
+      hint: placed(el.querySelector<HTMLElement>('.gd-scenario-hint')!),
+    }).toEqual(next);
   });
 
   it('folds away and opens again, without its arrow while folded; a new message comes whole', () => {
@@ -505,18 +529,6 @@ describe('ScenarioLayerComponent', () => {
       const frameWidth = Number.parseFloat(frameBox.style.getPropertyValue('--gd-width'));
       // Beside it, on its right
       expect(placed(bubble()!)[0]).toBeGreaterThanOrEqual(Math.round(frameLeft + frameWidth));
-
-      // Its picture's own shape, once loaded
-      let natural = 400;
-      Object.defineProperties(picture, { naturalWidth: { get: () => natural }, naturalHeight: { value: 400 } });
-      picture?.dispatchEvent(new Event('load'));
-      frame();
-      expect(frameBox.style.getPropertyValue('--gd-width')).toBe(frameBox.style.getPropertyValue('--gd-height'));
-      // A picture that didn't load keeps the shape it had
-      natural = 0;
-      picture?.dispatchEvent(new Event('load'));
-      frame();
-      expect(frameBox.style.getPropertyValue('--gd-width')).toBe(frameBox.style.getPropertyValue('--gd-height'));
     });
 
     it('lets clicks through while the decision is answered under it; shows a picture by its address', () => {
@@ -528,6 +540,251 @@ describe('ScenarioLayerComponent', () => {
       expect(el.querySelector('img.gd-scenario-zoom__card')?.getAttribute('src')).toBe('/x/map.png');
       expect(el.querySelector('.gd-scenario-zoom__dim')).toBeNull();
       expect(el.querySelector('.gd-scenario-pointer, .gd-scenario-bubble__arrow')).toBeNull();
+    });
+
+    describe('from one message to the next', () => {
+      /** Everything the zoom draws, as it is on the page. */
+      const drawing = () => {
+        const box = (element: Element | null) =>
+          element instanceof HTMLElement
+            ? ['left', 'top', 'width', 'height'].map((side) => element.style.getPropertyValue(`--gd-${side}`)).join(' ')
+            : null;
+        return {
+          frame: box(el.querySelector('.gd-scenario-zoom__frame')),
+          card: box(el.querySelector('.gd-scenario-zoom__card')),
+          src: el.querySelector('img.gd-scenario-zoom__card')?.getAttribute('src') ?? null,
+          loading: el.querySelector('.gd-scenario-zoom__frame')?.hasAttribute('data-loading') ?? null,
+          dim: el.querySelector('.gd-scenario-zoom__dim path')?.getAttribute('d') ?? null,
+          marks: [...el.querySelectorAll('.gd-scenario-zoom__mark')].map(box),
+          bubble: bubble()?.hasAttribute('data-placed') ? placed(bubble()!) : null,
+          outlines: outlines(),
+        };
+      };
+      /** Read on, and the page as the browser next paints it: rendered, with no frame measured in between. */
+      const readOn = (next: ScenarioMessage | null) => {
+        guide.message.set(next);
+        fixture.detectChanges();
+        return drawing();
+      };
+      /** Where everything ends up once the layer has measured again. */
+      const settled = () => {
+        frame();
+        return drawing();
+      };
+      /** Every picture element the layer makes (those it loads pictures in, and those it shows). */
+      let images: HTMLImageElement[];
+      beforeEach(() => {
+        images = [];
+        const create = document.createElement.bind(document);
+        vi.spyOn(document, 'createElement').mockImplementation((name: string, options?: ElementCreationOptions) => {
+          const element = create(name, options);
+          if (element instanceof HTMLImageElement) images.push(element);
+          return element;
+        });
+      });
+      /** The browser knows a picture's size (`load`: it has all come), in every element that loads it. */
+      const arrive = (url: string, width = 357, height = 497, load = true) => {
+        const all = [...images, ...el.querySelectorAll<HTMLImageElement>('img.gd-scenario-zoom__card')];
+        for (const image of new Set(all)) {
+          if (image.getAttribute('src') !== url) continue;
+          Object.defineProperties(image, {
+            naturalWidth: { configurable: true, value: width },
+            naturalHeight: { configurable: true, value: height },
+          });
+          if (load) image.dispatchEvent(new Event('load'));
+        }
+      };
+      const cardUrl = (blueprintId: string) =>
+        TestBed.inject(CardViews).create({ ref: null, blueprintId, zone: 'SPECIAL' }).imageUrl;
+      const size = (box: string | null) => {
+        const [, , width = 0, height = 0] = (box ?? '').split(' ').map((value) => Number.parseFloat(value));
+        return { width, height };
+      };
+
+      it('keeps the same picture up, the same elements, with what differs drawn before the page is seen', () => {
+        guide.message.set(message({ zoom: zoom() }));
+        frame();
+        const shown = el.querySelector('.gd-scenario-zoom');
+        const picture = el.querySelector('img.gd-scenario-zoom__card');
+        const before = drawing();
+        const after = readOn(
+          message({ header: 'Cost', zoom: zoom({ focus: [{ name: 'cost', rect: [3, 3, 12, 10] }] }) }),
+        );
+        expect(el.querySelector('.gd-scenario-zoom')).toBe(shown);
+        expect(el.querySelector('img.gd-scenario-zoom__card')).toBe(picture);
+        expect(after.src).toBe(before.src);
+        expect(after.frame).toBe(before.frame);
+        expect(after.marks).not.toEqual(before.marks);
+        expect(after.bubble).not.toBeNull();
+        expect(settled()).toEqual(after);
+      });
+
+      it('holds the last picture, at its own shape and without its marks, until the next can be drawn', () => {
+        guide.message.set(message({ zoom: zoom() }));
+        frame();
+        arrive(cardUrl('1_290'));
+        const frodo = settled();
+        expect(frodo.loading).toBe(false);
+        const shown = el.querySelector('.gd-scenario-zoom__frame');
+        const held = el.querySelector('img.gd-scenario-zoom__card');
+        // (a site lies on its side: its picture hasn't come yet)
+        const waiting = readOn(message({ zoom: zoom({ blueprint: '1_319', focus: [] }) }));
+        expect(el.querySelector('.gd-scenario-zoom__frame')).toBe(shown);
+        expect(el.querySelector('img.gd-scenario-zoom__card')).toBe(held);
+        expect(el.querySelectorAll('img.gd-scenario-zoom__card')).toHaveLength(1);
+        expect(waiting).toEqual({ ...frodo, marks: [], dim: null, bubble: waiting.bubble });
+        expect(waiting.bubble).not.toBeNull();
+        expect(settled()).toEqual(waiting);
+        // Come: drawn in its own element, at its own shape, in the same frame
+        arrive(cardUrl('1_319'), 497, 357);
+        fixture.detectChanges();
+        const site = drawing();
+        expect(el.querySelector('.gd-scenario-zoom__frame')).toBe(shown);
+        expect(el.querySelector('img.gd-scenario-zoom__card')).not.toBe(held);
+        expect(site.src).toBe(cardUrl('1_319'));
+        expect(site.loading).toBe(false);
+        expect(size(site.frame).width).toBeGreaterThan(size(site.frame).height);
+        expect(settled()).toEqual(site);
+        // One that has come before is shown at once
+        expect(readOn(message({ zoom: zoom() }))).toEqual(frodo);
+      });
+
+      it('shows a card first shown large once its picture can be drawn, its message at once', () => {
+        const first = readOn(message({ zoom: zoom() }));
+        expect(first.loading).toBe(true);
+        expect(first.bubble).not.toBeNull();
+        arrive(cardUrl('1_290'));
+        fixture.detectChanges();
+        expect(drawing()).toEqual({ ...first, loading: false });
+      });
+
+      it('waits only so long for a picture: then shows it as it comes, a free one at the shape of a card', () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+          guide.message.set(message({ zoom: zoom() }));
+          frame();
+          arrive(cardUrl('1_290'));
+          frame();
+          readOn(message({ zoom: zoom({ blueprint: '1_319', focus: [] }) }));
+          expect(drawing().src).toBe(cardUrl('1_290'));
+          vi.advanceTimersByTime(1200);
+          fixture.detectChanges();
+          expect(drawing().src).toBe(cardUrl('1_319'));
+          expect(drawing().loading).toBe(false);
+
+          // A picture by its address: its message waits for its shape, and isn't read on meanwhile
+          const map = zoom({ blueprint: null, image: '/x/slow.png', focus: [] });
+          const waiting = readOn(message({ header: 'Map', zoom: map }));
+          expect(waiting.bubble).not.toBeNull();
+          readOn(null);
+          const first = readOn(message({ header: 'Map', zoom: map }));
+          expect(first.bubble).toBeNull();
+          expect(first.loading).toBe(true);
+          press(' ');
+          expect(guide.next).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(1200);
+          fixture.detectChanges();
+          const late = drawing();
+          expect(late.bubble).not.toBeNull();
+          expect(late.loading).toBe(false);
+          expect(size(late.frame).width / size(late.frame).height).toBeCloseTo(357 / 497, 1);
+          press(' ');
+          expect(guide.next).toHaveBeenCalledTimes(1);
+          // Its own shape, once known
+          arrive('/x/slow.png', 600, 300);
+          fixture.detectChanges();
+          expect(size(drawing().frame).width).toBe(size(drawing().frame).height * 2);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("takes a free picture's shape as soon as its size is known, before it has all come", () => {
+        readOn(message({ zoom: zoom({ blueprint: null, image: '/x/map.png', focus: [] }) }));
+        expect(drawing().bubble).toBeNull();
+        arrive('/x/map.png', 600, 300, false);
+        const sized = settled();
+        expect(sized.bubble).not.toBeNull();
+        expect(sized.loading).toBe(true);
+        expect(size(sized.frame).width).toBe(size(sized.frame).height * 2);
+        arrive('/x/map.png', 600, 300);
+        fixture.detectChanges();
+        expect(drawing()).toEqual({ ...sized, loading: false });
+        // A picture that then loads without a size keeps the shape it had
+        arrive('/x/map.png', 0, 0);
+        expect(settled()).toEqual({ ...sized, loading: false });
+      });
+
+      it('goes, or comes, once and in its place; the first message of a step too', () => {
+        const first = readOn(message({ zoom: zoom() }));
+        expect(first.frame).not.toBeNull();
+        expect(first.bubble).not.toBeNull();
+        expect(settled()).toEqual(first);
+        const without = readOn(message({ anchors: ['card:sam'], highlight: ['card:sam'] }));
+        expect(without.frame).toBeNull();
+        expect(el.querySelector('.gd-scenario-zoom')).toBeNull();
+        expect(without.outlines).toEqual(['gold 616px 396px 108px 148px']);
+        expect(without.bubble).not.toBeNull();
+        expect(settled()).toEqual(without);
+        const again = readOn(message({ highlight: ['card:frodo'], zoom: zoom() }));
+        expect(again).toEqual(first);
+        expect(settled()).toEqual(again);
+      });
+
+      it("takes a card's shape from the card, whatever its picture turns out to be", () => {
+        guide.message.set(message({ zoom: zoom() }));
+        frame();
+        const before = drawing();
+        arrive(cardUrl('1_290'), 400, 400);
+        expect(settled()).toEqual({ ...before, loading: false });
+      });
+
+      it("holds a picture whose shape isn't known yet out of sight, with its message, until it has loaded", () => {
+        const map = zoom({ blueprint: null, image: '/x/map.png', focus: [] });
+        const waiting = readOn(message({ zoom: map }));
+        // The table is shaded; the picture loads where it can't be seen, and the message waits for it
+        expect(el.querySelector('.gd-scenario-zoom')).not.toBeNull();
+        expect(el.querySelector('.gd-scenario-zoom__frame')?.hasAttribute('data-loading')).toBe(true);
+        expect(waiting.bubble).toBeNull();
+        const picture = el.querySelector<HTMLImageElement>('img.gd-scenario-zoom__card')!;
+        Object.defineProperties(picture, { naturalWidth: { value: 600 }, naturalHeight: { value: 300 } });
+        picture.dispatchEvent(new Event('load'));
+        fixture.detectChanges();
+        const loaded = drawing();
+        expect(el.querySelector('.gd-scenario-zoom__frame')?.hasAttribute('data-loading')).toBe(false);
+        const [, , width, height] = (loaded.frame ?? '').split(' ').map((value) => Number.parseFloat(value));
+        expect(width).toBe((height ?? 0) * 2);
+        expect(loaded.bubble).not.toBeNull();
+        // Known from then on: shown at once
+        readOn(message({ zoom: zoom({ blueprint: '1_290' }) }));
+        expect(readOn(message({ header: 'Map', zoom: map }))).toEqual({ ...loaded, bubble: loaded.bubble });
+        expect(el.querySelector('.gd-scenario-zoom__frame')?.hasAttribute('data-loading')).toBe(false);
+      });
+
+      it("is drawn at its loaded shape at once when the step's pictures were loaded ahead", () => {
+        const map = zoom({ blueprint: null, image: '/x/map.png', focus: [] });
+        guide.step.set({
+          cards: { frodo: '7', sam: '8', gandalf: '9' },
+          parts: {},
+          messages: [message(), message({ zoom: map })],
+        } as never);
+        fixture.detectChanges();
+        expect(images.some((image) => image.getAttribute('src') === '/x/map.png')).toBe(true);
+        arrive('/x/map.png', 300, 600);
+        const shown = readOn(message({ zoom: map }));
+        expect(el.querySelector('.gd-scenario-zoom__frame')?.hasAttribute('data-loading')).toBe(false);
+        const [, , width, height] = (shown.frame ?? '').split(' ').map((value) => Number.parseFloat(value));
+        expect(width * 2).toBe(height);
+        expect(shown.bubble).not.toBeNull();
+      });
+
+      it('shows a picture that will not load at the shape of a card, rather than holding its message', () => {
+        readOn(message({ zoom: zoom({ blueprint: null, image: '/x/gone.png', focus: [] }) }));
+        el.querySelector('img.gd-scenario-zoom__card')?.dispatchEvent(new Event('error'));
+        fixture.detectChanges();
+        expect(el.querySelector('.gd-scenario-zoom__frame')?.hasAttribute('data-loading')).toBe(false);
+        expect(drawing().bubble).not.toBeNull();
+      });
     });
 
     it('is not drawn without a card or a picture to show', () => {

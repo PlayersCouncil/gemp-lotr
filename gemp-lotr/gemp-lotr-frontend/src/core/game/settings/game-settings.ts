@@ -1,4 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { FoilPresentation } from '../../cards/foil-presentation';
+import { FoilSetting } from '../../platform/foil-setting';
 import { SettingCookies } from '../../platform/setting-cookies';
 
 /** The phases the game passes for the player when they have nothing to play, as the server names them. */
@@ -19,7 +21,6 @@ export const COOKIES = {
   alwaysDropDown: 'alwaysDropDown',
   autoPassPhases: 'autoPassPhases',
   autoDismissDeckReveal: 'autoDismissDeckReveal',
-  skipConfirmations: 'skipConfirmations',
   oldStack: 'use-old-stack',
   animationSpeed: 'animation-speed',
   timerAudioMuted: 'timerAudioMuted',
@@ -44,11 +45,37 @@ export const UNDER_BUTTON_COOKIE = 'gempPhoneUnderButton';
 export const CHAT_NEWEST_FIRST_COOKIE = 'gempChatNewestFirst';
 
 /**
+ * The pause between the steps of what the other side did, as one answer of the server brings them (event-pacing.ts
+ * nextStep), in seconds: from 0 (none) to 2 in quarter seconds. A cookie of the modern layout's own.
+ */
+export const ACTION_PAUSE_COOKIE = 'gempActionPause';
+export const DEFAULT_ACTION_PAUSE_SECONDS = 0.5;
+export const MAX_ACTION_PAUSE_SECONDS = 2;
+export const ACTION_PAUSE_STEP_SECONDS = 0.25;
+
+/** A pause as the settings show it: "0.5 s". */
+export function actionPauseLabel(seconds: number): string {
+  return `${seconds} s`;
+}
+
+/** A pause in seconds within its range, in its steps. */
+export function actionPauseSeconds(value: number): number {
+  const steps = Math.round(value / ACTION_PAUSE_STEP_SECONDS) * ACTION_PAUSE_STEP_SECONDS;
+  return Math.max(0, Math.min(MAX_ACTION_PAUSE_SECONDS, steps));
+}
+
+/**
  * The server reads autoPassPhases from the cookies of its own requests, which a cookie under /gemp-lotr never reaches,
  * so the value is written under the server's path too (the legacy page does the same).
  */
 export const SERVER_COOKIE_PATH = '/gemp-lotr-server';
 const DEFAULT_TIMER_ALERTS = '600:30,300:10,60:1';
+
+function readActionPause(text: string | null): number {
+  const seconds = text === null || text.trim() === '' ? NaN : Number(text);
+  // A number out of range is clamped, whatever its size; only what is no number is the default
+  return Number.isNaN(seconds) ? DEFAULT_ACTION_PAUSE_SECONDS : actionPauseSeconds(seconds);
+}
 
 function parseRules(text: string): TimerAlertRule[] {
   return text
@@ -82,6 +109,7 @@ export class GameSettings {
   private readonly ownAutoAccept = signal(this.cookies.read(COOKIES.autoAccept) !== 'false');
   private readonly ownAutoDismissDeckReveal = signal(this.cookies.read(COOKIES.autoDismissDeckReveal) === 'true');
   private readonly ownAnimationSpeed = signal(Number(this.cookies.read(COOKIES.animationSpeed) ?? '0') || 0);
+  private readonly ownActionPause = signal(readActionPause(this.cookies.read(ACTION_PAUSE_COOKIE)));
 
   /** After choosing a card or an action, the decision is answered at once (default on). */
   readonly autoAccept = computed(() => this.fixed().autoAccept ?? this.ownAutoAccept());
@@ -94,11 +122,9 @@ export class GameSettings {
   readonly autoDismissDeckReveal = computed(
     () => this.fixed().autoDismissDeckReveal ?? this.ownAutoDismissDeckReveal(),
   );
-  /**
-   * A decision that only asks to be confirmed (`confirmOnly`: DONE on a starting fellowship nothing more fits into) is
-   * answered for the player (default off: the choice before it can't be undone then).
-   */
-  readonly skipConfirmations = signal(this.cookies.read(COOKIES.skipConfirmations) === 'true');
+  private readonly foil = inject(FoilSetting);
+  /** How foil cards are drawn (default a static layer): every card on the page at once (FoilSetting). */
+  readonly foilPresentation = this.foil.presentation.asReadonly();
   /** Stacked cards drawn the old way (default off). */
   readonly oldStackVisuals = signal(this.cookies.read(COOKIES.oldStack) === 'true');
   /** The phone layout's button under a card others lie under (default shown). */
@@ -109,6 +135,8 @@ export class GameSettings {
   readonly chatNewestFirst = signal(this.cookies.read(CHAT_NEWEST_FIRST_COOKIE) !== 'false');
   /** -4 (slowest) to 4 (fastest); animations last 2^-speed times as long (default 0). */
   readonly animationSpeed = computed(() => this.fixed().animationSpeed ?? this.ownAnimationSpeed());
+  /** Seconds between the steps of what the other side did (0 to 2; default DEFAULT_ACTION_PAUSE_SECONDS). */
+  readonly actionPause = this.ownActionPause.asReadonly();
   readonly timerAudioMuted = signal(this.cookies.read(COOKIES.timerAudioMuted) === 'true');
   readonly timerAlertRules = signal<readonly TimerAlertRule[]>(
     parseRules(this.cookies.read(COOKIES.timerAlertRules) ?? DEFAULT_TIMER_ALERTS),
@@ -148,9 +176,8 @@ export class GameSettings {
     this.cookies.write(COOKIES.autoDismissDeckReveal, String(value));
   }
 
-  setSkipConfirmations(value: boolean): void {
-    this.skipConfirmations.set(value);
-    this.cookies.write(COOKIES.skipConfirmations, String(value));
+  setFoilPresentation(value: FoilPresentation): void {
+    this.foil.set(value);
   }
 
   setOldStackVisuals(value: boolean): void {
@@ -172,6 +199,12 @@ export class GameSettings {
     const speed = Math.max(-4, Math.min(4, Math.round(value)));
     this.ownAnimationSpeed.set(speed);
     this.cookies.write(COOKIES.animationSpeed, String(speed));
+  }
+
+  setActionPause(seconds: number): void {
+    const pause = actionPauseSeconds(seconds);
+    this.ownActionPause.set(pause);
+    this.cookies.write(ACTION_PAUSE_COOKIE, String(pause));
   }
 
   setTimerAudioMuted(value: boolean): void {

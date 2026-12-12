@@ -8,6 +8,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { ThemeService } from '../../../core/platform/theme.service';
 import { FitCard, fitCards, parseFit, parsePx, rowSnaps } from './fit-cards';
@@ -24,7 +25,9 @@ const CARD_SNAP_X_PROPERTY = '--gd-card-snap-x';
 /**
  * Sizes a box of cards: whenever the box resizes or its cards change, works out the row height at which the cards fit
  * (fitCards) and sets it on the box as `--gd-card-height`, with `--gd-card-offset` (the space above the rows when
- * centred, as the legacy groups placed them). The theme decides the rest, through custom properties
+ * centred, as the legacy groups placed them). On a resize this happens at once, in the observer's callback, so the
+ * browser doesn't paint the box at a size its cards weren't fitted to, unless the fit resizes the box itself (see
+ * applyBeforePaint). The theme decides the rest, through custom properties
  * on the box: `--gd-card-max-height` (largest row height, default 200px), `--gd-card-gap` (space between cards, default
  * 5px), `--gd-card-fit` (`contain`, the default; `rows`, the classic layout; or `none` for always the largest and
  * scrolling) and `--gd-card-label` (with `contain`: room for a line of text under each row, default 0). Read again when the theme changes. `gdFitCardsScale` scales the largest row height (default 1).
@@ -67,6 +70,7 @@ export class FitCardsDirective {
         const box = entries.at(-1)?.contentRect;
         if (box) {
           this.size.set({ width: box.width, height: box.height });
+          untracked(() => this.applyBeforePaint());
         }
       });
       observer.observe(this.host);
@@ -74,6 +78,38 @@ export class FitCardsDirective {
     });
     // After rendering: the cards' own positions are set on the elements, which must be there
     afterRenderEffect({ write: () => this.apply() });
+  }
+
+  /**
+   * The fit applied within the observer's callback, which the browser runs after layout and just before it paints:
+   * the next render comes a frame later, so a box just made would be painted once with its cards unfitted (at their
+   * own size), and a box the layout resized once with its old fit. Where the fit resizes the box itself (a box as
+   * high as its cards, a scrollbar coming or going), what was there is put back and the next render applies it:
+   * resizing an observed box from its own observation leaves the browser a notification it cannot deliver
+   * ("ResizeObserver loop completed with undelivered notifications").
+   */
+  private applyBeforePaint(): void {
+    const before = this.boxSize();
+    const host = [CARD_HEIGHT_PROPERTY, CARD_OFFSET_PROPERTY, CARD_SNAP_X_PROPERTY].map(
+      (name) => [name, this.host.style.getPropertyValue(name)] as const,
+    );
+    const children = Array.from(this.host.children, (child) =>
+      (child as HTMLElement).style.getPropertyValue(CARD_SNAP_PROPERTY),
+    );
+    this.apply();
+    if (this.boxSize() === before) {
+      return;
+    }
+    host.forEach(([name, value]) => setStyle(this.host, name, value));
+    Array.from(this.host.children).forEach((child, i) =>
+      setStyle(child as HTMLElement, CARD_SNAP_PROPERTY, children[i] ?? ''),
+    );
+  }
+
+  /** The box's size as its observer sees it: its border box, and its inside without a scrollbar. */
+  private boxSize(): string {
+    const box = this.host.getBoundingClientRect();
+    return `${box.width} ${box.height} ${this.host.clientWidth} ${this.host.clientHeight}`;
   }
 
   private apply(): void {
@@ -99,21 +135,36 @@ export class FitCardsDirective {
       fit,
       label: parsePx(style.getPropertyValue('--gd-card-label'), 0),
     });
-    this.host.style.setProperty(CARD_HEIGHT_PROPERTY, `${height}px`);
-    this.host.style.setProperty(CARD_OFFSET_PROPERTY, `${offset}px`);
+    setStyle(this.host, CARD_HEIGHT_PROPERTY, `${height}px`);
+    setStyle(this.host, CARD_OFFSET_PROPERTY, `${offset}px`);
     let origin = 0;
     if (fit === 'rows' && this.gdFitCardsOnPagePixels() !== null) {
       const box = this.host.getBoundingClientRect();
       origin = box.top + this.host.clientTop + parsePx(style.paddingTop, 0) + offset;
       origin -= Math.floor(origin);
       const left = box.left + this.host.clientLeft + parsePx(style.paddingLeft, 0);
-      this.host.style.setProperty(CARD_SNAP_X_PROPERTY, `${Math.floor(left) - left}px`);
+      setStyle(this.host, CARD_SNAP_X_PROPERTY, `${Math.floor(left) - left}px`);
     } else {
-      this.host.style.removeProperty(CARD_SNAP_X_PROPERTY);
+      setStyle(this.host, CARD_SNAP_X_PROPERTY, '');
     }
     const snaps = fit === 'rows' ? rowSnaps(cards, height, size.width, gap, origin) : [];
     Array.from(this.host.children).forEach((child, i) =>
-      (child as HTMLElement).style.setProperty(CARD_SNAP_PROPERTY, `${snaps[i] ?? 0}px`),
+      setStyle(child as HTMLElement, CARD_SNAP_PROPERTY, `${snaps[i] ?? 0}px`),
     );
+  }
+}
+
+/**
+ * Sets a custom property on an element (removes it for ''), only where it changes: a fit applied again with the same
+ * values (the next render after a resize fitted in the observer's callback) then changes nothing.
+ */
+function setStyle(element: HTMLElement, name: string, value: string): void {
+  if (element.style.getPropertyValue(name) === value) {
+    return;
+  }
+  if (value === '') {
+    element.style.removeProperty(name);
+  } else {
+    element.style.setProperty(name, value);
   }
 }

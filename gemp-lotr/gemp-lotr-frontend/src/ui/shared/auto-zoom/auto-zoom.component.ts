@@ -1,4 +1,3 @@
-import { siteImage } from '../../../core/platform/app-paths';
 import { DOCUMENT } from '@angular/common';
 import {
   afterRenderEffect,
@@ -20,7 +19,8 @@ import { CardImageService } from '../../../core/cards/card-image.service';
 import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardPictures } from '../../../core/cards/card-pictures.service';
 import { AutoZoomSetting } from '../../../core/platform/auto-zoom-setting';
-import { CardHover, HoveredCard } from '../../../core/cards/card-hover.service';
+import { CardBox, CardHover, HoveredCard } from '../../../core/cards/card-hover.service';
+import { CardView } from '../../../core/cards/card-view';
 import { NoImageCardComponent } from '../no-image-card/no-image-card.component';
 import { pageRight } from '../page-room';
 import { zoomPlacement } from './zoom-placement';
@@ -36,13 +36,13 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
 /**
  * The hover zoom: resting the mouse on a card for half a second shows it large beside it; moving on
  * to another card soon after shows that one at once. Pressing a mouse button hides it; Shift flips a card that has a
- * back. Off when the toolbar's magnifier is off (AutoZoomSetting), on touch devices and while the card information is
- * open. It ignores the mouse.
+ * back. Off when the toolbar's magnifier is off (AutoZoomSetting), on touch devices, while the card information is
+ * open and for a card its page is animating (CardHover.animating). It ignores the mouse.
  *
  * DOM contract: `div.gd-zoom` (`aria-hidden`, `hidden` when nothing is zoomed) with `--gd-zoom-left`, `--gd-zoom-top`,
  * `--gd-zoom-width` and `--gd-zoom-height` (px: where it goes, and its size), `data-orientation`, `data-flipped`
- * (back) and `data-foil`, holding `img.gd-zoom__image`, then `img.gd-zoom__overlay` and `img.gd-zoom__foil` when
- * they apply. The theme positions it (fixed) and draws its frame. It is a popover, so that it shows above modal dialogs.
+ * (back) and `data-foil` (a foil layer is drawn), holding `img.gd-zoom__image`, then `img.gd-zoom__overlay` and
+ * `img.gd-zoom__foil` when they apply. The theme positions it (fixed) and draws its frame. It is a popover, so that it shows above modal dialogs.
  */
 @Component({
   selector: 'gd-auto-zoom',
@@ -59,7 +59,7 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
       [hidden]="!zoom()"
       [attr.data-orientation]="zoom()?.data?.horizontal ? 'horizontal' : 'vertical'"
       [attr.data-flipped]="flipped() ? 'back' : null"
-      [attr.data-foil]="zoom()?.data?.foil ? '' : null"
+      [attr.data-foil]="zoom()?.data?.foilImage ? '' : null"
       [style.--gd-zoom-left.px]="zoom()?.place?.left"
       [style.--gd-zoom-top.px]="zoom()?.place?.top"
       [style.--gd-zoom-width.px]="zoom()?.place?.width"
@@ -75,8 +75,8 @@ const NO_ZOOM = new Set(['-1_1', '-1_2']);
         @if (z.data.overlayImage; as overlay) {
           <img class="gd-zoom__overlay" [src]="overlay" alt="" />
         }
-        @if (z.data.foil) {
-          <img class="gd-zoom__foil" [src]="holoImage" alt="" />
+        @if (z.data.foilImage; as foil) {
+          <img class="gd-zoom__foil" [src]="foil" alt="" />
         }
       }
     </div>
@@ -93,7 +93,6 @@ export class AutoZoomComponent {
    * has no `key`), so the classic game page turns it off.
    */
   readonly flipOnShift = input(true);
-  protected readonly holoImage = siteImage('holo.jpg');
   private readonly setting = inject(AutoZoomSetting);
   private readonly hover = inject(CardHover);
   private readonly images = inject(CardImageService);
@@ -102,8 +101,8 @@ export class AutoZoomComponent {
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
 
-  /** The hovered card being shown large. */
-  private readonly shown = signal<HoveredCard | null>(null);
+  /** The hovered card being shown large, and where it was on the screen when it was shown. */
+  private readonly shown = signal<{ card: CardView; box: CardBox } | null>(null);
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private cooldownTimer: ReturnType<typeof setTimeout> | null = null;
   /** Within the cooldown after a zoom: the next card zooms at once. */
@@ -120,7 +119,7 @@ export class AutoZoomComponent {
       return null;
     }
     const data = asDrawn(
-      cardDisplayData(image, card.overlayImage, true, this.images.imageUrl(stripBlueprintId(card.blueprintId))),
+      cardDisplayData(image, card, true, this.images.imageUrl(stripBlueprintId(card.blueprintId))),
       card,
     );
     return {
@@ -146,11 +145,16 @@ export class AutoZoomComponent {
     });
 
     // Only the mouse coming onto a card starts a zoom: a card it was already on stays as it is when the zoom becomes
-    // allowed again (the card information closed by keyboard, the magnifier turned on), as on the legacy page
+    // allowed again (the card information closed by keyboard, the magnifier turned on, the card's animation over), as
+    // on the legacy page
     let previous: HoveredCard | null = null;
     effect(() => {
       const hovered = this.hover.hovered();
-      const allowed = this.setting.available && this.setting.enabled() && this.info.card() === null;
+      const allowed =
+        this.setting.available &&
+        this.setting.enabled() &&
+        this.info.card() === null &&
+        !(hovered && this.hover.animating()(hovered.card));
       untracked(() => {
         const entered = hovered !== previous;
         previous = hovered;
@@ -206,16 +210,21 @@ export class AutoZoomComponent {
   private cardEntered(hovered: HoveredCard): void {
     this.abortCooldownTimer();
     if (this.hoverValid) {
-      this.shown.set(hovered);
+      this.show(hovered);
     } else {
       this.shown.set(null);
       this.abortHoverTimer();
       this.hoverTimer = setTimeout(() => {
         this.hoverTimer = null;
         this.hoverValid = true;
-        this.shown.set(this.hover.hovered());
+        this.show(this.hover.hovered());
       }, HOVER_DELAY_MS);
     }
+  }
+
+  /** Shows a hovered card, placed from where it is now. */
+  private show(hovered: HoveredCard | null): void {
+    this.shown.set(hovered && { card: hovered.card, box: hovered.measure() });
   }
 
   /** The mouse left the card (or the zoom was turned off, or the card information opened). */

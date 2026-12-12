@@ -211,6 +211,12 @@
   height: calc(1.2em + 2px);
 }
 
+/* The slider's value, wide enough for its longest ("1.25 s") so the slider keeps its length */
+.gd-game-setting__value {
+  min-width: 3.5em;
+  text-align: right;
+}
+
 .gd-game-setting[data-group] {
   flex-direction: column;
   align-items: stretch;

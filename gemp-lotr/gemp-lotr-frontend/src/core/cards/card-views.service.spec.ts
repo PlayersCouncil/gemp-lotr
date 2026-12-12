@@ -5,11 +5,13 @@ import { CardViews } from './card-views.service';
 import { testPicture } from '../../testing/card-images';
 
 describe('CardViews', () => {
-  beforeEach(() =>
+  let foil: string | null = 'foil.png';
+  beforeEach(() => {
+    foil = 'foil.png';
     TestBed.configureTestingModule({
-      providers: [CardViews, { provide: FoilSetting, useValue: { overlayImage: () => 'foil.png' } }],
-    }),
-  );
+      providers: [CardViews, { provide: FoilSetting, useValue: { overlayImage: () => foil } }],
+    });
+  });
 
   const views = () => TestBed.inject(CardViews);
 
@@ -35,6 +37,13 @@ describe('CardViews', () => {
   it("draws a foil with the player's foil layer, unless told not to", () => {
     expect(views().create({ ref: null, blueprintId: '1_2*', zone: null }).foilImage).toBe('foil.png');
     expect(views().create({ ref: null, blueprintId: '1_2*', zone: null, noFoil: true }).foilImage).toBeNull();
+  });
+
+  it('reads the foil setting as each card is drawn: a card drawn after it changes uses the new one', () => {
+    const before = views().create({ ref: null, blueprintId: '1_2*', zone: null });
+    foil = null;
+    expect(views().create({ ref: null, blueprintId: '1_2*', zone: null }).foilImage).toBeNull();
+    expect(before.foilImage).toBe('foil.png');
   });
 
   it('marks errata unless told not to', () => {

@@ -32,26 +32,16 @@ interface NumbersView {
  * players standing there) and, for a character, its strength, vitality and site number or resistance as the server
  * counts them. Sizes and places are shares of the card, in the stylesheet.
  *
- * DOM contract: `gd-game-card-layers` holding `img.gd-game-token` (with `--gd-token-column`, `--gd-token-row`,
- * `--gd-token-shift` and, on the host, `--gd-token-columns`) and `.gd-game-number` with `data-number` (strength,
- * vitality, site, resistance).
+ * DOM contract: `gd-game-card-layers` holding `.gd-game-number` with `data-number` (strength, vitality, site,
+ * resistance), then `img.gd-game-token` (with `--gd-token-column`, `--gd-token-row`, `--gd-token-shift` and, on the
+ * host, `--gd-token-columns`): the tokens over the numbers where they meet, as game.html drew them (layoutTokens put
+ * the tokens back after the number boxes every time).
  */
 @Component({
   selector: 'gd-game-card-layers',
   styleUrl: './game-card-layers.component.css',
   host: { '[style.--gd-token-columns]': 'columns()' },
   template: `
-    @for (token of tokenViews(); track $index) {
-      <img
-        class="gd-game-token"
-        [src]="token.image"
-        alt=""
-        draggable="false"
-        [style.--gd-token-column]="token.column"
-        [style.--gd-token-row]="token.row"
-        [style.--gd-token-shift]="token.shift"
-      />
-    }
     @if (numbers(); as n) {
       <img class="gd-game-number__icon" data-number="strength" [src]="icons.strength" alt="" draggable="false" />
       <span class="gd-game-number" data-number="strength">{{ n.strength }}</span>
@@ -75,6 +65,17 @@ interface NumbersView {
           n.resistance
         }}</span>
       }
+    }
+    @for (token of tokenViews(); track $index) {
+      <img
+        class="gd-game-token"
+        [src]="token.image"
+        alt=""
+        draggable="false"
+        [style.--gd-token-column]="token.column"
+        [style.--gd-token-row]="token.row"
+        [style.--gd-token-shift]="token.shift"
+      />
     }
   `,
 })

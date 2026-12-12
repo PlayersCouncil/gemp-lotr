@@ -1,7 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideGempHttp } from '../../../core/api/gemp-interceptors';
-import { GameSettings } from '../../../core/game/settings/game-settings';
 import { PageCues } from '../../../core/platform/page-cues';
 import { PAGE_QUERY_STRING } from '../../../core/platform/page-location';
 import { provideFakeNotifier } from '../../../testing/fake-notifier';
@@ -297,16 +296,5 @@ describe('taking a game back on the game page', () => {
     const banner = el.querySelector('[data-undo="banner"]')!;
     expect(banner.querySelector('[data-undo="mark"]')?.getAttribute('data-tier')).toBe('GREEN');
     expect(banner.textContent?.replace(/\s+/g, ' ').trim()).toBe('✓ alice undid: Played Gimli');
-  });
-
-  it('has the "Skip extra confirmations" setting, off unless turned on', async () => {
-    const { el, click, fixture, stable } = await open(points([]));
-    await click('[data-tab="settings"]');
-    const box = el.querySelector<HTMLInputElement>('[data-setting="skipConfirmations"]')!;
-    expect(box.checked).toBe(false);
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
-    await stable();
-    expect(fixture.debugElement.injector.get(GameSettings).skipConfirmations()).toBe(true);
   });
 });

@@ -1,8 +1,15 @@
 import { Component, computed, inject } from '@angular/core';
+import { FoilPresentation, parseFoilPresentation } from '../../../core/cards/foil-presentation';
 import { ChatRoom } from '../../../core/chat/chat-room.service';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameViewState } from '../../../core/game/session/game-view-state';
-import { AUTO_PASS_PHASES, GameSettings } from '../../../core/game/settings/game-settings';
+import {
+  ACTION_PAUSE_STEP_SECONDS,
+  actionPauseLabel,
+  AUTO_PASS_PHASES,
+  GameSettings,
+  MAX_ACTION_PAUSE_SECONDS,
+} from '../../../core/game/settings/game-settings';
 import { GameUndo } from '../../../core/game/undo/game-undo.service';
 import { AutoZoomSetting } from '../../../core/platform/auto-zoom-setting';
 import { ThemeService } from '../../../core/platform/theme.service';
@@ -29,7 +36,8 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
  * DOM contract: `gd-game-tabs` with `data-extras` (how many switches), holding `.gd-game-tabs__strip` with an `a[data-tab]` (a link, as the legacy tab) per tab (`aria-selected`) and
  * `[data-toggle]` auto-zoom and timer-mute; then `.gd-game-tabs__panel` (`data-panel`). Settings: `[data-setting]`
  * named as the legacy ids (foilPresentation, animation-slider, autoAccept, autoDismissDeckReveal,
- * use-old-stack-checkbox, alwaysDropDown, skipConfirmations, autoPassFELLOWSHIP ...), `[data-timer-alert]`
+ * use-old-stack-checkbox, alwaysDropDown, autoPassFELLOWSHIP ...) and actionPause (the page's own: a slider in seconds,
+ * its value in the `output` beside it), `[data-timer-alert]`
  * timerAlertBelow and timerAlertEvery; options: `[data-button]` undoGame ("Revert...", there for a player in a game
  * where something can be taken back; disabled while a request waits), concedeGame and cancelGame, and beside Revert
  * `[data-setting=undoAutoDecline]` where anybody would be asked.
@@ -100,10 +108,16 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
       <div class="gd-game-tabs__panel" role="tabpanel" data-panel="settings" gdKeepScroll>
         <div class="gd-game-setting">
           <label for="gd-game-foil">Foil presentation:</label>
-          <select id="gd-game-foil" data-setting="foilPresentation">
-            <option value="static">Static layer</option>
-            <option value="animated">Animated layer</option>
-            <option value="none">None</option>
+          <select
+            id="gd-game-foil"
+            data-setting="foilPresentation"
+            (change)="settings.setFoilPresentation(foilChoice($event))"
+          >
+            @for (choice of foilChoices; track choice.value) {
+              <option [value]="choice.value" [selected]="settings.foilPresentation() === choice.value">
+                {{ choice.label }}
+              </option>
+            }
           </select>
         </div>
         <div class="gd-game-setting">
@@ -120,6 +134,24 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
               (input)="settings.setAnimationSpeed(number($event))"
             />
           </span>
+        </div>
+        <div class="gd-game-setting">
+          <label for="gd-game-pause" title="Pause between the other side's actions">Action pause</label>
+          <span class="gd-game-slider" [style.--gd-slider-share]="settings.actionPause() / pauseMax">
+            <input
+              id="gd-game-pause"
+              type="range"
+              class="gd-slider"
+              data-setting="actionPause"
+              min="0"
+              [max]="pauseMax"
+              [step]="pauseStep"
+              [value]="settings.actionPause()"
+              [attr.aria-valuetext]="pauseLabel(settings.actionPause())"
+              (input)="settings.setActionPause(number($event))"
+            />
+          </span>
+          <output class="gd-game-setting__value" for="gd-game-pause">{{ pauseLabel(settings.actionPause()) }}</output>
         </div>
         <div class="gd-game-setting">
           <input
@@ -172,19 +204,6 @@ const PHASE_LABELS: Readonly<Record<string, string>> = {
             [checked]="settings.alwaysDropDown()"
             (change)="settings.setAlwaysDropDown(checked($event))"
           /><label for="gd-game-drop-down">Always display drop-down in answer selection</label>
-        </div>
-        <div class="gd-game-setting">
-          <input
-            id="gd-game-skip-confirmations"
-            type="checkbox"
-            data-setting="skipConfirmations"
-            [checked]="settings.skipConfirmations()"
-            (change)="settings.setSkipConfirmations(checked($event))"
-          /><label
-            for="gd-game-skip-confirmations"
-            title="Answer for you any question that only asks you to confirm, such as pressing DONE on a starting fellowship that is already full. You can no longer undo the choice before it."
-            >Skip extra confirmations</label
-          >
         </div>
         <div class="gd-game-setting" data-group>
           <div class="gd-game-setting__title">
@@ -302,6 +321,19 @@ export class GameTabsComponent {
   private readonly viewState = inject(GameViewState);
   protected readonly selected = this.viewState.tab;
   protected readonly phases = AUTO_PASS_PHASES.map((name) => ({ name, label: PHASE_LABELS[name] ?? name }));
+  protected readonly pauseMax = MAX_ACTION_PAUSE_SECONDS;
+  protected readonly pauseStep = ACTION_PAUSE_STEP_SECONDS;
+  protected readonly pauseLabel = actionPauseLabel;
+  /** The foil presentations, as game.html lists them. */
+  protected readonly foilChoices: readonly { value: FoilPresentation; label: string }[] = [
+    { value: 'static', label: 'Static layer' },
+    { value: 'animated', label: 'Animated layer' },
+    { value: 'none', label: 'None' },
+  ];
+
+  protected foilChoice(event: Event): FoilPresentation {
+    return parseFoilPresentation((event.target as HTMLSelectElement).value);
+  }
 
   /**
    * The timer sounds' switch: there for a player once the players are known ('ready'), and before that as the legacy

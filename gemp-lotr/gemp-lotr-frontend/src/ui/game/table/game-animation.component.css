@@ -27,6 +27,30 @@ gemp-game .gd-game-animation__card {
   transform-origin: top left;
 }
 
+gemp-game .gd-game-animation__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5%;
+}
+
+/*
+ * Its frame over the picture's edge (Card.CreateSimpleCardDiv(..., 8): game.css .borderOverlay, rounded by
+ * autozoom.css): the theme's width (classic: legacy's 8px), else as the theme's cards are framed (1/30 of the longer
+ * side, card.component.css)
+ */
+gemp-game .gd-game-animation__card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  /* (as a card's own: 1/30 of the longer side) */
+  --gd-animation-frame: round(down, calc(max(var(--gd-animation-width), var(--gd-animation-height)) / 30), 1px);
+  border: solid var(--theme-game-card-frame);
+  border-width: var(--theme-game-animation-frame-width, var(--gd-animation-frame));
+  border-radius: 5%;
+}
+
 /* An activated card's frame flashes three times */
 gemp-game .gd-card[data-activated]::after {
   animation: gd-activated var(--gd-animation-duration, 1200ms) linear 1;

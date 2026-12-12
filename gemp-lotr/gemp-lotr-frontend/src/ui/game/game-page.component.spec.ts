@@ -1,3 +1,4 @@
+import { CardHover } from '../../core/cards/card-hover.service';
 import { GameSettings } from '../../core/game/settings/game-settings';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -219,8 +220,51 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('.gd-game-player[data-current]')?.textContent).toContain('1. alice');
   });
 
+  it("draws a card's tokens over its numbers where they meet, as game.html did", async () => {
+    const { cardOf } = await open(state(TABLE + STATS, CLOCKS));
+    const layers = Array.from(
+      cardOf('1')?.querySelectorAll('gd-game-card-layers > *') ?? [],
+      (layer) => layer.classList[0],
+    );
+    expect(layers.indexOf('gd-game-token')).toBeGreaterThan(layers.lastIndexOf('gd-game-number'));
+  });
+
+  it('draws a card attached to a site on the path, under the site, offered and used as any card', async () => {
+    const { el, cardOf, stable } = await open(
+      state(
+        TABLE +
+          STATS +
+          card('9', 'ATTACHED', 'targetCardId="8" targetType="attached"') +
+          card('10', 'ATTACHED', 'targetCardId="9" targetType="attached"') +
+          '<ge type="D" id="3" decisionType="CARD_ACTION_CHOICE" participantId="alice" text="Use">' +
+          '<parameter name="cardId" value="9"/><parameter name="blueprintId" value="inPlay"/>' +
+          '<parameter name="actionId" value="10"/><parameter name="actionText" value="Use"/></ge>',
+        CLOCKS,
+      ),
+    );
+    // Before its site, so under it; a card attached to it in turn isn't drawn (nor was it on game.html)
+    const path = Array.from(el.querySelectorAll<HTMLElement>('gd-game-path [data-card-id]'), (c) => [
+      c.dataset['cardId'],
+      c.dataset['under'] ?? null,
+    ]);
+    expect(path).toEqual([
+      ['9', 'attached'],
+      ['8', null],
+    ]);
+    expect(cardOf('9')?.style.getPropertyValue('--gd-path-index')).toBe('0');
+    expect(cardOf('9')?.style.getPropertyValue('--gd-attached-at')).toBe('0.5');
+    expect(cardOf('9')?.getAttribute('data-mark')).toBe('actionable');
+    cardOf('9')?.click();
+    await stable();
+    const answer = backend.expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'));
+    expect(sentForm(answer.request).get('decisionValue')).toBe('10');
+  });
+
   it('shows assignments and the skirmish in boxes of their own, and follows the game', async () => {
+    // Two steps in one answer below: the pause between them is the session's to test (read as the page opens)
+    document.cookie = 'gempActionPause=0; path=/';
     const { el, news, text } = await open(state(TABLE + STATS));
+    document.cookie = 'gempActionPause=; path=/; max-age=0';
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('0');
     await news('<ge type="AA" cardId="6" otherCardIds="7"/><ge type="SS" cardId="1" otherCardIds="5"/>' + STATS);
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('2');
@@ -369,7 +413,7 @@ describe('GamePageComponent', () => {
   });
 
   it('switches tabs, changes settings, and asks to concede or cancel', async () => {
-    const { el, stable } = await open(state(TABLE));
+    const { el, fixture, stable } = await open(state(TABLE));
     const click = async (selector: string) => {
       (el.querySelector(selector) as HTMLElement).click();
       await stable();
@@ -379,6 +423,15 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('[data-tab="settings"]')?.getAttribute('aria-selected')).toBe('true');
     expect(el.querySelector<HTMLElement>('[data-panel="chat"]')?.hidden).toBe(true);
     const box = (name: string) => el.querySelector<HTMLInputElement>(`[data-setting="${name}"]`)!;
+    // The foil presentation shows the setting and writes its cookie
+    const foil = el.querySelector<HTMLSelectElement>('[data-setting="foilPresentation"]')!;
+    expect(foil.value).toBe('static');
+    foil.value = 'none';
+    foil.dispatchEvent(new Event('change'));
+    await stable();
+    expect(fixture.debugElement.injector.get(GameSettings).foilPresentation()).toBe('none');
+    expect(foil.value).toBe('none');
+    for (const path of ['/', '/gemp-lotr']) document.cookie = `foilPresentation=; path=${path}; max-age=0`;
     expect(box('autoAccept').checked).toBe(true);
     expect(box('autoPassSHADOW').checked).toBe(false);
     for (const name of [
@@ -399,6 +452,17 @@ describe('GamePageComponent', () => {
     slider.dispatchEvent(new Event('input'));
     await stable();
     expect(el.querySelector<HTMLElement>('.gd-game-slider')?.style.getPropertyValue('--gd-slider-share')).toBe('0.75');
+    // The pause between the other side's actions, in seconds
+    const pause = box('actionPause');
+    expect([pause.min, pause.max, pause.step, pause.value]).toEqual(['0', '2', '0.25', '0.5']);
+    expect(pause.getAttribute('aria-valuetext')).toBe('0.5 s');
+    pause.value = '1.25';
+    pause.dispatchEvent(new Event('input'));
+    await stable();
+    expect(pause.getAttribute('aria-valuetext')).toBe('1.25 s');
+    expect(el.querySelector('output[for="gd-game-pause"]')?.textContent?.trim()).toBe('1.25 s');
+    expect(pause.parentElement?.style.getPropertyValue('--gd-slider-share')).toBe('0.625');
+    for (const path of ['/', '/gemp-lotr']) document.cookie = `gempActionPause=; path=${path}; max-age=0`;
 
     await click('[data-toggle="timer-mute"]');
     expect(el.querySelector('[data-toggle="timer-mute"]')?.getAttribute('data-icon')).toBe('muted');
@@ -557,6 +621,33 @@ describe('GamePageComponent', () => {
     await stable();
     expect(el.querySelector('gd-card-info [data-dialog-title]')?.textContent).toBe('Card Information');
     expect(el.querySelector('gd-card-info .gd-card-info__details')).toBeNull();
+  });
+
+  it('reports the mouse resting on a card named in a text to the hover zoom, placed beside its whole line', async () => {
+    const { el, fixture } = await open(state(TABLE));
+    const hover = fixture.debugElement.injector.get(CardHover);
+    const line = el.querySelector<HTMLElement>('.gd-game-chat__line')!;
+    const hint = line.querySelector<HTMLElement>('.cardHint')!;
+    line.getBoundingClientRect = () => ({ left: 1, top: 2, right: 300, bottom: 20 }) as DOMRect;
+    const pointer = (target: Element, type: string, related: Element | null, pointerType = 'mouse') => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: related });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      target.dispatchEvent(event);
+    };
+    pointer(hint, 'pointerover', line);
+    expect(hover.hovered()?.card.blueprintId).toBe('1_7');
+    expect(hover.hovered()?.card.zone).toBe('SPECIAL');
+    expect(hover.hovered()?.measure()).toEqual({ left: 1, top: 2, right: 300, bottom: 20 });
+    const presses = hover.presses();
+    pointer(hint, 'pointerdown', null);
+    expect(hover.presses()).toBe(presses + 1);
+    // Out onto the rest of its line: no longer on the name
+    pointer(hint, 'pointerout', line);
+    expect(hover.hovered()).toBeNull();
+    // Not a name, or not the mouse: nothing
+    pointer(line, 'pointerover', null);
+    pointer(hint, 'pointerover', line, 'touch');
+    expect(hover.hovered()).toBeNull();
   });
 
   it("shows a card named in a card's details inline as a card link, and its information when clicked", async () => {

@@ -53,4 +53,11 @@ final class Boards {
      */
     static final String ONE_COMPANION =
             "1_290|1_2|1_320,1_327,1_340,1_346,1_349,1_351,1_355,1_358,1_361|1_303" + ",1_178".repeat(40);
+    /**
+     * A deck whose companions besides the Ring-bearer are Merry, From O'er the Brandywine 1_303 and Pippin, Hobbit of
+     * Some Intelligence 1_307, among minions (Goblin Runner 1_178): its starting fellowship is the two of them, and
+     * after the first there is still the other to add.
+     */
+    static final String TWO_COMPANIONS =
+            "1_290|1_2|1_320,1_327,1_340,1_346,1_349,1_351,1_355,1_358,1_361|1_303,1_307" + ",1_178".repeat(40);
 }

@@ -36,6 +36,7 @@ const withMetaSites = (metaSites: string): GameModel => ({
 
 describe('GameCardViews', () => {
   const model = signal<GameModel>(emptyGame());
+  const foil = signal<string | null>('foil.png');
   let views: GameCardViews;
   let images: CardImageService;
 
@@ -45,12 +46,21 @@ describe('GameCardViews', () => {
       providers: [
         GameCardViews,
         CardViews,
-        { provide: FoilSetting, useValue: { overlayImage: () => 'foil.png' } },
+        { provide: FoilSetting, useValue: { overlayImage: () => foil() } },
         { provide: GameSession, useValue: { model } },
       ],
     });
     views = TestBed.inject(GameCardViews);
     images = TestBed.inject(CardImageService);
+  });
+
+  it('draws every foil card with the foil setting as it now is: a change applies to the cards drawn already', () => {
+    foil.set('foil.png');
+    const before = views.of(card('1', '1_7*'));
+    expect(before.foilImage).toBe('foil.png');
+    foil.set(null);
+    expect(views.of(card('1', '1_7*')).foilImage).toBeNull();
+    foil.set('foil.png');
   });
 
   it('draws a card as its own picture, with no overlay', () => {
@@ -84,6 +94,11 @@ describe('GameCardViews', () => {
     expect(view.overlayImage).toBeNull();
   });
 
+  it('says that a hindered card is drawn face down, so its large views can show its front', () => {
+    expect(views.of(card('1', '1_7', { hindered: true })).faceDown).toBe(true);
+    expect(views.of(card('2', '1_7')).faceDown).toBeFalsy();
+  });
+
   it('draws a card again once the pre-game setup names it, the same view while nothing changes', () => {
     const before = views.of(card('1', '91_1'));
     expect(views.of(card('1', '91_1'))).toBe(before);
@@ -107,12 +122,12 @@ describe('GameCardViews', () => {
   it('shows a meta-site large as it is drawn: the visual card with the overlay (asDrawn)', () => {
     model.set(withMetaSites('alice:90_1|91_1'));
     const view = views.of(card('1', '91_1'));
-    const data = asDrawn(cardDisplayData(images.resolve(view.blueprintId, view.zone), view.overlayImage), view);
+    const data = asDrawn(cardDisplayData(images.resolve(view.blueprintId, view.zone), view), view);
     expect(data.image).toBe(images.imageUrl('90_1'));
     expect(data.overlayImage).toBe(images.imageUrl('91_1'));
     // Any other card keeps its own picture
     const plain = views.of(card('2', '1_7'));
-    const plainData = cardDisplayData(images.resolve('1_7', 'SUPPORT'), null);
+    const plainData = cardDisplayData(images.resolve('1_7', 'SUPPORT'), plain);
     expect(asDrawn(plainData, plain)).toBe(plainData);
   });
 });

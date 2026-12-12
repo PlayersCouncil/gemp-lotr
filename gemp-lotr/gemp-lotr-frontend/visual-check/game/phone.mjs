@@ -84,12 +84,15 @@ export async function openPhone(browser, device, recording, count, { cookies = [
   await routeToStub(context, log);
   let waiting = await routeGame(context, recording, count, log);
   await context.addCookies(
-    [['animation-speed', '4'], ['gempGameTheme', 'modern'], ...cookies].map(([name, value]) => ({
-      name,
-      value,
-      domain: new URL(STUB_ORIGIN).hostname,
-      path: '/gemp-lotr',
-    })),
+    // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+    [['animation-speed', '4'], ['gempActionPause', '0'], ['gempGameTheme', 'modern'], ...cookies].map(
+      ([name, value]) => ({
+        name,
+        value,
+        domain: new URL(STUB_ORIGIN).hostname,
+        path: '/gemp-lotr',
+      }),
+    ),
   );
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(String(error)));
@@ -607,7 +610,7 @@ const PLACES = [
     target: 'gd-phone-table .gd-phone-slot__opened > .gd-card',
   },
   { name: 'the hand', state: 'late', target: 'gd-phone-hand .gd-phone-slot > .gd-card' },
-  { name: 'the adventure path', state: 'late', target: '.gd-phone-site > .gd-card' },
+  { name: 'the adventure path', state: 'late', target: '.gd-phone-site > .gd-card:not([data-under])' },
   {
     name: "cards offered in the hand's place",
     state: 'choices',
@@ -1302,7 +1305,7 @@ async function sitesCheck(browser, devices) {
         const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         return Array.from(document.querySelectorAll('.gd-phone-site'), (site) => {
           const number = site.querySelector('.gd-phone-site__no')?.getBoundingClientRect();
-          const card = site.querySelector(':scope > .gd-card')?.getBoundingClientRect();
+          const card = site.querySelector(':scope > .gd-card:not([data-under])')?.getBoundingClientRect();
           if (!number || !card) return null;
           const markers = Array.from(site.querySelectorAll('.gd-phone-site__marker'), (m) => m.getBoundingClientRect());
           if (number.right > card.left + card.width / 2)

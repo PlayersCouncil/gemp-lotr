@@ -4,6 +4,9 @@ import { provideGempHttp } from '../../api/gemp-interceptors';
 import { PAGE_QUERY_STRING } from '../../platform/page-location';
 import { GameApi } from '../api/game-api.service';
 import { provideGameState } from '../game-state';
+import { ACTION_PAUSE_COOKIE, GameSettings } from '../settings/game-settings';
+import { DURATIONS } from './event-pacing';
+import { PageLifetime } from '../../platform/page-lifetime.service';
 import { GameSession, POLL_DELAY_MS, problemFor } from './game-session.service';
 import { sentForm } from '../../../testing/sent-form';
 
@@ -452,6 +455,204 @@ describe('GameSession', () => {
     expect(session.model().messages.map((m) => m.text)).toEqual(['again']);
     expect(session.model().twilight).toBe(2);
     expect(session.reverted()?.message).toBe('alice undid: x');
+  });
+
+  describe('the action pause', () => {
+    const SEATS = '<ge type="P" participantId="alice" allParticipantIds="alice,bob" discardPublic="false"/>';
+    const bobPlays = (id: string) =>
+      `<ge type="M" message="bob plays"/><ge type="TP" count="3"/>` +
+      `<ge type="PCIP" cardId="${id}" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/><ge type="GS"/>`;
+    const phase = (name: string) => `<ge type="M" message="Start of ${name}"/><ge type="GPC" phase="${name}"/>`;
+    const settings = () => TestBed.inject(GameSettings);
+
+    afterEach(() => {
+      for (const path of ['/', '/gemp-lotr']) document.cookie = `${ACTION_PAUSE_COOKIE}=; path=${path}; max-age=0`;
+    });
+
+    /** Opens the game with the seats known, and gets `events` as news. */
+    function news(events: string) {
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS));
+      expectPoll('1').flush(update('2', events));
+    }
+
+    it("shows an answer's steps one at a time, pausing between them besides the animations, not after the last", () => {
+      settings().setActionPause(0.5);
+      news(bobPlays('5') + phase('Maneuver') + phase('Archery') + decision());
+      // The first step at once, with what goes with it; its card is shown flying in (1.5 s)
+      expect(session.model()).toMatchObject({ twilight: 3, phase: null, decision: null });
+      expect(session.model().cards['5']).toBeDefined();
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay + 499);
+      expect(session.model().phase).toBeNull();
+      expect(session.animation()).toBeNull();
+      expect(session.busy()).toBe(true);
+      vi.advanceTimersByTime(1);
+      // Two phases with nothing done between them are one step; the decision comes with the last step
+      expect(session.model()).toMatchObject({ phase: 'Archery', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
+      expect(session.busy()).toBe(false);
+    });
+
+    /** From now on, the delays of the timers the session sets (lifetime.later), read as they are asked for. */
+    function timers(): () => number[] {
+      const later = vi.spyOn(TestBed.inject(PageLifetime), 'later');
+      return () => later.mock.calls.map(([, ms]) => ms);
+    }
+
+    /** The player answers the waiting decision; the server's answer brings `events`. */
+    function answered(events: string) {
+      session.answer('');
+      backend
+        .expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'))
+        .flush(update('9', events));
+    }
+
+    it("shows the player's own answer at once, even where the steps before it were still going on", () => {
+      settings().setActionPause(2);
+      // A decision, and after it a move of the game: a step the player's answer would otherwise go on from
+      news(bobPlays('5') + decision() + phase('Maneuver'));
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay + 2000);
+      expect(session.model()).toMatchObject({ phase: 'Maneuver', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
+      answered(bobPlays('7') + decision());
+      // Its first step at once: the opponent's card (it flies in), the decision with it
+      expect(session.model().cards['7']).toBeDefined();
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      expect(session.model().decision).not.toBeNull();
+    });
+
+    it("waits the pause after the player's own answer before the other side's next step, in the next answer", () => {
+      settings().setActionPause(0.5);
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + decision()));
+      // The player's answer: what it brings shows at once (the bot answers on its own thread, afterwards)
+      answered('<ge type="PCIP" cardId="6" blueprintId="1_7" participantId="alice" zone="FREE_CHARACTERS"/>');
+      expect(session.model().cards['6']).toBeDefined();
+      // The bot's first action comes with the next question for news, 100 ms later: it waits the rest of the pause
+      expectPoll('9').flush(update('10', bobPlays('5')));
+      vi.advanceTimersByTime(399);
+      expect(session.model().cards['5']).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(session.model().cards['5']).toBeDefined();
+    });
+
+    it('paces a bot whose actions come one per answer: each waits the pause after the last step shown', () => {
+      settings().setActionPause(0.5);
+      news(bobPlays('5'));
+      // Its card shown (1.5 s), the page asks for news 100 ms later: the next card waits 400 ms more
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      expectPoll('2').flush(update('3', bobPlays('6')));
+      vi.advanceTimersByTime(399);
+      expect(session.model().cards['6']).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(session.model().cards['6']).toBeDefined();
+      // News that comes long after the last step: nothing left to wait, and no timer for it
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      const poll = expectPoll('3');
+      vi.advanceTimersByTime(5000);
+      const delays = timers();
+      poll.flush(update('4', phase('Regroup')));
+      expect(session.model().phase).toBe('Regroup');
+      expect(delays().filter((ms) => ms !== POLL_DELAY_MS)).toEqual([]);
+    });
+
+    it('at 0, an answer is applied as it ever was: held by its animations only, with no timer of its own', () => {
+      settings().setActionPause(0);
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS));
+      vi.advanceTimersByTime(POLL_DELAY_MS);
+      const delays = timers();
+      const shown: unknown[] = [];
+      const poll = backend.expectOne((r) => r.url === GAME && r.method === 'POST');
+      poll.flush(update('2', bobPlays('5') + phase('Maneuver') + bobPlays('6') + phase('Archery') + decision()));
+      shown.push(session.animation());
+      expect(session.model().phase).toBeNull();
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      shown.push(session.animation());
+      expect(session.model().phase).toBe('Maneuver');
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      // The two cards' flights, nothing else
+      expect(delays()).toEqual([DURATIONS.putCardIntoPlay, DURATIONS.putCardIntoPlay]);
+      expect(shown.map((current) => (current as { animation: { kind: string } } | null)?.animation.kind)).toEqual([
+        'put',
+        'put',
+      ]);
+      expect(session.model()).toMatchObject({ phase: 'Archery', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
+      expect(session.busy()).toBe(false);
+    });
+
+    it('pauses nowhere while the whole game is applied: as the page opens, and when it is read again', () => {
+      settings().setActionPause(2);
+      session.open('7');
+      backend
+        .expectOne((r) => r.url === GAME && r.method === 'GET')
+        .flush(state('1', SEATS + bobPlays('5') + phase('Maneuver') + phase('Archery') + decision()));
+      expect(session.model()).toMatchObject({ phase: 'Archery', decision: { decision: { type: 'ASSIGN_MINIONS' } } });
+      expect(session.busy()).toBe(false);
+      session.reopen(null);
+      backend
+        .expectOne((r) => r.url === GAME && r.method === 'GET')
+        .flush(state('3', SEATS + bobPlays('5') + phase('Maneuver') + phase('Regroup') + decision()));
+      expect(session.model().phase).toBe('Regroup');
+      expect(session.busy()).toBe(false);
+    });
+
+    it('a pause running when the game is read again ends nothing of the new game', () => {
+      settings().setActionPause(1);
+      news(phase('Maneuver') + bobPlays('9'));
+      expect(session.model().phase).toBe('Maneuver');
+      expect(session.busy()).toBe(true);
+      session.reopen(null);
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('3', SEATS + decision()));
+      vi.advanceTimersByTime(60_000);
+      expect(session.model().cards['9']).toBeUndefined();
+      expect(session.busy()).toBe(false);
+    });
+
+    it('an answer that comes while steps are still being shown goes on with them', () => {
+      settings().setActionPause(0.5);
+      news(bobPlays('5'));
+      // Something else made the page ask meanwhile (a scripted game's step read)
+      session.refresh();
+      backend
+        .expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).get('channelNumber') === '2')
+        .flush(update('3', phase('Maneuver')));
+      vi.advanceTimersByTime(DURATIONS.putCardIntoPlay);
+      expect(session.model().phase).toBeNull();
+      vi.advanceTimersByTime(500);
+      expect(session.model().phase).toBe('Maneuver');
+    });
+
+    it('pauses a replay too, scaled as its animations are: by its Slower and Faster', () => {
+      settings().setActionPause(0.5);
+      session.openReplay('x');
+      backend
+        .expectOne((r) => r.url === '/gemp-lotr-server/replay/x')
+        .flush(`<gameReplay>${phase('Maneuver')}${bobPlays('9')}</gameReplay>`);
+      session.slower();
+      session.slower();
+      session.togglePlay();
+      vi.advanceTimersByTime(0);
+      expect(session.model().phase).toBe('Maneuver');
+      // Half a second as set, four times as long: 2 s
+      vi.advanceTimersByTime(1900);
+      expect(session.model().cards['9']).toBeUndefined();
+      vi.advanceTimersByTime(200);
+      expect(session.model().cards['9']).toBeDefined();
+    });
+
+    it('in a game, pauses as set whatever the animation speed', () => {
+      try {
+        settings().setAnimationSpeed(-2);
+        settings().setActionPause(0.5);
+        news(phase('Maneuver') + bobPlays('9'));
+        expect(session.speed()).toBe(4);
+        vi.advanceTimersByTime(400);
+        expect(session.model().cards['9']).toBeUndefined();
+        vi.advanceTimersByTime(200);
+        expect(session.model().cards['9']).toBeDefined();
+      } finally {
+        for (const path of ['/', '/gemp-lotr']) document.cookie = `animation-speed=; path=${path}; max-age=0`;
+      }
+    });
   });
 
   it("the legacy page's messages for each failure", () => {
