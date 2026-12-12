@@ -309,7 +309,31 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('[data-clock][data-own]')).toBeNull();
   });
 
-  it('lists the newest chat lines and game messages first in the modern theme, the field above them', async () => {
+  it('lists the chat lines and game messages oldest first in the modern theme by default, and stays at the newest', async () => {
+    const { el, stable, news } = await open(state(TABLE), '?gameId=7', true, 'modern');
+    backend
+      .expectOne((r) => r.url === CHAT && r.method === 'GET')
+      .flush('<chat><message from="bob" date="2">hi</message><user>alice</user></chat>');
+    await stable();
+    const lines = () =>
+      Array.from(el.querySelectorAll<HTMLElement>('.gd-game-chat__line'), (line) =>
+        line.textContent.replace(/\s+/g, ' ').trim(),
+      );
+    expect(lines()).toEqual(['Hello Gimli alice', 'Plain message', 'Careful', 'bob: hi']);
+    expect(el.querySelector('gd-game-chat')?.hasAttribute('data-newest-first')).toBe(false);
+    // jsdom lays nothing out: the list as a browser would have it, 100px high, its lines growing 20px each
+    const box = el.querySelector<HTMLElement>('.gd-game-chat__lines')!;
+    let top = 0;
+    Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 100 });
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 400 + 20 * lines().length });
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => (top = v) });
+    await news('<ge type="M" message="Newest news"/>');
+    expect(lines().at(-1)).toBe('Newest news');
+    expect(top).toBe(box.scrollHeight);
+  });
+
+  it('lists the newest chat lines and game messages first in the modern theme by its setting, the field above them', async () => {
+    document.cookie = 'gempChatNewestFirst=true; path=/';
     const { el, stable } = await open(state(TABLE), '?gameId=7', true, 'modern');
     backend
       .expectOne((r) => r.url === CHAT && r.method === 'GET')
@@ -320,9 +344,11 @@ describe('GamePageComponent', () => {
     );
     expect(lines).toEqual(['bob: hi', 'Careful', 'Plain message', 'Hello Gimli alice']);
     expect(el.querySelector('gd-game-chat')?.hasAttribute('data-newest-first')).toBe(true);
+    document.cookie = 'gempChatNewestFirst=; path=/; max-age=0';
   });
 
   it("jumps to the newest line at the top with every new one, and the modern settings switch the chat's order", async () => {
+    document.cookie = 'gempChatNewestFirst=true; path=/';
     const { el, stable, news, fixture } = await open(state(TABLE), '?gameId=7', true, 'modern');
     backend.expectOne((r) => r.url === CHAT && r.method === 'GET').flush('<chat><user>alice</user></chat>');
     await stable();

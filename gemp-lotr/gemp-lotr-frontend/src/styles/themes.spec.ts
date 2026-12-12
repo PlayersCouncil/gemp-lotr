@@ -73,3 +73,92 @@ describe('themes', () => {
     expect(selectors.every((selector) => /^:root(\[data-theme='[a-z]+'\])?$/.test(selector))).toBe(true);
   });
 });
+
+/**
+ * Ketura (2026-12-12): the numbers on and about the cards are drawn in the legacy page's font in every theme, which
+ * suits the cards' own printed numbers; a theme's text font would stand out on them and move them off centre.
+ */
+describe('the game numbers', () => {
+  const NUMBERS: [file: string, selector: string][] = [
+    ['ui/game/table/game-card-layers.component.css', '.gd-game-number {'],
+    ['ui/game/game-page.component.css', '.gd-game__strength,\n.gd-game__damage {'],
+    ['ui/game/panel/game-state-panel.component.css', '.gd-game-counter {'],
+    ['ui/game/panel/game-state-panel.component.css', '.gd-game-state__twilight {'],
+    ['ui/game/panel/game-stats-bar.component.css', '.gd-game-stats__item {'],
+    ['ui/game/phone/phone-table.component.css', '.gd-phone-zone__count {'],
+    ['ui/game/phone/phone-table.component.css', '.gd-phone-site__no {'],
+    ['ui/game/phone/phone-table.component.css', '.gd-phone-site__marker {'],
+    ['ui/game/phone/phone-table.component.css', '.gd-phone-strength {'],
+    ['ui/game/phone/phone-hand.component.css', '.gd-phone-hand__count {'],
+    ['ui/game/phone/phone-status.component.css', '.gd-phone-status__twilight {'],
+    ['ui/game/phone/phone-status.component.css', '.gd-phone-player__no {'],
+    ['ui/game/phone/phone-status.component.css', '.gd-phone-player__counts {'],
+  ];
+
+  /** The declarations of the first rule whose selector starts with `selector`. */
+  function rule(file: string, selector: string): string {
+    const css = readFileSync(join(SRC_DIR, file), 'utf8');
+    // (at a line's start: not a rule that only ends with it)
+    const at = css.startsWith(selector) ? 0 : css.indexOf(`\n${selector}`);
+    expect(at, `${file}: ${selector}`).toBeGreaterThanOrEqual(0);
+    const open = css.indexOf('{', at);
+    return css.slice(open + 1, css.indexOf('}', open));
+  }
+
+  it('draws each in the font of --theme-game-number-font', () => {
+    const others = NUMBERS.filter(
+      ([file, selector]) => !/font-family:\s*var\(--theme-game-number-font\)/.test(rule(file, selector)),
+    );
+    expect(others).toEqual([]);
+  });
+
+  it("gives every theme classic's font for them: the legacy page's serif", () => {
+    expect(THEMES_CSS).toMatch(/:root\s*\{[^}]*--theme-game-number-font:\s*serif;/);
+    expect(THEMES_CSS.match(/--theme-game-number-font\s*:/g)).toHaveLength(1);
+    expect(THEMES_CSS).toMatch(/--theme-game-badge-font:\s*var\(--theme-game-number-font\);/);
+  });
+});
+
+/** Ketura (2026-12-12): the modern chat's thumb was drawn in its track's colour, so where the chat stood was unreadable. */
+describe("the game chat's scrollbar", () => {
+  /** A theme's value, as written. */
+  function value(selector: string, name: string): string {
+    const body = blocks()
+      .filter((block) => block.selector === selector)
+      .map((block) => block.body)
+      .join('');
+    return new RegExp(`${name}:\\s*([^;]+);`).exec(body)?.[1].trim() ?? '';
+  }
+  /** WCAG's relative luminance of #rrggbb. */
+  function luminance(hex: string): number {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const contrast = (a: string, b: string) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high + 0.05) / (low + 0.05);
+  };
+  const MODERN = ":root[data-theme='modern']";
+
+  it('shows a thumb that stands out from its track in the modern theme (3:1 at least), the same in both kinds', () => {
+    const [thumb, track] = value(MODERN, '--theme-game-chat-scrollbar-color').split(/\s+/);
+    expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+    expect(value(MODERN, '--theme-game-chat-scrollbar-thumb')).toBe(thumb);
+    expect(value(MODERN, '--theme-game-chat-scrollbar-track')).toBe(track);
+    for (const state of ['hover', 'active']) {
+      expect(contrast(value(MODERN, `--theme-game-chat-scrollbar-thumb-${state}`), track)).toBeGreaterThan(
+        contrast(thumb, track),
+      );
+    }
+  });
+
+  it("keeps classic's as every other box's", () => {
+    expect(value(':root', '--theme-game-chat-scrollbar-color')).toBe(
+      'var(--theme-game-ui-scrollbar-track) var(--theme-game-ui-scrollbar-button)',
+    );
+    expect(value(':root', '--theme-game-chat-scrollbar-track')).toBe('var(--theme-game-ui-scrollbar-button)');
+  });
+});

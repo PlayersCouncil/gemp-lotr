@@ -67,6 +67,7 @@
 .gd-game-counter {
   width: 42px;
   height: 42px;
+  font-family: var(--theme-game-number-font);
   font-size: 200%;
   font-weight: bolder;
   text-align: center;
@@ -164,6 +165,7 @@
   border-radius: 7px;
   background-color: var(--theme-game-twilight-bg);
   color: var(--theme-game-twilight-text);
+  font-family: var(--theme-game-number-font);
   font-size: 30px;
   text-align: right;
 }

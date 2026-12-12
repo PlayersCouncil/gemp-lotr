@@ -1085,7 +1085,7 @@ const TOUCH = [
     },
   },
   {
-    name: "the chat's lines scroll inside its sheet, the newest first, the field above them",
+    name: "the chat's lines scroll inside its sheet, the field above them",
     state: 'late',
     run: async (page) => {
       await tap(page, page.locator('[data-phone="chat"]'));

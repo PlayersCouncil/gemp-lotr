@@ -19,6 +19,30 @@ gd-game-chat .gd-game-chat__lines {
   overflow: auto;
 }
 
+/*
+ * Its scrollbar in the theme's chat colours: the standard pair (Firefox, and Chrome, which then lightens the thumb under
+ * the mouse itself), and WebKit's parts where the standard one doesn't apply
+ */
+gd-game-chat .gd-game-chat__lines {
+  scrollbar-color: var(--theme-game-chat-scrollbar-color);
+}
+
+gd-game-chat .gd-game-chat__lines::-webkit-scrollbar-thumb {
+  background-color: var(--theme-game-chat-scrollbar-thumb);
+}
+
+gd-game-chat .gd-game-chat__lines::-webkit-scrollbar-thumb:hover {
+  background-color: var(--theme-game-chat-scrollbar-thumb-hover);
+}
+
+gd-game-chat .gd-game-chat__lines::-webkit-scrollbar-thumb:active {
+  background-color: var(--theme-game-chat-scrollbar-thumb-active);
+}
+
+gd-game-chat .gd-game-chat__lines::-webkit-scrollbar-track-piece {
+  background-color: var(--theme-game-chat-scrollbar-track);
+}
+
 /* No field in a replay: the lines reach 9px above the box's foot */
 gd-game-chat .gd-game-chat__lines[data-replay] {
   bottom: 6px;

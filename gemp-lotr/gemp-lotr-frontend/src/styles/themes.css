@@ -550,6 +550,15 @@
   --theme-game-chat-quote: #505050;
   --theme-game-card-hint: #6f6fff;
   --theme-game-chat-ping-bg: #f004;
+  /*
+   * The chat's scrollbar: in classic as every other box's (base.css: the standard pair from the track and button
+   * slots, hall.css's; WebKit's thumb and track piece from their own slots)
+   */
+  --theme-game-chat-scrollbar-color: var(--theme-game-ui-scrollbar-track) var(--theme-game-ui-scrollbar-button);
+  --theme-game-chat-scrollbar-thumb: var(--theme-game-ui-scrollbar-thumb);
+  --theme-game-chat-scrollbar-thumb-hover: var(--theme-game-ui-scrollbar-thumb);
+  --theme-game-chat-scrollbar-thumb-active: var(--theme-game-ui-scrollbar-thumb);
+  --theme-game-chat-scrollbar-track: var(--theme-game-ui-scrollbar-button);
   --theme-game-extra-bg: rgb(0 0 0 / 0.55);
   --theme-game-icon-deck: url('/gemp-lotr/images/deck-42.png');
   --theme-game-icon-hand: url('/gemp-lotr/images/hand-42.png');
@@ -618,6 +627,11 @@
   --theme-game-main-active-bg: var(--theme-active-bg);
   --theme-game-main-active-edge: var(--theme-active-border);
   --theme-game-ui-frame-shadow: var(--theme-frame-shadow);
+  /*
+   * Numbers on and about the cards (their stats, the skirmish's totals, the piles' counters, the twilight pool, the
+   * players' numbers): the legacy page's font in every theme, which the cards' own printed numbers match
+   */
+  --theme-game-number-font: serif;
   /* The computer layout's player numbers ("1. name") and twilight box: plain text and box in classic */
   --theme-game-badge-display: inline;
   --theme-game-badge-width: auto;
@@ -1092,6 +1106,12 @@
   --theme-game-chat-quote: #a89a7c;
   --theme-game-card-hint: #e2c271;
   --theme-game-chat-ping-bg: rgb(192 80 60 / 0.25);
+  /* A bronze thumb in a dark groove (4.3:1), lighter under the mouse and gold held: where the chat is shows at a glance */
+  --theme-game-chat-scrollbar-color: #8c7442 #110e0a;
+  --theme-game-chat-scrollbar-thumb: #8c7442;
+  --theme-game-chat-scrollbar-thumb-hover: #c9a24a;
+  --theme-game-chat-scrollbar-thumb-active: #e2c271;
+  --theme-game-chat-scrollbar-track: #110e0a;
 
   --theme-game-document-bg: #13100c;
 
@@ -1165,7 +1185,7 @@
   --theme-game-badge-edge: #c9a24a;
   --theme-game-badge-pad: 0 0 3px;
   --theme-game-badge-text: #fff;
-  --theme-game-badge-font: 'EB Garamond', Georgia, serif;
+  --theme-game-badge-font: var(--theme-game-number-font);
   --theme-game-badge-size: 12px;
   --theme-game-badge-weight: 700;
   --theme-game-badge-align: middle;

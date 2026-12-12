@@ -39,8 +39,8 @@ export type UnderButton = (typeof UNDER_BUTTONS)[number];
 export const UNDER_BUTTON_COOKIE = 'gempPhoneUnderButton';
 
 /**
- * The modern theme's chat order (the owner, 2026-11-20): the newest lines first (its default since 2026-11-16) or last,
- * as classic always has them. A cookie of the modern layout's own.
+ * The modern theme's chat order (the owner, 2026-11-20): the newest lines first, or last as classic always has them
+ * (the default: Ketura, 2026-12-12). A cookie of the modern layout's own.
  */
 export const CHAT_NEWEST_FIRST_COOKIE = 'gempChatNewestFirst';
 
@@ -138,8 +138,8 @@ export class GameSettings {
   readonly underButton = signal<UnderButton>(
     UNDER_BUTTONS.find((value) => value === this.cookies.read(UNDER_BUTTON_COOKIE)) ?? 'button',
   );
-  /** The modern theme's chat lists the newest lines first (default on); classic never does. */
-  readonly chatNewestFirst = signal(this.cookies.read(CHAT_NEWEST_FIRST_COOKIE) !== 'false');
+  /** The modern theme's chat lists the newest lines first (default off); classic never does. */
+  readonly chatNewestFirst = signal(this.cookies.read(CHAT_NEWEST_FIRST_COOKIE) === 'true');
   /** -4 (slowest) to 4 (fastest); animations last 2^-speed times as long (default 0). */
   readonly animationSpeed = computed(() => this.fixed().animationSpeed ?? this.ownAnimationSpeed());
   /** Seconds between the steps of what the other side did (0 to 2; default DEFAULT_ACTION_PAUSE_SECONDS). */
