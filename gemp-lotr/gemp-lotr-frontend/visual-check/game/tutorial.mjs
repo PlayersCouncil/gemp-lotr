@@ -285,8 +285,10 @@ async function openSeat(check, who, player, theme, device = DEVICES.pc) {
   await context.addCookies([
     ...cookies,
     { name: 'animation-speed', value: '4', domain: hostname, path: '/' },
-    // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+    // No pause between the steps of an answer, nor on the other side's assignments and skirmish (the Angular page's own
+    // settings; the legacy page has none)
     { name: 'gempActionPause', value: '0', domain: hostname, path: '/' },
+    { name: 'gempTablePause', value: 'false', domain: hostname, path: '/' },
     { name: 'gempGameTheme', value: theme, domain: hostname, path: '/' },
   ]);
   return new Seat(check, await context.newPage(), player);

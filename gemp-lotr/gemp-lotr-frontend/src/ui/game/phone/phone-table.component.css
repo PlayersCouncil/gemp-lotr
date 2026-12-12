@@ -122,7 +122,7 @@
     inset 0 0 0 2px var(--theme-game-phone-frame-inner);
   border-radius: 9px;
   color: var(--theme-text);
-  font-family: var(--theme-game-phone-font-text);
+  font-family: var(--theme-game-number-font);
   font-size: 12px;
   letter-spacing: 0;
 }
@@ -329,7 +329,7 @@
   position: absolute;
   left: 4px;
   top: 1px;
-  font-family: var(--theme-game-phone-font-display);
+  font-family: var(--theme-game-number-font);
   font-size: 11px;
   font-weight: 700;
   color: var(--theme-game-phone-on-dark);
@@ -365,7 +365,7 @@
   place-items: center;
   clip-path: path('M0 0H16V8C16 13.5 11.5 17 8 19C4.5 17 0 13.5 0 8Z');
   background: var(--theme-game-phone-accent);
-  font-family: var(--theme-game-phone-font-text);
+  font-family: var(--theme-game-number-font);
   font-size: 12px;
   font-weight: 700;
   color: var(--theme-game-phone-on-dark);
@@ -461,6 +461,7 @@
   place-items: center;
   align-content: center;
   line-height: 1;
+  font-family: var(--theme-game-number-font);
   font-size: 16px;
   font-weight: 800;
   background: var(--theme-default-bg);

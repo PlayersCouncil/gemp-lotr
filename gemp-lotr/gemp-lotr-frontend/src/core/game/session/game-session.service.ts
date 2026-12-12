@@ -5,12 +5,39 @@ import { GameApi } from '../api/game-api.service';
 import { GameEvent, GameUpdate } from '../protocol/game-events';
 import { applyEvent } from '../state/apply-event';
 import { GameSettings } from '../settings/game-settings';
-import { eventPauses, EventPause, GameAnimation, nextStep, NO_STEPS, speedFactor, StepState } from './event-pacing';
+import {
+  eventPauses,
+  EventPause,
+  GameAnimation,
+  nextStep,
+  NO_STEPS,
+  OwnChoice,
+  ownChoice,
+  speedFactor,
+  StepPause,
+  StepState,
+  TABLE_PAUSE_MS,
+} from './event-pacing';
 import { emptyGame, GameModel } from '../state/game-model';
-import { assignMinion, clearSelection, decisionAnswered, selectCard, unassignMinion } from '../state/local-choices';
+import {
+  assignMinion,
+  choicesDropped,
+  clearSelection,
+  decisionAnswered,
+  decisionSent,
+  selectCard,
+  unassignMinion,
+} from '../state/local-choices';
 import { noticeRead, scenarioAnswered, stepRead } from '../scenario/scenario-state';
 import { GameLog } from './game-log';
 import { continuedMessages, GameRestore } from './game-restore';
+
+/**
+ * The events that change the fights the table draws (assignments made or taken away, a skirmish starting or ending):
+ * the first of them in the answer to the player's own request ends the drawing of the choices sent with it, as the
+ * events applied with it are shown.
+ */
+const FIGHT_EVENTS: readonly GameEvent['type'][] = ['AA', 'RA', 'SS', 'ES'];
 
 /** How long after an answer the page asks for news again (the legacy page's 100 ms). */
 export const POLL_DELAY_MS = 100;
@@ -118,14 +145,15 @@ export class GameSession {
   readonly speed = linkedSignal(() => speedFactor(this.settings.animationSpeed()));
   /**
    * Events waiting to be applied, each with whether it animates, its pauses, and how far it got; `own` for the events
-   * of the answer to the player's own request (`fresh` on its first: its steps start afresh), `gap` the action pause
-   * before it (ms), `step` whether it is part of a step (nextStep).
+   * of the answer to the player's own request (`fresh` on its first: its steps start afresh; `choice` what that answer
+   * chose, for the table pause), `gap` the pause before it (ms), `step` whether it is part of a step (nextStep).
    */
   private readonly queue: {
     event: GameEvent;
     animate: boolean;
     own?: boolean;
     fresh?: boolean;
+    choice?: OwnChoice | null;
     pauses?: EventPause[];
     gap?: number;
     step?: boolean;
@@ -142,6 +170,22 @@ export class GameSession {
    * sooner than the pause after it waits out the rest. Null until then (and after the game was read again).
    */
   private lastStepAt: number | null = null;
+  /**
+   * Whether the choices of the answer just sent are still drawn (decisionSent): until the server's answer to it changes
+   * what they draw (FIGHT_EVENTS) or has been shown in full, so the table goes from the player's drawing straight to
+   * the server's, with nothing between. An answer that fails, or a game read again, drops them too.
+   */
+  private choicesSent = false;
+  /**
+   * Whether the server's answer to the choices sent has come: news that comes before it (a question for news already on
+   * its way when the player answered) doesn't end their drawing when it has been shown.
+   */
+  private sentAnswered = false;
+  /**
+   * Whether the answer to the choices sent has applied an event that changes the fights (FIGHT_EVENTS): the choices go
+   * when the page next stops (pump), with every event applied in the same pass (each character's assignment) shown.
+   */
+  private fightsShown = false;
   /** What runs once the queue is empty (asking for news). */
   private afterQueue: (() => void)[] = [];
   private holding = false;
@@ -211,14 +255,19 @@ export class GameSession {
   answer(value: string): void {
     const waiting = this.state().decision;
     if (!waiting || !this.gameId || this.channel === null) return;
-    // (a scripted game's step about this decision has had its say)
-    this.state.update((model) => ({ ...decisionAnswered(model), scenario: scenarioAnswered(model.scenario) }));
+    // (a scripted game's step about this decision has had its say); what was chosen stays drawn until the server's
+    // answer is shown (choicesSent)
+    this.state.update((model) => ({ ...decisionSent(model), scenario: scenarioAnswered(model.scenario) }));
+    this.choicesSent = true;
+    this.sentAnswered = false;
+    this.fightsShown = false;
     this.save();
     const generation = this.generation;
+    const choice = ownChoice(waiting.decision, value);
     this.lifetime.write(this.api.answer(this.gameId, this.channel, waiting.decision.id, value), {
       next: (update) => {
         if (generation !== this.generation) return;
-        this.receive(update, true, true, true);
+        this.receive(update, true, true, choice);
         this.afterEvents(() => this.keepCurrent(update));
       },
       error: (error: unknown) => this.fail(error, generation),
@@ -242,6 +291,9 @@ export class GameSession {
     this.polling = false;
     this.queue.length = 0;
     this.afterQueue = [];
+    // (the choices of an answer sent before go with the game they were for, as it is read again)
+    this.choicesSent = false;
+    this.fightsShown = false;
     this.steps = NO_STEPS;
     this.lastStepAt = null;
     this.holding = false;
@@ -392,17 +444,29 @@ export class GameSession {
    * (eventPauses), with the action pause between steps (nextStep). The game's whole state, as the page opens, animates
    * nothing and is applied at once. `own`: the answer to the player's own request, whose steps start afresh and whose
    * first step is never held; news goes on with the steps before it, also across answers (a bot's actions often come
-   * in several).
+   * in several). `own` is what the player chose in that request (null when it chose nothing the table lays out).
    */
-  private receive(update: GameUpdate, save = true, animate = true, own = false): void {
+  private receive(update: GameUpdate, save = true, animate = true, own: OwnChoice | null | false = false): void {
     this.channel = update.channel ?? this.channel;
     if (update.events.length > 0) this.moved.update((count) => count + 1);
     this.state.update((model) => ({ ...model, clocks: { ...model.clocks, ...update.clocks } }));
     // The player's own answer is a step of its own: what the other side does next waits the pause after it
-    if (own && animate) this.lastStepAt = Date.now();
+    if (own !== false && animate) this.lastStepAt = Date.now();
+    const mine = own !== false;
+    if (mine) this.sentAnswered = true;
     update.events.forEach((event, index) =>
-      this.queue.push({ event, animate, own, fresh: own && index === 0, stage: 0, applied: false }),
+      this.queue.push({
+        event,
+        animate,
+        own: mine,
+        fresh: mine && index === 0,
+        choice: mine ? own : null,
+        stage: 0,
+        applied: false,
+      }),
     );
+    // An answer that brings nothing has nothing to draw the table by but what the page already holds
+    if (mine && update.events.length === 0) this.dropSentChoices();
     this.pump();
     if (save) this.afterEvents(() => this.save());
   }
@@ -428,6 +492,7 @@ export class GameSession {
           bottom: model.participantId,
           has: (cardId: string) => model.cards[cardId] !== undefined,
           ownerOf: (cardId: string) => model.cards[cardId]?.owner ?? null,
+          own: item.choice ?? null,
         };
         item.pauses = eventPauses(item.event, context);
         const before = item.fresh ? NO_STEPS : this.steps;
@@ -442,7 +507,7 @@ export class GameSession {
           this.lastStepAt !== null &&
           before.opened === null &&
           step.state.opened !== null;
-        item.gap = step.pause || after ? this.gapBefore(context.replay) : 0;
+        item.gap = step.pause || after ? this.gapBefore(context.replay, step.pause || 'step') : 0;
       }
       if (item.gap) {
         const gap = item.gap;
@@ -461,6 +526,8 @@ export class GameSession {
       if (!item.applied) {
         item.applied = true;
         this.apply(item.event);
+        // The server's fights take over from the player's drawing of them once this pass of events is applied
+        if (item.own && this.choicesSent && FIGHT_EVENTS.includes(item.event.type)) this.fightsShown = true;
       }
       const next = after[item.stage - before.length];
       if (next) {
@@ -470,7 +537,10 @@ export class GameSession {
       }
       if (item.step || item.own) this.lastStepAt = Date.now();
       this.queue.shift();
+      // The answer shown in full: the table is the server's
+      if (this.choicesSent && this.sentAnswered && !this.queue.some((waiting) => waiting.own)) this.dropSentChoices();
     }
+    if (this.fightsShown) this.dropSentChoices();
     this.busy.set(false);
     const waiting = this.afterQueue;
     this.afterQueue = [];
@@ -479,19 +549,31 @@ export class GameSession {
     if (this.replaying()) this.lifetime.later(() => this.playNext(), 0);
   }
 
+  /** The choices of the answer sent are drawn no more: the table shows the game as the server has it. */
+  private dropSentChoices(): void {
+    this.choicesSent = false;
+    this.fightsShown = false;
+    this.state.update(choicesDropped);
+    this.save();
+  }
+
   /**
-   * The action pause before a step, less the time since the last step was shown (ms; 0: none). In a game not scaled
-   * by the animation speed (the pause has its own setting); a replay scales it as it scales its animations, by its
-   * Slower and Faster too.
+   * The pause before a step, less the time since the last step was shown (ms; 0: none): the action pause, or after the
+   * other side's assignments or skirmish the table pause if it is longer (the two don't add up). In a game not scaled
+   * by the animation speed (the pauses have their own settings); a replay scales them as it scales its animations, by
+   * its Slower and Faster too.
    */
-  private gapBefore(replay: boolean): number {
-    const pause = this.settings.actionPause() * 1000 * (replay ? this.speed() : 1);
+  private gapBefore(replay: boolean, kind: Exclude<StepPause, false>): number {
+    const table = kind === 'table' && this.settings.tablePause() ? TABLE_PAUSE_MS : 0;
+    const pause = Math.max(this.settings.actionPause() * 1000, table) * (replay ? this.speed() : 1);
     if (pause <= 0) return 0;
     return this.lastStepAt === null ? pause : Math.max(0, pause - (Date.now() - this.lastStepAt));
   }
 
   /** Holds the page for `duration` ms, drawing `animation` meanwhile (nothing for the action pause). */
   private hold(animation: GameAnimation | null, duration: number): void {
+    // (the page stops here: the fights the answer brought so far are shown, the choices sent with them go)
+    if (this.fightsShown) this.dropSentChoices();
     const token = ++this.holdToken;
     this.holding = true;
     this.busy.set(true);
@@ -577,6 +659,8 @@ export class GameSession {
   /** `generation`: of the request that failed; one sent before the game was read again from nothing is no problem. */
   private fail(error: unknown, generation = this.generation): void {
     if (generation !== this.generation) return;
+    // An answer that failed brings nothing to draw the table by: the choices sent are drawn no more
+    if (this.choicesSent) this.dropSentChoices();
     const problem = problemFor(ApiError.from(error).status);
     this.problem.set(problem);
     // A problem with a title is a dialog; the others are warnings in the chat box, as on the legacy page

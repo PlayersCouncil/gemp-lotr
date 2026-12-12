@@ -277,4 +277,88 @@ public class Card_01_102_Tests
 		assertEquals(0, scn.GetKeywordCount(frodo, Keyword.DAMAGE));
 		assertTrue(scn.AwaitingShadowSkirmishPhaseActions());
 	}
+
+	@Test
+	public void IsFlaggedAsDoingNothingWithNoGondorOrShireCompanionBearingAHandWeapon() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var strike = scn.GetFreepsCard("strike");
+		var boromir = scn.GetFreepsCard("boromir");
+		var bow = scn.GetFreepsCard("bow");
+		var gimli = scn.GetFreepsCard("gimli");
+		var axe = scn.GetFreepsCard("axe");
+		scn.MoveCompanionsToTable(boromir, gimli);
+		scn.AttachCardsTo(boromir, bow);
+		scn.AttachCardsTo(gimli, axe);
+		scn.MoveCardsToHand(strike);
+
+		var runner = scn.GetShadowCard("runner");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(runner);
+
+		scn.SkipToAssignments();
+		scn.FreepsAssignToMinions(boromir, runner);
+		scn.FreepsResolveSkirmish(boromir);
+
+		// A [gondor] companion with a ranged weapon only and a [dwarven] companion with a hand weapon: nobody can
+		// be chosen.
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertTrue(scn.FreepsPlayAvailable(strike));
+		assertEquals("effect", scn.FreepsActionNoEffect(strike));
+	}
+
+	@Test
+	public void IsFlaggedForTheSkirmishWhenNoCompanionItCouldChooseIsSkirmishing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var strike = scn.GetFreepsCard("strike");
+		var boromir = scn.GetFreepsCard("boromir");
+		var bow = scn.GetFreepsCard("bow");
+		var pippin = scn.GetFreepsCard("pippin");
+		var sword = scn.GetFreepsCard("sword");
+		scn.MoveCompanionsToTable(boromir, pippin);
+		scn.AttachCardsTo(boromir, bow);
+		scn.AttachCardsTo(pippin, sword);
+		scn.MoveCardsToHand(strike);
+
+		var runner = scn.GetShadowCard("runner");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(runner);
+
+		scn.SkipToAssignments();
+		scn.FreepsAssignToMinions(boromir, runner);
+		scn.FreepsResolveSkirmish(boromir);
+
+		// Pippin, who bears a hand weapon, is in no skirmish; Boromir, who is, cannot be chosen.
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertTrue(scn.FreepsPlayAvailable(strike));
+		assertEquals("skirmish", scn.FreepsActionNoEffect(strike));
+	}
+
+	@Test
+	public void IsNotFlaggedWithAGondorCompanionBearingAHandWeaponInTheSkirmish() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var strike = scn.GetFreepsCard("strike");
+		var aragorn = scn.GetFreepsCard("aragorn");
+		var narsil = scn.GetFreepsCard("narsil");
+		scn.MoveCompanionsToTable(aragorn);
+		scn.AttachCardsTo(aragorn, narsil);
+		scn.MoveCardsToHand(strike);
+
+		var runner = scn.GetShadowCard("runner");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(runner);
+
+		scn.SkipToAssignments();
+		scn.FreepsAssignToMinions(aragorn, runner);
+		scn.FreepsResolveSkirmish(aragorn);
+
+		assertTrue(scn.AwaitingFreepsSkirmishPhaseActions());
+		assertTrue(scn.FreepsPlayAvailable(strike));
+		assertEquals("false", scn.FreepsActionNoEffect(strike));
+	}
 }

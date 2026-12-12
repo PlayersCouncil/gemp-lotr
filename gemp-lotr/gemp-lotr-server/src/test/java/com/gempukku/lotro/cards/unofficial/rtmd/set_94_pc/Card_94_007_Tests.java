@@ -80,7 +80,7 @@ public class Card_94_007_Tests
 		assertEquals(0, scn.GetWoundsOn(frodo));
 		assertEquals(1, scn.GetBurdens());
 		// The burden is still there to be taken off, so the next of the five heals is asked about.
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 4"));
+		assertTrue(scn.FreepsDecisionAvailable("- 4 left"));
 	}
 
 	@Test
@@ -102,7 +102,7 @@ public class Card_94_007_Tests
 		assertEquals(1, scn.GetWoundsOn(frodo));
 		assertEquals(0, scn.GetBurdens());
 		// The burden was removed in place of one of the five heals: four are left for the wound still on Frodo.
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 4"));
+		assertTrue(scn.FreepsDecisionAvailable("- 4 left"));
 	}
 
 	@Test
@@ -170,7 +170,7 @@ public class Card_94_007_Tests
 		assertEquals(0, scn.GetWoundsOn(aragorn));
 		assertEquals(1, scn.GetBurdens());
 		// The burden is still there to be taken off, so the next of the five heals is asked about.
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 4"));
+		assertTrue(scn.FreepsDecisionAvailable("- 4 left"));
 	}
 
 	@Test

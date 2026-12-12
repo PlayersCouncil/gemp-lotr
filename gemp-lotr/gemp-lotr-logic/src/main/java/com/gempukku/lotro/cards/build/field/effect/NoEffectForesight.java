@@ -57,6 +57,12 @@ public final class NoEffectForesight {
         // For what some kinds of effect were taught to say (canForeseeTaught).
         boolean addsTwilight, addsTokens;
         boolean removesTwilight, reinforces;
+        // Whether a cost that puts wounds on characters may put one on the action's own card, and whether every
+        // heal among the effects heals the action's own card and nobody else.
+        boolean woundsMayReachSelf;
+        boolean healsOnlySelf = true;
+        // Whether a cost already read heals: a heal paid first can widen who an exertion after it may choose.
+        boolean healCostSeen;
         final StringBuilder selects = new StringBuilder();
     }
 
@@ -116,8 +122,11 @@ public final class NoEffectForesight {
             return false;
 
         final String selects = footprint.selects.toString();
-        // A cost that exerts or wounds makes what a heal, or a choice among the wounded, is looking for.
-        if (footprint.wounds && (footprint.heals || selects.contains("wound") || selects.contains("vitality") || selects.contains("exhaust")))
+        // A cost that exerts or wounds makes what a heal, or a choice among the wounded, is looking for.  Not so
+        // where the heals are all of the action's own card and no such cost can reach it: "Exert another companion
+        // who has the Frodo signet to heal Frodo".
+        final boolean healsOutOfReach = footprint.healsOnlySelf && !footprint.woundsMayReachSelf;
+        if (footprint.wounds && ((footprint.heals && !healsOutOfReach) || selects.contains("wound") || selects.contains("vitality") || selects.contains("exhaust")))
             return false;
         if (footprint.burdens && (footprint.removesBurdens || selects.contains("burden") || selects.contains("resistance")))
             return false;
@@ -252,6 +261,33 @@ public final class NoEffectForesight {
         return false;
     }
 
+    // Whether a "select" of cards in play can never take the action's own card: a choice or an "all" of a filter
+    // one of whose parts, all of which must hold, is "another" or "not(self)".
+    private static boolean excludesSelf(Object select) {
+        if (!(select instanceof String text))
+            return false;
+        String filter = text.toLowerCase().replace(" ", "");
+        if (!(filter.startsWith("all(") || filter.startsWith("choose(")) || !filter.endsWith(")"))
+            return false;
+        filter = filter.substring(filter.indexOf('(') + 1, filter.length() - 1);
+        int depth = 0;
+        int start = 0;
+        for (int i = 0; i <= filter.length(); i++) {
+            final char c = i < filter.length() ? filter.charAt(i) : ',';
+            if (c == '(')
+                depth++;
+            else if (c == ')')
+                depth--;
+            else if (c == ',' && depth == 0) {
+                final String part = filter.substring(start, i);
+                if (part.equals("another") || part.equals("not(self)"))
+                    return true;
+                start = i + 1;
+            }
+        }
+        return false;
+    }
+
     private static String typeOf(JSONObject object) {
         return String.valueOf(object.get("type")).toLowerCase();
     }
@@ -290,7 +326,15 @@ public final class NoEffectForesight {
         if (type.equals("addculturetokens"))
             footprint.addsTokens = true;
         if (WOUNDS.contains(type)) {
+            // What an exertion or exhaustion after a healing cost remembers for the effects (DefaultActionSource
+            // foresees it as every card that could be chosen) may be widened by that heal.
+            if (footprint.healCostSeen && (type.equals("exert") || type.equals("exhaust")) && object.get("memorize") != null)
+                footprint.unknown = true;
+            if (type.equals("heal"))
+                footprint.healCostSeen = true;
             footprint.wounds = true;
+            if (!excludesSelf(object.get("select")))
+                footprint.woundsMayReachSelf = true;
             known = true;
         }
         if (BURDENS.contains(type)) {
@@ -316,8 +360,11 @@ public final class NoEffectForesight {
     private static void readEffect(Object effect, Footprint footprint) {
         if (effect instanceof JSONObject object) {
             final String type = String.valueOf(object.get("type")).toLowerCase();
-            if (type.equals("heal"))
+            if (type.equals("heal")) {
                 footprint.heals = true;
+                if (!"self".equalsIgnoreCase(String.valueOf(object.get("select")).trim()))
+                    footprint.healsOnlySelf = false;
+            }
             if (type.equals("removeburdens"))
                 footprint.removesBurdens = true;
             if (type.equals("removethreats"))

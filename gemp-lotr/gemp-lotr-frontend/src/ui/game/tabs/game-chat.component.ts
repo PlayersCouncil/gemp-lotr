@@ -69,8 +69,8 @@ function lineOf(entry: GameLogEntry, name: string | null): LineView {
 
 /**
  * The game's chat box: the room's chat and the game's messages in one list, and the field to say something (Enter
- * sends it). Oldest first (classic, and modern by its setting) it stays at its newest lines as they come unless the
- * player scrolled away from them (LogPin); newest first (modern's default) it jumps to its top with every new line
+ * sends it). Oldest first (classic, and modern by default) it stays at its newest lines as they come unless the
+ * player scrolled away from them (LogPin); newest first (modern's setting) it jumps to its top with every new line
  * (the owner, 2026-11-20).
  *
  * DOM contract: `gd-game-chat` holding `.gd-game-chat__lines` with one `.gd-game-chat__line` per line (`data-kind`
@@ -134,8 +134,8 @@ export class GameChatComponent {
   protected readonly replaying = inject(GameSession).replaying;
   private readonly settings = inject(GameSettings);
   /**
-   * The modern theme lists the newest lines first, the field to say something above them (the owner, 2026-11-16), unless
-   * its setting says otherwise (Settings › Display, 2026-11-20); classic keeps the legacy page's order, the newest last.
+   * The modern theme can list the newest lines first, the field to say something above them (Settings › Display, the
+   * owner 2026-11-20; off by default, Ketura 2026-12-12); classic keeps the legacy page's order, the newest last.
    */
   protected readonly newestFirst = computed(() => this.theme.theme() === 'modern' && this.settings.chatNewestFirst());
   private readonly theme = inject(ThemeService);

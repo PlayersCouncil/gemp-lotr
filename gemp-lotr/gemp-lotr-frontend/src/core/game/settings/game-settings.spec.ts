@@ -3,6 +3,7 @@ import { FoilSetting } from '../../platform/foil-setting';
 import { SettingCookies } from '../../platform/setting-cookies';
 import {
   ACTION_PAUSE_COOKIE,
+  CHAT_NEWEST_FIRST_COOKIE,
   COOKIES,
   DEFAULT_ACTION_PAUSE_SECONDS,
   GameSettings,
@@ -182,5 +183,18 @@ describe('GameSettings', () => {
     s.setUnderButton('none');
     expect(s.underButton()).toBe('none');
     expect(cookies.values.get(UNDER_BUTTON_COOKIE)).toBe('none');
+  });
+
+  it("keeps the modern chat's order in its own cookie: oldest first unless the player chose otherwise", () => {
+    expect(settings().settings.chatNewestFirst()).toBe(false);
+    TestBed.resetTestingModule();
+    expect(settings({ [CHAT_NEWEST_FIRST_COOKIE]: 'true' }).settings.chatNewestFirst()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(settings({ [CHAT_NEWEST_FIRST_COOKIE]: 'false' }).settings.chatNewestFirst()).toBe(false);
+    TestBed.resetTestingModule();
+    const { settings: s, cookies } = settings();
+    s.setChatNewestFirst(true);
+    expect(s.chatNewestFirst()).toBe(true);
+    expect(cookies.values.get(CHAT_NEWEST_FIRST_COOKIE)).toBe('true');
   });
 });

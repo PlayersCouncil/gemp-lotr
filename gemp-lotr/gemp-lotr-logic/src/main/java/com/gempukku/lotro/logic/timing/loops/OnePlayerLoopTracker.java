@@ -30,7 +30,8 @@ import java.util.List;
  *     <li>the round's first action is on offer again now, and no ability of the round has a limit on its uses
  *     ({@link ActionSource#isLimited}).  The no-effect flag on the offer makes no difference (Ketura, 2026-12-09:
  *     "the point is to detect when someone is clicking on something over and over; how does that action having
- *     no effect make the loop invalid?").</li>
+ *     no effect make the loop invalid?").  Sam, Faithful Companion 1_310 with Bill the Pony in play is flagged, and
+ *     his search is counted as it was.</li>
  * </ul>
  * So the fourth use is not offered: the prompt is asked in its place.  An action that moves a card between zones,
  * spends a wound, a token, a threat or twilight that it does not give back, changes the board and is never part of

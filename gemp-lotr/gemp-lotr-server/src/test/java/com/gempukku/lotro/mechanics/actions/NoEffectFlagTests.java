@@ -1250,7 +1250,7 @@ public class NoEffectFlagTests
 	}
 
 	@Test
-	public void APumpOfWhoeverPaysItsCostIsNotFlaggedThoughOnlyBystandersCanPay() throws DecisionResultInvalidException, CardNotFoundException {
+	public void APumpOfWhoeverPaysItsCostIsFlaggedForTheSkirmishWhenOnlyBystandersCanPay() throws DecisionResultInvalidException, CardNotFoundException {
 		var scn = GetSkirmishScenario();
 
 		var frodo = scn.GetRingBearer();
@@ -1271,11 +1271,10 @@ public class NoEffectFlagTests
 		assertTrue(scn.IsCharSkirmishingAgainst(aragorn, runner));
 		// Gimli's own +2 is known to miss the skirmish.
 		assertEquals("skirmish", scn.FreepsActionNoEffect(gimli));
-		// The site's +2 goes to whichever companion is exerted for it.  Who that will be is the player's
-		// choice, made as the cost is paid, so nothing is said of it: though here only companions outside
-		// the skirmish can exert.
+		// The site's +2 goes to whichever companion is exerted for it, the player's choice as the cost is paid.
+		// Every companion who could be chosen is outside the skirmish, so whoever it is, the +2 misses it.
 		assertTrue(scn.FreepsActionAvailable(ettenmoors));
-		assertEquals("false", scn.FreepsActionNoEffect(ettenmoors));
+		assertEquals("skirmish", scn.FreepsActionNoEffect(ettenmoors));
 
 		scn.FreepsUseCardAction(ettenmoors);
 		assertTrue(scn.FreepsHasCardChoiceAvailable(gimli));
@@ -1285,6 +1284,28 @@ public class NoEffectFlagTests
 		assertEquals(1, scn.GetWoundsOn(gimli));
 		assertEquals(6 + 2, scn.GetStrength(gimli));
 		assertTrue(scn.AwaitingShadowSkirmishPhaseActions());
+	}
+
+	@Test
+	public void APumpOfWhoeverPaysItsCostIsNotFlaggedWhenAFighterCanPay() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetSkirmishScenario();
+
+		var aragorn = scn.GetFreepsCard("aragorn");
+		var gimli = scn.GetFreepsCard("gimli");
+		scn.MoveCompanionsToTable(aragorn, gimli);
+
+		var runner = scn.GetShadowCard("runner");
+
+		scn.StartGame();
+		scn.MoveMinionsToTable(runner);
+		scn.SkipToAssignments();
+		scn.FreepsAssignAndResolve(aragorn, runner);
+
+		// Aragorn, who is fighting, can exert for the site's +2.
+		var ettenmoors = scn.GetCurrentSite();
+		assertTrue(scn.IsCharSkirmishingAgainst(aragorn, runner));
+		assertTrue(scn.FreepsActionAvailable(ettenmoors));
+		assertEquals("false", scn.FreepsActionNoEffect(ettenmoors));
 	}
 
 	@Test

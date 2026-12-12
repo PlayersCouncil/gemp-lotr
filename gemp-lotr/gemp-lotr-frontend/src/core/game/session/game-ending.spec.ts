@@ -5,7 +5,7 @@ import { PAGE_QUERY_STRING } from '../../platform/page-location';
 import { provideFakeNotifier } from '../../../testing/fake-notifier';
 import { draftGameXml } from '../../../testing/authoring';
 import { provideGameState } from '../game-state';
-import { GameEnding } from './game-ending';
+import { GameEnding, thanksWithoutReplayNote } from './game-ending';
 import { GameSession } from './game-session.service';
 
 const GAME = '/gemp-lotr-server/game/7';
@@ -100,5 +100,16 @@ describe('GameEnding', () => {
       .expectOne((r) => r.url === '/gemp-lotr-server/gameHistory')
       .flush('<gameHistory><historyEntry opponent="bob" gameRecordingId="r1"/></gameHistory>');
     expect(ending.replay()).toEqual({ state: 'found', replayId: 'alice$r1' });
+  });
+});
+
+describe('thanksWithoutReplayNote', () => {
+  it("leaves out the server's note on the replay, the line breaks before it and its stray closing tag", () => {
+    const thanks = "Thank you for playing!  Please report any bugs <a href= 'x' target='_blank'>using this form.</a>";
+    expect(
+      thanksWithoutReplayNote(`${thanks}<br><br>The above link will fill in the replay for you automatically.</a>`),
+    ).toBe(thanks);
+    expect(thanksWithoutReplayNote(`${thanks}<br/> The above link will fill in the replay.`)).toBe(thanks);
+    expect(thanksWithoutReplayNote(thanks)).toBe(thanks);
   });
 });

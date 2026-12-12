@@ -293,7 +293,8 @@ public final class IdleOffers {
             final ActionContext context = asAtResolution(actionContext);
             for (EffectAppender cost : costs) {
                 final EffectForecast forecast = cost.forecast(context);
-                if (forecast.getVerdict() != EffectForecast.Verdict.NOTHING || forecast.isRemembering())
+                if (forecast.getVerdict() != EffectForecast.Verdict.NOTHING || forecast.isRemembering()
+                        || forecast.isForTheFlagOnly())
                     return false;
             }
             return true;
@@ -314,6 +315,9 @@ public final class IdleOffers {
                     return false;
                 // An optional draw is still offered with an empty draw deck (Q-0029).
                 if (forecast.isRestingOnADrawDeck())
+                    return false;
+                // A ground the no-effect flag alone is judged by (EffectForecast.NOTHING_FOR_THE_FLAG).
+                if (forecast.isForTheFlagOnly())
                     return false;
                 // What it remembers may be what a later effect acts on, and that effect, asked now as if it
                 // were about to be carried out, would find its memory empty.

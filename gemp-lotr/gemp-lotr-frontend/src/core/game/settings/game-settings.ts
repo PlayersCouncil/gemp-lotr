@@ -39,8 +39,8 @@ export type UnderButton = (typeof UNDER_BUTTONS)[number];
 export const UNDER_BUTTON_COOKIE = 'gempPhoneUnderButton';
 
 /**
- * The modern theme's chat order (the owner, 2026-11-20): the newest lines first (its default since 2026-11-16) or last,
- * as classic always has them. A cookie of the modern layout's own.
+ * The modern theme's chat order (the owner, 2026-11-20): the newest lines first, or last as classic always has them
+ * (the default: Ketura, 2026-12-12). A cookie of the modern layout's own.
  */
 export const CHAT_NEWEST_FIRST_COOKIE = 'gempChatNewestFirst';
 
@@ -52,6 +52,13 @@ export const ACTION_PAUSE_COOKIE = 'gempActionPause';
 export const DEFAULT_ACTION_PAUSE_SECONDS = 0.5;
 export const MAX_ACTION_PAUSE_SECONDS = 2;
 export const ACTION_PAUSE_STEP_SECONDS = 0.25;
+
+/**
+ * Whether the table stays a while with the other side's assignments, or the skirmish they started, laid out
+ * (event-pacing.ts TABLE_PAUSE_MS): on unless the cookie says "false". Not shown in the settings: the parity specs and
+ * the browser checks switch it off, as they set the action pause to 0, to time the page as the legacy page.
+ */
+export const TABLE_PAUSE_COOKIE = 'gempTablePause';
 
 /** A pause as the settings show it: "0.5 s". */
 export function actionPauseLabel(seconds: number): string {
@@ -131,12 +138,14 @@ export class GameSettings {
   readonly underButton = signal<UnderButton>(
     UNDER_BUTTONS.find((value) => value === this.cookies.read(UNDER_BUTTON_COOKIE)) ?? 'button',
   );
-  /** The modern theme's chat lists the newest lines first (default on); classic never does. */
-  readonly chatNewestFirst = signal(this.cookies.read(CHAT_NEWEST_FIRST_COOKIE) !== 'false');
+  /** The modern theme's chat lists the newest lines first (default off); classic never does. */
+  readonly chatNewestFirst = signal(this.cookies.read(CHAT_NEWEST_FIRST_COOKIE) === 'true');
   /** -4 (slowest) to 4 (fastest); animations last 2^-speed times as long (default 0). */
   readonly animationSpeed = computed(() => this.fixed().animationSpeed ?? this.ownAnimationSpeed());
   /** Seconds between the steps of what the other side did (0 to 2; default DEFAULT_ACTION_PAUSE_SECONDS). */
   readonly actionPause = this.ownActionPause.asReadonly();
+  /** The table pause after the other side's assignments or skirmish (default on; see TABLE_PAUSE_COOKIE). */
+  readonly tablePause = signal(this.cookies.read(TABLE_PAUSE_COOKIE) !== 'false').asReadonly();
   readonly timerAudioMuted = signal(this.cookies.read(COOKIES.timerAudioMuted) === 'true');
   readonly timerAlertRules = signal<readonly TimerAlertRule[]>(
     parseRules(this.cookies.read(COOKIES.timerAlertRules) ?? DEFAULT_TIMER_ALERTS),

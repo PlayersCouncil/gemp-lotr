@@ -151,4 +151,37 @@ public class Card_01_290_Tests
 		assertEquals(0, scn.GetWoundsOn(frodo));
 		assertTrue(scn.AwaitingFellowshipPhaseActions());
 	}
+
+	@Test
+	public void WithFrodoUnwoundedTheActionIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var frodo = scn.GetRingBearer();
+		var pippin = scn.GetFreepsCard("pippin");
+		scn.MoveCompanionsToTable(pippin);
+
+		scn.StartGame();
+
+		// The exertion is of another companion, so it cannot give Frodo a wound to heal.
+		assertEquals(0, scn.GetWoundsOn(frodo));
+		assertTrue(scn.FreepsActionAvailable(frodo));
+		assertEquals("effect", scn.FreepsActionNoEffect(frodo));
+	}
+
+	@Test
+	public void WithFrodoWoundedTheActionIsNotFlagged() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var frodo = scn.GetRingBearer();
+		var pippin = scn.GetFreepsCard("pippin");
+		scn.MoveCompanionsToTable(pippin);
+
+		scn.StartGame();
+		scn.AddWoundsToChar(frodo, 1);
+		scn.FreepsRefreshDecision();
+
+		assertEquals(1, scn.GetWoundsOn(frodo));
+		assertTrue(scn.FreepsActionAvailable(frodo));
+		assertEquals("false", scn.FreepsActionNoEffect(frodo));
+	}
 }

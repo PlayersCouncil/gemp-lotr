@@ -65,7 +65,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--theme-game-phone-font-display);
+  font-family: var(--theme-game-number-font);
   font-size: 15px;
   font-weight: 700;
 }
@@ -253,7 +253,7 @@
   box-sizing: border-box;
   clip-path: path('M0 0H18V9C18 15 13 19 9 21C5 19 0 15 0 9Z');
   background: var(--theme-game-phone-accent);
-  font-family: var(--theme-game-phone-font-text);
+  font-family: var(--theme-game-number-font);
   font-size: 13px;
   font-weight: 700;
   color: var(--theme-game-phone-on-dark);
@@ -307,6 +307,7 @@
   width: 100%;
   display: flex;
   gap: 10px;
+  font-family: var(--theme-game-number-font);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--theme-game-phone-muted);

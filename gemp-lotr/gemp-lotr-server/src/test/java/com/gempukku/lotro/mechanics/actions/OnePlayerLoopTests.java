@@ -182,16 +182,19 @@ public class OnePlayerLoopTests
 		scn.StartGame();
 
 		// The first use plays Bill: the board is not as it was.
+		assertEquals("false", scn.FreepsActionNoEffect(sam));
 		scn.FreepsUseCardAction(sam);
 		scn.FreepsDismissRevealedCards();
 		scn.FreepsChooseCardBPFromSelection(bill);
 		scn.FreepsChooseCard(sam);
 		assertAttachedTo(bill, sam);
 
-		// Three uses that find nothing, each on the board the one before left.
+		// Three uses that find nothing, each on the board the one before left.  With Bill, who is unique, in play,
+		// each is flagged as doing nothing, and is a loop all the same.
 		for (int use = 1; use <= 3; use++) {
 			assertTrue(scn.AwaitingFellowshipPhaseActions());
 			assertFalse(scn.FreepsDecisionAvailable("LOOP DETECTED"));
+			assertEquals("effect", scn.FreepsActionNoEffect(sam));
 			scn.FreepsUseCardAction(sam);
 			scn.FreepsDismissRevealedCards();
 		}

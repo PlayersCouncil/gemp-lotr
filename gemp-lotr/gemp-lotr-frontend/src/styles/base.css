@@ -117,7 +117,7 @@ a:visited {
 
 /* Scrollbars (hall.css). Firefox, and Chrome where the standard properties apply (they win over the -webkit- ones) */
 div {
-  scrollbar-color: var(--theme-scrollbar-track) var(--theme-scrollbar-button);
+  scrollbar-color: var(--theme-scrollbar-color);
   scrollbar-width: auto;
 }
 
@@ -132,6 +132,14 @@ div {
 
 ::-webkit-scrollbar-thumb {
   background-color: var(--theme-scrollbar-thumb);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--theme-scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--theme-scrollbar-thumb-active);
 }
 
 ::-webkit-scrollbar-button,

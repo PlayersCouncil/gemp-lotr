@@ -4,10 +4,13 @@ import { provideGempHttp } from '../../api/gemp-interceptors';
 import { PAGE_QUERY_STRING } from '../../platform/page-location';
 import { GameApi } from '../api/game-api.service';
 import { provideGameState } from '../game-state';
-import { ACTION_PAUSE_COOKIE, GameSettings } from '../settings/game-settings';
-import { DURATIONS } from './event-pacing';
+import { ACTION_PAUSE_COOKIE, GameSettings, TABLE_PAUSE_COOKIE } from '../settings/game-settings';
+import { DURATIONS, TABLE_PAUSE_MS } from './event-pacing';
 import { PageLifetime } from '../../platform/page-lifetime.service';
 import { GameSession, POLL_DELAY_MS, problemFor } from './game-session.service';
+import { gameTable } from '../table/game-table';
+import { GameModel } from '../state/game-model';
+import { WritableSignal } from '@angular/core';
 import { sentForm } from '../../../testing/sent-form';
 
 const GAME = '/gemp-lotr-server/game/7';
@@ -315,6 +318,200 @@ describe('GameSession', () => {
     session.openReplay('gone');
     backend.expectOne((r) => r.url === '/gemp-lotr-server/replay/gone').flush('', { status: 404, statusText: 'x' });
     expect(session.problem()).not.toBeNull();
+  });
+
+  describe('the choices of an answer sent', () => {
+    const TABLE =
+      '<ge type="P" participantId="alice" allParticipantIds="alice,bob" discardPublic="false"/>' +
+      '<ge type="PCIP" cardId="10" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+      '<ge type="PCIP" cardId="20" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>' +
+      '<ge type="PCIP" cardId="30" blueprintId="1_3" participantId="bob" zone="SUPPORT"/>';
+    const fights = () =>
+      gameTable(session.model()).assignments.map((a) => [a.characterId, a.minions.map((m) => m.card.id)]);
+    const sent = () => backend.expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'));
+
+    /** Opens the game at the assignment, with minion 20 assigned to character 10, and presses Done. */
+    function assignedAndDone() {
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME).flush(state('1', TABLE + decision()));
+      session.assign('20', '10');
+      expect(fights()).toEqual([['10', ['20']]]);
+      session.answer('10 20');
+    }
+
+    it('stay drawn where the player put them until the answer is shown, then the server has the table', () => {
+      assignedAndDone();
+      // The decision waits no more, but the fight is still drawn: the minion never goes back to its row
+      expect(session.model().decision).toBeNull();
+      expect(fights()).toEqual([['10', ['20']]]);
+      sent().flush(
+        update(
+          '2',
+          '<ge type="M" message="alice assigns characters to skirmish"/><ge type="AA" cardId="10" otherCardIds="20"/>' +
+            decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>'),
+        ),
+      );
+      expect(session.model().local.assignments).toEqual({});
+      expect(session.model().cards['20']?.assignedTo).toBe('10');
+      expect(fights()).toEqual([['10', ['20']]]);
+    });
+
+    it('the server says otherwise: its table, with nothing of the choices left', () => {
+      assignedAndDone();
+      // (an answer refused: a warning, and nothing assigned)
+      sent().flush(update('2', '<ge type="W" message="Assignments are not valid"/>'));
+      expect(session.model().local).toEqual({ assignments: {}, selectedCardIds: [], markedCardIds: [], minion: null });
+      expect(fights()).toEqual([]);
+      expectPoll('2').flush(update('3', ''));
+    });
+
+    it('an answer with nothing in it, or one that fails, leaves the table as the server had it', () => {
+      assignedAndDone();
+      sent().flush(update('2', ''));
+      expect(fights()).toEqual([]);
+      expectPoll('2').flush(update('3', ''));
+
+      TestBed.resetTestingModule();
+      sessionStorage.clear();
+      setUp();
+      assignedAndDone();
+      sent().flush('', { status: 500, statusText: 'x' });
+      expect(session.problem()).not.toBeNull();
+      expect(fights()).toEqual([]);
+    });
+
+    it('stay drawn while an animation holds the answer before its first event, and go with it', () => {
+      assignedAndDone();
+      // The answer opens with the opponent's condition removed (a fade before it goes), then the assignment
+      sent().flush(
+        update(
+          '2',
+          '<ge type="RCFP" otherCardIds="30" participantId="bob"/><ge type="AA" cardId="10" otherCardIds="20"/>' +
+            decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>'),
+        ),
+      );
+      expect(session.animation()?.animation.kind).toBe('remove');
+      expect(fights()).toEqual([['10', ['20']]]);
+      vi.advanceTimersByTime(DURATIONS.removeCardFromPlay);
+      // (and the action pause between that step and the assignment, the choices still drawn)
+      expect(session.model().cards['30']).toBeUndefined();
+      expect(fights()).toEqual([['10', ['20']]]);
+      vi.advanceTimersByTime(2000);
+      expect(session.model().local.assignments).toEqual({});
+      expect(session.model().cards['20']?.assignedTo).toBe('10');
+      expect(fights()).toEqual([['10', ['20']]]);
+    });
+
+    it('are not brought back by a reload, nor kept when the game is read again after a revert', () => {
+      assignedAndDone();
+      TestBed.resetTestingModule();
+      setUp();
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME).flush(state('5', TABLE + decision()));
+      expect(fights()).toEqual([]);
+
+      session.assign('20', '10');
+      session.answer('10 20');
+      const before = sent();
+      session.reopen(null);
+      // Until the game read again comes, the page shows what it had
+      expect(fights()).toEqual([['10', ['20']]]);
+      backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('6', TABLE + decision()));
+      expect(fights()).toEqual([]);
+      // The answer to the request sent before the revert is dropped
+      before.flush(update('7', '<ge type="AA" cardId="10" otherCardIds="20"/>'));
+      expect(fights()).toEqual([]);
+    });
+
+    it('news asked for before Done and coming before the answer leaves them drawn until the answer comes', () => {
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME).flush(state('1', TABLE + decision()));
+      // A question for news over the waiting decision (a scripted game's step read), still on its way at Done
+      session.refresh();
+      const news = backend.expectOne((r) => r.url === GAME && r.method === 'POST' && !sentForm(r).has('decisionId'));
+      session.assign('20', '10');
+      session.answer('10 20');
+      const answer = sent();
+      news.flush(update('2', '<ge type="TP" count="5"/>'));
+      expect(session.model().twilight).toBe(5);
+      expect(fights()).toEqual([['10', ['20']]]);
+      answer.flush(
+        update(
+          '3',
+          '<ge type="AA" cardId="10" otherCardIds="20"/>' +
+            decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>'),
+        ),
+      );
+      expect(session.model().local.assignments).toEqual({});
+      expect(fights()).toEqual([['10', ['20']]]);
+    });
+
+    it("two characters' assignments in one answer: never a moment with either's minion back in its row", () => {
+      session.open('7');
+      backend
+        .expectOne((r) => r.url === GAME)
+        .flush(
+          state(
+            '1',
+            TABLE +
+              '<ge type="PCIP" cardId="11" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+              '<ge type="PCIP" cardId="21" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>' +
+              decision(
+                'ASSIGN_MINIONS',
+                '<parameter name="freeCharacters" value="10"/><parameter name="freeCharacters" value="11"/>' +
+                  '<parameter name="minions" value="20"/><parameter name="minions" value="21"/>',
+              ),
+          ),
+        );
+      session.assign('20', '10');
+      session.assign('21', '11');
+      expect(fights()).toEqual([
+        ['10', ['20']],
+        ['11', ['21']],
+      ]);
+      // Every state the model goes through from here on, as the table draws it
+      const model = (session as unknown as { state: WritableSignal<GameModel> }).state;
+      const update_ = model.update.bind(model);
+      const seen: unknown[] = [];
+      model.update = (apply) => {
+        update_(apply);
+        seen.push(fights());
+      };
+      session.answer('10 20,11 21');
+      sent().flush(
+        update(
+          '2',
+          '<ge type="M" message="alice assigns characters to skirmish"/>' +
+            '<ge type="AA" cardId="10" otherCardIds="20"/><ge type="AA" cardId="11" otherCardIds="21"/>' +
+            decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>'),
+        ),
+      );
+      expect(session.model().local.assignments).toEqual({});
+      expect(seen.length).toBeGreaterThan(3);
+      for (const shown of seen) {
+        expect(shown).toEqual([
+          ['10', ['20']],
+          ['11', ['21']],
+        ]);
+      }
+    });
+
+    it("a spectator has none: the table is the server's throughout", () => {
+      session.open('7');
+      backend
+        .expectOne((r) => r.url === GAME)
+        .flush(
+          state(
+            '1',
+            TABLE.replace('participantId="alice" allParticipantIds', 'participantId="carol" allParticipantIds'),
+          ),
+        );
+      expect(session.model().spectator).toBe(true);
+      session.assign('20', '10');
+      expect(fights()).toEqual([]);
+      expectPoll('1').flush(update('2', '<ge type="AA" cardId="10" otherCardIds="20"/>'));
+      expect(fights()).toEqual([['10', ['20']]]);
+    });
   });
 
   it('read again from nothing after a revert: drops the choices and what is on its way, and keeps the chat box', () => {
@@ -637,6 +834,170 @@ describe('GameSession', () => {
       expect(session.model().cards['9']).toBeUndefined();
       vi.advanceTimersByTime(200);
       expect(session.model().cards['9']).toBeDefined();
+    });
+
+    describe("the table pause after the other side's assignments and skirmish", () => {
+      const assigned =
+        '<ge type="M" message="bob assigns characters to skirmish"/><ge type="AA" cardId="10" otherCardIds="20"/>';
+      const skirmish =
+        '<ge type="M" message="Next skirmish"/><ge type="RA" cardId="10"/><ge type="SS" cardId="10" otherCardIds="20"/>' +
+        '<ge type="GPC" phase="Skirmish"/>';
+      const bobEvent = '<ge type="EP" cardId="30" blueprintId="1_5" participantId="bob"/>';
+      const skirmishChoice = decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>');
+      const fight = () => ({
+        assigned: session.model().cards['20']?.assignedTo ?? null,
+        skirmish: session.model().skirmish !== null,
+        event: session.animation()?.animation.kind === 'event',
+      });
+
+      const CARDS =
+        '<ge type="PCIP" cardId="10" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+        '<ge type="PCIP" cardId="11" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+        '<ge type="PCIP" cardId="20" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>' +
+        '<ge type="PCIP" cardId="21" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>';
+
+      /** Opens the game with the seats and the cards known, and gets `events` as news. */
+      function cardsNews(events: string) {
+        session.open('7');
+        backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + CARDS));
+        expectPoll('1').flush(update('2', events));
+      }
+
+      afterEach(() => {
+        for (const path of ['/', '/gemp-lotr']) document.cookie = `${TABLE_PAUSE_COOKIE}=; path=${path}; max-age=0`;
+      });
+
+      it('holds a second on the assignments, then a second on the skirmish, even with the action pause at 0', () => {
+        settings().setActionPause(0);
+        cardsNews(assigned + skirmish + bobEvent);
+        expect(fight()).toEqual({ assigned: '10', skirmish: false, event: false });
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - 1);
+        expect(fight()).toEqual({ assigned: '10', skirmish: false, event: false });
+        vi.advanceTimersByTime(1);
+        expect(fight()).toEqual({ assigned: null, skirmish: true, event: false });
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - 1);
+        expect(fight().event).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight()).toEqual({ assigned: null, skirmish: true, event: true });
+      });
+
+      // Ketura's game (2026-12-12): the human Shadow player passes the assignment phase; the bot, the Free Peoples
+      // player, assigns, chooses the first skirmish and plays its first skirmish event (AssignmentPhaseEffect,
+      // PlayoutSkirmishesGameProcess, SkirmishPhaseAction; the bot answers on its own thread, so its decisions come
+      // with the answer to the pass or with later news)
+      const botAssigns =
+        '<ge type="M" message="Start of ASSIGNMENT phase."/><ge type="GPC" phase="Assignment"/>' +
+        '<ge type="M" message="bob assigns characters to skirmish"/>' +
+        '<ge type="AA" cardId="10" otherCardIds="20"/><ge type="AA" cardId="11" otherCardIds="21"/>';
+      const botSkirmish = skirmish + '<ge type="GS"/>' + bobEvent + '<ge type="M" message="bob plays"/>';
+      const assignedTo = () => [session.model().cards['20']?.assignedTo, session.model().cards['21']?.assignedTo];
+
+      /** From the bot's assignments shown: a full second, the skirmish, a full second, the bot's card. */
+      function aSecondEach(fromAssignments = 0) {
+        expect(assignedTo()).toEqual(['10', '11']);
+        expect(fight().skirmish).toBe(false);
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - fromAssignments - 1);
+        expect(fight().skirmish).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight()).toEqual({ assigned: null, skirmish: true, event: false });
+        expect(assignedTo()).toEqual([null, '11']);
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - 1);
+        expect(fight().event).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight().event).toBe(true);
+      }
+
+      function passing() {
+        settings().setActionPause(0);
+        session.open('7');
+        backend
+          .expectOne((r) => r.url === GAME && r.method === 'GET')
+          .flush(state('1', SEATS + CARDS + decision('CARD_ACTION_CHOICE', '')));
+        session.answer('');
+        return backend.expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'));
+      }
+
+      it("the human Shadow player's pass, the bot's answer in it: its assignments at once, a second, the skirmish, a second, its card", () => {
+        passing().flush(update('9', botAssigns + botSkirmish + decision('CARD_ACTION_CHOICE', '')));
+        aSecondEach();
+        vi.advanceTimersByTime(DURATIONS.playEvent);
+        expect(session.model().decision).not.toBeNull();
+      });
+
+      it('the same in later news: the second counts from the assignments shown', () => {
+        passing().flush(update('9', '<ge type="M" message="alice passes"/>'));
+        expectPoll('9').flush(update('10', botAssigns));
+        // The skirmish comes with the next question for news, a moment later: it waits what is left of the second
+        expectPoll('10').flush(update('11', botSkirmish + decision('CARD_ACTION_CHOICE', '')));
+        aSecondEach(POLL_DELAY_MS);
+      });
+
+      it('with a longer action pause, that one: the two never add up', () => {
+        settings().setActionPause(2);
+        cardsNews(assigned + skirmish);
+        vi.advanceTimersByTime(1999);
+        expect(fight().skirmish).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight().skirmish).toBe(true);
+      });
+
+      it("the player's own Done and own choice of skirmish show at once, and no decision is held back", () => {
+        settings().setActionPause(0);
+        session.open('7');
+        backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + CARDS + decision()));
+        const delays = timers();
+        const answer = (value: string, events: string) => {
+          session.answer(value);
+          backend
+            .expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'))
+            .flush(update('9', events));
+        };
+        answer('10 20', assigned.replace('bob assigns', 'alice assigns') + skirmishChoice);
+        expect(session.model()).toMatchObject({ decision: { decision: { type: 'CARD_SELECTION' } } });
+        answer('10', skirmish + decision('CARD_ACTION_CHOICE', ''));
+        expect(session.model()).toMatchObject({
+          phase: 'Skirmish',
+          decision: { decision: { type: 'CARD_ACTION_CHOICE' } },
+        });
+        // The skirmish chosen by the bot, the player's decision right after it: not held either
+        answer('', '<ge type="ES"/>' + skirmish.replace(/"10"/g, '"11"') + decision('CARD_ACTION_CHOICE', ''));
+        expect(session.model().decision).not.toBeNull();
+        expect(delays()).toEqual([]);
+      });
+
+      it('switched off (the parity specs and browser checks), the page times as the legacy page: no timer', () => {
+        document.cookie = `${TABLE_PAUSE_COOKIE}=false; path=/`;
+        TestBed.resetTestingModule();
+        setUp();
+        settings().setActionPause(0);
+        session.open('7');
+        backend.expectOne((r) => r.url === GAME && r.method === 'GET').flush(state('1', SEATS + CARDS));
+        vi.advanceTimersByTime(POLL_DELAY_MS);
+        const delays = timers();
+        backend
+          .expectOne((r) => r.url === GAME && r.method === 'POST')
+          .flush(update('2', assigned + skirmish + decision()));
+        expect(fight().skirmish).toBe(true);
+        expect(session.model().decision).not.toBeNull();
+        expect(delays()).toEqual([]);
+      });
+
+      it('scaled in a replay as the action pause is', () => {
+        settings().setActionPause(0);
+        session.openReplay('x');
+        backend
+          .expectOne((r) => r.url === '/gemp-lotr-server/replay/x')
+          .flush(`<gameReplay>${SEATS}${CARDS}${assigned}${skirmish}</gameReplay>`);
+        session.faster();
+        session.togglePlay();
+        // (the cards fly in first, at twice the speed)
+        vi.advanceTimersByTime((4 * DURATIONS.putCardIntoPlay) / 2 + 10);
+        expect(session.model().cards['20']?.assignedTo).toBe('10');
+        vi.advanceTimersByTime(TABLE_PAUSE_MS / 2 - 60);
+        expect(session.model().skirmish).toBeNull();
+        vi.advanceTimersByTime(100);
+        expect(session.model().skirmish).not.toBeNull();
+      });
     });
 
     it('in a game, pauses as set whatever the animation speed', () => {

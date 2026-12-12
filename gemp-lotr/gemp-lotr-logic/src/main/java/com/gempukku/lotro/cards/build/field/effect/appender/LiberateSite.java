@@ -54,12 +54,13 @@ public class LiberateSite implements EffectAppenderProducer {
                 return PlayConditions.canLiberateASite(actionContext.getGame(), actionContext.getPerformingPlayer(), actionContext.getSource(), controllerPlayerId);
             }
 
-            // About to be carried out with no site that can be liberated, it does nothing.
+            // With no site that can be liberated it does nothing.  While the action is only on offer that is for
+            // the no-effect flag alone: the offer and its costs are not judged by it.
             @Override
             public EffectForecast forecast(ActionContext actionContext) {
-                if (actionContext.isAtResolution() && !isPlayableInFull(actionContext))
-                    return EffectForecast.NOTHING;
-                return EffectForecast.UNKNOWN;
+                if (isPlayableInFull(actionContext))
+                    return EffectForecast.UNKNOWN;
+                return actionContext.isAtResolution() ? EffectForecast.NOTHING : EffectForecast.NOTHING_FOR_THE_FLAG;
             }
 
             @Override
@@ -84,10 +85,14 @@ public class LiberateSite implements EffectAppenderProducer {
                 ValueResolver.resolveEvaluator(1, environment), memory, "you", "Choose a site to liberate", environment);
 
         MultiEffectAppender result = new MultiEffectAppender() {
-            // About to be carried out with no site of the filter's that can be liberated, it does nothing.
+            // With no site of the filter's that can be liberated it does nothing.  While the action is only on offer
+            // that is for the no-effect flag alone, as above.
             @Override
             public EffectForecast forecast(ActionContext actionContext) {
-                return EffectForecast.foundAtResolution(actionContext, siteResolver);
+                if (actionContext.isAtResolution())
+                    return EffectForecast.foundAtResolution(actionContext, siteResolver);
+                final Collection<PhysicalCard> sites = siteResolver.forecast(actionContext).getReach();
+                return sites != null && sites.isEmpty() ? EffectForecast.NOTHING_FOR_THE_FLAG : EffectForecast.UNKNOWN;
             }
         };
         result.addEffectAppender(siteResolver);

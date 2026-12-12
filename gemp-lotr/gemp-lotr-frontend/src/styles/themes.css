@@ -618,6 +618,11 @@
   --theme-game-main-active-bg: var(--theme-active-bg);
   --theme-game-main-active-edge: var(--theme-active-border);
   --theme-game-ui-frame-shadow: var(--theme-frame-shadow);
+  /*
+   * Numbers on and about the cards (their stats, the skirmish's totals, the piles' counters, the twilight pool, the
+   * players' numbers): the legacy page's font in every theme, which the cards' own printed numbers match
+   */
+  --theme-game-number-font: serif;
   /* The computer layout's player numbers ("1. name") and twilight box: plain text and box in classic */
   --theme-game-badge-display: inline;
   --theme-game-badge-width: auto;
@@ -672,7 +677,10 @@
   --theme-game-ui-field-border-dark: var(--theme-field-border-dark);
   --theme-game-ui-link-visited: var(--theme-link-visited);
   --theme-game-ui-slider-fill: var(--theme-slider-fill);
+  --theme-game-ui-scrollbar-color: var(--theme-scrollbar-color);
   --theme-game-ui-scrollbar-thumb: var(--theme-scrollbar-thumb);
+  --theme-game-ui-scrollbar-thumb-hover: var(--theme-scrollbar-thumb-hover);
+  --theme-game-ui-scrollbar-thumb-active: var(--theme-scrollbar-thumb-active);
   --theme-game-ui-scrollbar-track: var(--theme-scrollbar-track);
   --theme-game-ui-scrollbar-button: var(--theme-scrollbar-button);
 
@@ -862,8 +870,15 @@
   --theme-scenario-note-text: #e8d9a8;
   --theme-scenario-code: #fff;
 
-  /* Scrollbars (hall.css) */
+  /*
+   * Scrollbars (hall.css). The standard pair, thumb then track, where a box takes it (base.css: Firefox, and Chrome,
+   * which lightens the thumb under the mouse itself); WebKit's parts where it doesn't: the thumb (under the mouse,
+   * held), the track, and the buttons, corner and track piece
+   */
+  --theme-scrollbar-color: #6666 #222a;
   --theme-scrollbar-thumb: #8888;
+  --theme-scrollbar-thumb-hover: #8888;
+  --theme-scrollbar-thumb-active: #8888;
   --theme-scrollbar-track: #6666;
   --theme-scrollbar-button: #222a;
   --theme-scroll-up: url('/gemp-lotr/ng/themes/classic/scroll-button-up.png');
@@ -1165,7 +1180,7 @@
   --theme-game-badge-edge: #c9a24a;
   --theme-game-badge-pad: 0 0 3px;
   --theme-game-badge-text: #fff;
-  --theme-game-badge-font: 'EB Garamond', Georgia, serif;
+  --theme-game-badge-font: var(--theme-game-number-font);
   --theme-game-badge-size: 12px;
   --theme-game-badge-weight: 700;
   --theme-game-badge-align: middle;
@@ -1215,13 +1230,21 @@
   --theme-game-ui-field-border-dark: #5a4a2c;
   --theme-game-ui-link-visited: #d9b866;
   --theme-game-ui-slider-fill: #c9a24a;
-  --theme-game-ui-scrollbar-thumb: #5a4a2c;
-  --theme-game-ui-scrollbar-track: #1c1712;
-  --theme-game-ui-scrollbar-button: #1c1712;
+  /* A bronze thumb in a dark groove (4.3:1), lighter under the mouse and gold held: where a box stands shows at a glance */
+  --theme-game-ui-scrollbar-color: #8c7442 #110e0a;
+  --theme-game-ui-scrollbar-thumb: #8c7442;
+  --theme-game-ui-scrollbar-thumb-hover: #c9a24a;
+  --theme-game-ui-scrollbar-thumb-active: #e2c271;
+  --theme-game-ui-scrollbar-track: #110e0a;
+  --theme-game-ui-scrollbar-button: #110e0a;
 
-  --theme-scrollbar-thumb: #4b4e55;
-  --theme-scrollbar-track: #28292d;
-  --theme-scrollbar-button: #28292d;
+  /* A gray thumb in a dark groove (4.3:1), lighter under the mouse and held */
+  --theme-scrollbar-color: #7c7f87 #1a1b1e;
+  --theme-scrollbar-thumb: #7c7f87;
+  --theme-scrollbar-thumb-hover: #a2a5ad;
+  --theme-scrollbar-thumb-active: #c4c7ce;
+  --theme-scrollbar-track: #1a1b1e;
+  --theme-scrollbar-button: #1a1b1e;
   --theme-scroll-up: none;
   --theme-scroll-down: none;
   --theme-scroll-left: none;

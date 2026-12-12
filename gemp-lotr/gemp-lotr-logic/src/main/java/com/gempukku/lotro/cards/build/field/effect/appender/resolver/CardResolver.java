@@ -640,11 +640,12 @@ public class CardResolver {
                 };
             }
 
-            // The cards remembered, as far as the effect could still be given to them.  That can be said only at
-            // resolution: while the action is on offer the memory is still to be filled.
+            // The cards remembered, as far as the effect could still be given to them.  That can be said at
+            // resolution, and, while the action is on offer, of a memory that is foreseen (the cards that what
+            // fills it could take); otherwise the memory is still to be filled.
             @Override
             public EffectForecast forecast(ActionContext actionContext) {
-                if (!actionContext.isAtResolution())
+                if (!actionContext.isAtResolution() && !actionContext.isForeseen(sourceMemory))
                     return EffectForecast.UNKNOWN;
                 return EffectForecast.candidates(filterCards(actionContext, choiceFilter));
             }

@@ -14,6 +14,7 @@ import com.gempukku.lotro.cards.build.field.effect.appender.resolver.TimeResolve
 import com.gempukku.lotro.cards.build.field.effect.appender.resolver.ValueResolver;
 import com.gempukku.lotro.common.Keyword;
 import com.gempukku.lotro.game.PhysicalCard;
+import com.gempukku.lotro.game.state.LotroGame;
 import com.gempukku.lotro.logic.GameUtils;
 import com.gempukku.lotro.logic.actions.CostToEffectAction;
 import com.gempukku.lotro.logic.effects.AddUntilModifierEffect;
@@ -42,6 +43,9 @@ public class AddKeyword implements EffectAppenderProducer {
             throw new InvalidCardDefinitionException("'keyword' needs to be defined for AddKeyword effect.");
 
         Function<ActionContext, Keyword> keywordFunction;
+        // The keyword named, where it is named outright and is one a card has or has not, with no amount: a card
+        // that already has it for good is given nothing by it.
+        Keyword singleKeyword = null;
         ValueSource amount;
         // Damage given for the current phase by a skirmish action is gone when the skirmish is.  No other
         // keyword is taken to matter only to the skirmish being fought.
@@ -54,6 +58,8 @@ public class AddKeyword implements EffectAppenderProducer {
             final String[] keywordSplit = keywordString.split("\\+");
             Keyword keyword = FieldUtils.getEnum(Keyword.class, keywordSplit[0], "keyword");
             keywordFunction = (actionContext) -> keyword;
+            if (!keyword.isMultiples())
+                singleKeyword = keyword;
             damageForTheSkirmish = keyword == Keyword.DAMAGE && until.endsWithCurrentPhase(Phase.SKIRMISH);
             int value = 1;
             if (keywordSplit.length == 2)
@@ -65,6 +71,7 @@ public class AddKeyword implements EffectAppenderProducer {
         final EffectAppender cardResolver = CardResolver.resolveCards(select, valueSource, memory, "you", "Choose cards to add keyword to", environment);
         final boolean endsWithSkirmish = damageForTheSkirmish;
         final ValueSource amountSource = amount;
+        final Keyword keywordHeld = singleKeyword;
 
         MultiEffectAppender result = new MultiEffectAppender() {
             @Override
@@ -82,6 +89,17 @@ public class AddKeyword implements EffectAppenderProducer {
                 }
                 if (open.isEmpty())
                     return EffectForecast.AT_LIMIT;
+
+                // A keyword a card has or has not ("fierce") gives nothing to a card that has it for good: printed
+                // on it and not taken away.  One it has from another card's text may end before this one would,
+                // and is not counted.
+                if (keywordHeld != null) {
+                    final LotroGame game = actionContext.getGame();
+                    open.removeIf(card -> card.getBlueprint().hasKeyword(keywordHeld)
+                            && game.getModifiersQuerying().hasKeyword(game, card, keywordHeld));
+                    if (open.isEmpty())
+                        return EffectForecast.NOTHING_FOR_THE_FLAG;
+                }
                 return EffectForecast.givenTo(open, endsWithSkirmish);
             }
         };

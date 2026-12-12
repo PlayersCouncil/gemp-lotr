@@ -31,7 +31,10 @@
   --theme-field-border-dark: var(--theme-game-ui-field-border-dark);
   --theme-link-visited: var(--theme-game-ui-link-visited);
   --theme-slider-fill: var(--theme-game-ui-slider-fill);
+  --theme-scrollbar-color: var(--theme-game-ui-scrollbar-color);
   --theme-scrollbar-thumb: var(--theme-game-ui-scrollbar-thumb);
+  --theme-scrollbar-thumb-hover: var(--theme-game-ui-scrollbar-thumb-hover);
+  --theme-scrollbar-thumb-active: var(--theme-game-ui-scrollbar-thumb-active);
   --theme-scrollbar-track: var(--theme-game-ui-scrollbar-track);
   --theme-scrollbar-button: var(--theme-game-ui-scrollbar-button);
   --theme-frame-shadow: var(--theme-game-ui-frame-shadow);
@@ -374,6 +377,7 @@
   z-index: 50;
   border-radius: 6px;
   color: var(--theme-game-strength-text);
+  font-family: var(--theme-game-number-font);
   text-align: center;
   opacity: 0.7;
 }

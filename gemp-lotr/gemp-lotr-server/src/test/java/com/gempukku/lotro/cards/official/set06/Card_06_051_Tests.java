@@ -358,6 +358,7 @@ public class Card_06_051_Tests
 		scn.PassSkirmishActions();
 
 		assertTrue(scn.FreepsHasOptionalTriggerAvailable(banner, "liberate"));
+		assertEquals("false", scn.FreepsActionNoEffect(banner, "liberate"));
 		assertFalse(scn.FreepsHasOptionalTriggerAvailable(banner2));
 		scn.FreepsChooseOptionalTrigger(banner, "liberate");
 
@@ -390,6 +391,7 @@ public class Card_06_051_Tests
 
 		assertEquals(0, scn.GetShadowControlledSiteCount());
 		assertTrue(scn.FreepsHasOptionalTriggerAvailable(banner, "liberate"));
+		assertEquals("effect", scn.FreepsActionNoEffect(banner, "liberate"));
 		scn.FreepsChooseOptionalTrigger(banner, "liberate");
 
 		assertInDiscard(banner);
