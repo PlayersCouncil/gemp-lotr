@@ -118,3 +118,47 @@ describe('the game numbers', () => {
     expect(THEMES_CSS).toMatch(/--theme-game-badge-font:\s*var\(--theme-game-number-font\);/);
   });
 });
+
+/** Ketura (2026-12-12): the modern chat's thumb was drawn in its track's colour, so where the chat stood was unreadable. */
+describe("the game chat's scrollbar", () => {
+  /** A theme's value, as written. */
+  function value(selector: string, name: string): string {
+    const body = blocks()
+      .filter((block) => block.selector === selector)
+      .map((block) => block.body)
+      .join('');
+    return new RegExp(`${name}:\\s*([^;]+);`).exec(body)?.[1].trim() ?? '';
+  }
+  /** WCAG's relative luminance of #rrggbb. */
+  function luminance(hex: string): number {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  const contrast = (a: string, b: string) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high + 0.05) / (low + 0.05);
+  };
+  const MODERN = ":root[data-theme='modern']";
+
+  it('shows a thumb that stands out from its track in the modern theme (3:1 at least), the same in both kinds', () => {
+    const [thumb, track] = value(MODERN, '--theme-game-chat-scrollbar-color').split(/\s+/);
+    expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+    expect(value(MODERN, '--theme-game-chat-scrollbar-thumb')).toBe(thumb);
+    expect(value(MODERN, '--theme-game-chat-scrollbar-track')).toBe(track);
+    for (const state of ['hover', 'active']) {
+      expect(contrast(value(MODERN, `--theme-game-chat-scrollbar-thumb-${state}`), track)).toBeGreaterThan(
+        contrast(thumb, track),
+      );
+    }
+  });
+
+  it("keeps classic's as every other box's", () => {
+    expect(value(':root', '--theme-game-chat-scrollbar-color')).toBe(
+      'var(--theme-game-ui-scrollbar-track) var(--theme-game-ui-scrollbar-button)',
+    );
+    expect(value(':root', '--theme-game-chat-scrollbar-track')).toBe('var(--theme-game-ui-scrollbar-button)');
+  });
+});
