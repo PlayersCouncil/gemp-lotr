@@ -27,7 +27,7 @@ public class ChooseHealOrRemoveBurdenEffect extends ChooseActiveCardsEffect {
 
     public ChooseHealOrRemoveBurdenEffect(Action action, String playerId, int remainingHeals) {
         super(action.getActionSource(), playerId,
-                "Sanctuary healing - Choose companion to heal - remaining heals: " + remainingHeals,
+                "Sanctuary healing - Choose companion to heal - " + remainingHeals + " left",
                 0, 1, Collections.emptyMap(), CardType.COMPANION);
         _action = action;
         _playerId = playerId;
@@ -73,7 +73,7 @@ public class ChooseHealOrRemoveBurdenEffect extends ChooseActiveCardsEffect {
         if (isRingBearer && hasWound && hasBurden) {
             game.getUserFeedback().sendAwaitingDecision(_playerId,
                     new MultipleChoiceAwaitingDecision(1,
-                            "Sanctuary healing - remaining heals: " + _remainingHeals + " - heal the Ring-bearer or remove a burden?",
+                            "Sanctuary healing - " + _remainingHeals + " left - heal the Ring-bearer or remove a burden?",
                             new String[]{"Heal a wound", "Remove a burden"}) {
                         @Override
                         protected void validDecisionMade(int index, String result) {

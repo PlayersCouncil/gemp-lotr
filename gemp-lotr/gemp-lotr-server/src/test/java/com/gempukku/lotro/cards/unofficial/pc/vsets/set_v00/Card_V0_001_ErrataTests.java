@@ -113,7 +113,7 @@ public class Card_V0_001_ErrataTests
 
 		// Three heals, each of them the player's to take or leave: Aragorn twice and the Guard once.
 		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing"));
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 3"));
+		assertTrue(scn.FreepsDecisionAvailable("- 3 left"));
 		assertTrue(scn.FreepsHasCardChoiceAvailable(aragorn, guard, sam));
 		assertEquals(0, scn.FreepsGetChoiceMin());
 		scn.FreepsChooseCard(aragorn);
@@ -305,7 +305,7 @@ public class Card_V0_001_ErrataTests
 
 		// The rule's five heals: two for Aragorn, one for the Guard,
 		assertTrue(scn.FreepsDecisionAvailable("Sanctuary healing"));
-		assertTrue(scn.FreepsDecisionAvailable("remaining heals: 5"));
+		assertTrue(scn.FreepsDecisionAvailable("- 5 left"));
 		scn.FreepsChooseCard(aragorn);
 		scn.FreepsChooseCard(aragorn);
 		assertEquals(0, scn.GetWoundsOn(aragorn));

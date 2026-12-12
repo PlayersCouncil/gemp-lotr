@@ -2,6 +2,7 @@ package com.gempukku.lotro.cards.build.field.effect;
 
 import com.gempukku.lotro.cards.build.ActionContext;
 import com.gempukku.lotro.cards.build.ActionSource;
+import com.gempukku.lotro.cards.build.DelegateActionContext;
 import com.gempukku.lotro.cards.build.LimitRequirement;
 import com.gempukku.lotro.cards.build.PlayerSource;
 import com.gempukku.lotro.cards.build.Requirement;
@@ -31,7 +32,10 @@ import com.gempukku.lotro.logic.timing.UnrespondableEffect;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +48,9 @@ public class DefaultActionSource implements ActionSource {
     // What the definition says must hold for the action to do anything at all ("noEffectUnless").  Unlike a
     // requirement these do not withhold the action: it is offered, and flagged as having no effect.
     private final List<Requirement> noEffectUnless = new LinkedList<>();
+    // The memories of the action that are filled by a choice among cards in play, each with the cost or effect
+    // that fills it, in the order of the definition (see addForeseenMemory).
+    private final Map<String, EffectAppender> foreseenMemories = new LinkedHashMap<>();
 
     private final List<EffectAppender> costs = new ArrayList<>();
     // Those of the costs that are left out when the action's card is played "ignoring all costs" (see
@@ -247,6 +254,14 @@ public class DefaultActionSource implements ActionSource {
                 return true;
         }
         return false;
+    }
+
+    /**
+     * Has a memory of the action foreseen, while the action is only on offer, as the cards the given cost or effect
+     * could take (see ActionContext.isForeseen).  Only the no-effect flag is judged so.
+     */
+    public void addForeseenMemory(String memory, EffectAppender filledBy) {
+        foreseenMemories.put(memory.toLowerCase(), filledBy);
     }
 
     public void addNoEffectUnless(Requirement requirement) {
@@ -517,9 +532,10 @@ public class DefaultActionSource implements ActionSource {
         if (!judgeable || hasCostsOfItsCardsPlay(actionContext))
             return null;
 
+        final ActionContext foreseeing = foreseeMemories(actionContext);
         final List<EffectForecast> forecasts = new LinkedList<>();
         for (EffectAppender effect : effects)
-            forecasts.add(effect.forecast(actionContext));
+            forecasts.add(effect.forecast(foreseeing));
         final EffectForecast forecast = EffectForecast.together(forecasts);
 
         // Every effect will do nothing: there is nobody to give it to, or nothing for it to act on.  An action
@@ -546,6 +562,48 @@ public class DefaultActionSource implements ActionSource {
         }
 
         return null;
+    }
+
+    // The context the effects are forecast in for the flag: each memory that a choice of the action fills is read
+    // as every card that choice could take, as its own forecast says (nobody, where it reaches nobody).  A memory
+    // whose filler cannot say is left to be filled, and an effect that reads it says it cannot tell.
+    private ActionContext foreseeMemories(ActionContext actionContext) {
+        if (foreseenMemories.isEmpty())
+            return actionContext;
+        final Map<String, Collection<PhysicalCard>> foreseen = new HashMap<>();
+        final ActionContext foreseeing = new DelegateActionContext(actionContext, actionContext.getPerformingPlayer()) {
+            @Override
+            public Collection<? extends PhysicalCard> getCardsFromMemory(String memory) {
+                final Collection<PhysicalCard> cards = memory == null ? null : foreseen.get(memory.toLowerCase());
+                return cards != null ? cards : super.getCardsFromMemory(memory);
+            }
+
+            @Override
+            public PhysicalCard getCardFromMemory(String memory) {
+                final Collection<PhysicalCard> cards = memory == null ? null : foreseen.get(memory.toLowerCase());
+                if (cards == null)
+                    return super.getCardFromMemory(memory);
+                return cards.size() == 1 ? cards.iterator().next() : null;
+            }
+
+            @Override
+            public boolean isForeseen(String memory) {
+                return (memory != null && foreseen.containsKey(memory.toLowerCase())) || super.isForeseen(memory);
+            }
+        };
+        for (Map.Entry<String, EffectAppender> entry : foreseenMemories.entrySet()) {
+            final EffectForecast filling;
+            try {
+                filling = entry.getValue().forecast(foreseeing);
+            } catch (RuntimeException exp) {
+                continue;
+            }
+            if (filling.getVerdict() == EffectForecast.Verdict.NOTHING && !filling.isBookkeeping())
+                foreseen.put(entry.getKey(), Collections.emptySet());
+            else if (filling.getVerdict() == EffectForecast.Verdict.UNKNOWN && filling.getReach() != null)
+                foreseen.put(entry.getKey(), new LinkedHashSet<>(filling.getReach()));
+        }
+        return foreseeing;
     }
 
     // Whether the action is being offered as a skirmish action in a skirmish that is being fought: a skirmish

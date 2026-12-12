@@ -1386,7 +1386,7 @@ Card_06_018_Tests, dec-b6_15).
 **Sanctuary healing is asked at any site laid as site 3 or 6, and only when a companion is wounded.** The rule
 makes a sanctuary of every site numbered 3 or 6 whatever its block, a Shadows-block site the Shadow player laid
 there included. A turn that begins there asks one 0-to-1 choice for each heal ("Sanctuary healing - Choose
-companion to heal - remaining heals: N"); with no companion wounded nothing is asked and the turn opens on
+companion to heal - N left"); with no companion wounded nothing is asked and the turn opens on
 fellowship actions. Put the wounds on in the turn before (`Card_V0_001_ErrataTests`).
 So a test that plays on into player 1's next turn with a companion still wounded, the fellowship at site 3 of
 `FellowshipSites`, has `SkipToOtherPlayersTurn()` stop on that heal: `AwaitingFellowshipPhaseActions()` is false

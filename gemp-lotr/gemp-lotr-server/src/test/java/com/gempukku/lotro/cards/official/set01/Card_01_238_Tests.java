@@ -188,4 +188,36 @@ public class Card_01_238_Tests
 		assertTrue(scn.AwaitingShadowArcheryPhaseActions());
 		assertFalse(scn.ShadowActionAvailable(wreathed));
 	}
+
+	@Test
+	public void ArcheryActionIsFlaggedAsDoingNothingWithTheFellowshipArcheryTotalAt0() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var wreathed = scn.GetShadowCard("wreathed");
+		var legolas = scn.GetFreepsCard("legolas");
+		var troop = scn.GetShadowCard("troop");
+		scn.MoveCompanionsToTable(legolas);
+
+		scn.StartGame();
+		scn.MoveCardsToSupportArea(wreathed);
+		scn.MoveMinionsToTable(troop);
+		scn.SkipToPhase(Phase.ARCHERY);
+		scn.FreepsPass();
+		scn.SetTwilight(2);
+		scn.ShadowRefreshDecision();
+
+		// One archer companion: the first use lowers the total to 0.
+		assertEquals(1, scn.GetFreepsArcheryTotal());
+		assertTrue(scn.ShadowActionAvailable(wreathed));
+		assertEquals("false", scn.ShadowActionNoEffect(wreathed));
+		scn.ShadowUseCardAction(wreathed);
+		assertEquals(0, scn.GetFreepsArcheryTotal());
+		scn.FreepsPass();
+
+		// At 0 it is offered again while (1) can be removed, and would lower nothing.
+		assertEquals(1, scn.GetTwilight());
+		assertTrue(scn.AwaitingShadowArcheryPhaseActions());
+		assertTrue(scn.ShadowActionAvailable(wreathed));
+		assertEquals("effect", scn.ShadowActionNoEffect(wreathed));
+	}
 }

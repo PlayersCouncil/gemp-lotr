@@ -217,6 +217,7 @@ public class EffectUtils {
         for (JSONObject cost : costArray) {
             final EffectAppender effectAppender = effectAppenderFactory.getEffectAppender(true, cost, costEnvironment);
             actionSource.addCheckedCost(effectAppender, canBePassedOver(cost));
+            foreseeMemory(cost, effectAppender, actionSource);
         }
 
         for (JSONObject effect : effectArray) {
@@ -224,7 +225,20 @@ public class EffectUtils {
             if (effectAppender.isPlayabilityCheckedForEffect())
                 actionSource.addEffectCheck(effectAppender);
             actionSource.addEffect(effectAppender);
+            foreseeMemory(effect, effectAppender, actionSource);
         }
+    }
+
+    // The kinds of cost and effect whose forecast reaches every card their choice could take, which stay in play
+    // after it: what such a one remembers can be foreseen as those cards while the action is on offer.
+    private static final Set<String> FORESEEABLE_MEMORIES = Set.of("exert", "exhaust", "heal", "modifystrength");
+
+    // "Exert your minion to make that minion fierce": the memory the effect reads is filled by the cost, and can be
+    // foreseen as the minions that could exert (DefaultActionSource.addForeseenMemory).
+    private static void foreseeMemory(JSONObject definition, EffectAppender effectAppender, DefaultActionSource actionSource) {
+        if (FORESEEABLE_MEMORIES.contains(String.valueOf(definition.get("type")).toLowerCase())
+                && definition.get("memorize") instanceof String memory)
+            actionSource.addForeseenMemory(memory, effectAppender);
     }
 
     /**

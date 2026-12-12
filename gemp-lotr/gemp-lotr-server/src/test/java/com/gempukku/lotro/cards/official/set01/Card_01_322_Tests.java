@@ -190,4 +190,35 @@ public class Card_01_322_Tests
 		assertTrue(scn.GetFreepsDeckShuffleCount() > freepsShuffles);
 		assertTrue(scn.AwaitingFellowshipPhaseActions());
 	}
+
+	@Test
+	public void WithSamInPlayTheActionIsFlaggedAsDoingNothing() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var sam = scn.GetFreepsCard("sam");
+		var faithful = scn.GetFreepsCard("faithful");
+		scn.MoveCompanionsToTable(sam);
+
+		scn.StartGame();
+
+		var inn = scn.GetCurrentSite();
+		// The other Sam is in the deck, and cannot be played while a Sam is in play.
+		assertInZone(Zone.DECK, faithful);
+		assertTrue(scn.FreepsActionAvailable(inn));
+		assertEquals("effect", scn.FreepsActionNoEffect(inn));
+	}
+
+	@Test
+	public void WithNoSamInPlayTheActionIsNotFlagged() throws DecisionResultInvalidException, CardNotFoundException {
+		var scn = GetScenario();
+
+		var sam = scn.GetFreepsCard("sam");
+
+		scn.StartGame();
+
+		var inn = scn.GetCurrentSite();
+		assertInZone(Zone.DECK, sam);
+		assertTrue(scn.FreepsActionAvailable(inn));
+		assertEquals("false", scn.FreepsActionNoEffect(inn));
+	}
 }

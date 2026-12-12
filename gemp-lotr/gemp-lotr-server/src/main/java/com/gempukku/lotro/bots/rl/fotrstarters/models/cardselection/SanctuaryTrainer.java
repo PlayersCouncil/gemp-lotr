@@ -7,7 +7,7 @@ import com.gempukku.lotro.bots.rl.semanticaction.CardSelectionAction;
 import java.util.*;
 
 public class SanctuaryTrainer extends AbstractCardSelectionTrainer {
-    private static final String LAST_HEAL = "remaining heals: 1";
+    private static final String LAST_HEAL = "- 1 left";
 
     @Override
     protected String getTextTrigger() {
