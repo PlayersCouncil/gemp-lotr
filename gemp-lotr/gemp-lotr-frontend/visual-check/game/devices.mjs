@@ -65,8 +65,10 @@ async function open(browser, kind, device, recording, theme = 'classic') {
   await context.addCookies(
     [
       ['animation-speed', '4'],
-      // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+      // No pause between the steps of an answer, nor on the other side's assignments and skirmish (the Angular page's
+      // own settings; the legacy page has none)
       ['gempActionPause', '0'],
+      ['gempTablePause', 'false'],
       ['gempGameTheme', theme],
     ].map(([name, value]) => ({ name, value, domain: new URL(STUB_ORIGIN).hostname, path: '/gemp-lotr' })),
   );

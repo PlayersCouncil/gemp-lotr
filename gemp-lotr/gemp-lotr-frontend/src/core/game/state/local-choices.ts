@@ -50,6 +50,20 @@ export function decisionAnswered(model: GameModel): GameModel {
   return { ...model, decision: null, local: NO_CHOICES };
 }
 
+/**
+ * The decision answered, its answer on its way to the server: it waits no more, but what was chosen for it stays as
+ * the table draws it (the minions in the fights the player put them in) until the server's answer is shown
+ * (choicesDropped). Nothing offers or marks a card without a decision, so only the table's drawing stays.
+ */
+export function decisionSent(model: GameModel): GameModel {
+  return { ...model, decision: null };
+}
+
+/** The choices of an answer sent are drawn no more (unless a decision waits again: they are its own then). */
+export function choicesDropped(model: GameModel): GameModel {
+  return model.decision || model.local === NO_CHOICES ? model : { ...model, local: NO_CHOICES };
+}
+
 /** The character each minion goes to: the player's choice, else the server's assignment. */
 export function assignmentOf(model: GameModel, minionId: string): string | null {
   return model.local.assignments[minionId] ?? model.cards[minionId]?.assignedTo ?? null;

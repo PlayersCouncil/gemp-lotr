@@ -9,11 +9,14 @@ import {
   eventPauses,
   nextStep,
   NO_STEPS,
+  ownChoice,
   PacingContext,
   readingTime,
   speedFactor,
   StepState,
+  tableMove,
 } from './event-pacing';
+import { Decision } from '../protocol/game-events';
 
 const PLAYING: PacingContext = {
   animate: true,
@@ -22,6 +25,7 @@ const PLAYING: PacingContext = {
   bottom: 'alice',
   has: () => true,
   ownerOf: () => null,
+  own: null,
 };
 const REPLAY: PacingContext = { ...PLAYING, replay: true };
 
@@ -30,6 +34,9 @@ const step = (...messages: ScenarioMessage[]): GameEvent => ({
   type: 'S',
   scenario: { type: 'step', messages } as unknown as ScenarioStep,
 });
+
+/** How the specs write a pause before an event: | between steps, || the table pause. */
+const mark = (pause: ReturnType<typeof nextStep>['pause']) => (pause === 'table' ? '|| ' : pause ? '| ' : '');
 
 describe('event pacing', () => {
   it("plays out the opponent's card put into play, not the player's own, and nothing while the page opens", () => {
@@ -81,13 +88,16 @@ describe('event pacing', () => {
   });
 
   describe('the pause between steps', () => {
-    /** The events' types in order, with a | where the page pauses (the steps starting afresh, as an answer does). */
+    /**
+     * The events' types in order, with a | where the page pauses between steps and a || where it holds the table after
+     * the other side's assignments or skirmish (the steps starting afresh, as an answer does).
+     */
     function paced(events: readonly GameEvent[], context = PLAYING, state: StepState = NO_STEPS): string {
       const shown: string[] = [];
       for (const event of events) {
         const step = nextStep(event, context, state);
         state = step.state;
-        shown.push(`${step.pause ? '| ' : ''}${event.type}`);
+        shown.push(`${mark(step.pause)}${event.type}`);
       }
       return shown.join(' ');
     }
@@ -184,9 +194,124 @@ describe('event pacing', () => {
         nextStep(
           phase,
           { ...PLAYING, animate: false },
-          { opened: 'card', last: { type: 'PCIP', kind: 'card' }, touching: true },
+          { opened: 'card', last: { type: 'PCIP', kind: 'card' }, touching: true, held: false },
         ).state,
       ).toEqual(NO_STEPS);
+    });
+
+    describe("the table held after the other side's assignments or skirmish", () => {
+      const aa = (character: string, ...minions: string[]) =>
+        ({ type: 'AA', cardId: character, opposingCardIds: minions }) as GameEvent;
+      const ra = (character: string) => ({ type: 'RA', cardId: character, opposingCardIds: [] }) as GameEvent;
+      const ss = (character: string, ...minions: string[]) =>
+        ({ type: 'SS', cardId: character, opposingCardIds: minions }) as GameEvent;
+      const skirmishPhase = { type: 'GPC', phase: 'Skirmish' } as GameEvent;
+      const ended = { type: 'ES' } as GameEvent;
+      const decide = (type: Decision['type']) => ({ id: '1', participantId: 'alice', type, text: '', params: {} });
+      const mine = (own: PacingContext['own']): PacingContext => ({ ...PLAYING, own });
+
+      it("tells the player's own assignments and skirmish from anybody else's by what the player's answer chose", () => {
+        const own = ownChoice(decide('ASSIGN_MINIONS'), '10 20 21,11,12 22');
+        expect(own).toEqual({ assignments: { '20': '10', '21': '10', '22': '12' }, card: null });
+        expect(tableMove(aa('10', '20', '21'), mine(own))).toBe(false);
+        expect(tableMove(aa('12', '22'), mine(own))).toBe(false);
+        // The minions left over, assigned by the Shadow player after the player's own Done; any assignment in news
+        expect(tableMove(aa('11', '23'), mine(own))).toBe(true);
+        expect(tableMove(aa('10', '20'), PLAYING)).toBe(true);
+        // The skirmish chosen by a card selection of its character, or of a minion of a split skirmish
+        const chosen = ownChoice(decide('CARD_SELECTION'), '10');
+        expect(chosen).toEqual({ assignments: {}, card: '10' });
+        expect(tableMove(ss('10', '20'), mine(chosen))).toBe(false);
+        expect(tableMove(ss('11', '10'), mine(chosen))).toBe(false);
+        expect(tableMove(ss('11', '21'), mine(chosen))).toBe(true);
+        expect(tableMove(ss('10', '20'), mine(own))).toBe(true);
+        expect(tableMove(ss('10', '20'), PLAYING)).toBe(true);
+        // Nothing else lays the table out; nor does any other answer choose it
+        expect(tableMove(ra('10'), PLAYING)).toBe(false);
+        expect(tableMove(phase, PLAYING)).toBe(false);
+        expect(ownChoice(decide('CARD_SELECTION'), '10,11')).toBeNull();
+        expect(ownChoice(decide('CARD_ACTION_CHOICE'), '3')).toBeNull();
+      });
+
+      it('a bot: its assignments, a second, the skirmish it chose, a second, its first skirmish action', () => {
+        // (as the server sends them after the player's last pass of the assignment phase; AssignmentPhaseEffect,
+        // PlayoutSkirmishesGameProcess, SkirmishPhaseAction)
+        expect(
+          paced([
+            phase,
+            said,
+            said,
+            aa('10', '20'),
+            aa('11', '21', '22'),
+            said,
+            said,
+            ra('10'),
+            ss('10', '20'),
+            skirmishPhase,
+            stats,
+            said,
+            card('EP', 'bob'),
+            said,
+            decision,
+          ]),
+        ).toBe('GPC M M AA AA M M || RA SS GPC GS M || EP M D');
+      });
+
+      it("the player's own assignments and own choice of skirmish are shown at once, and nothing is held after them", () => {
+        const own = mine(ownChoice(decide('ASSIGN_MINIONS'), '10 20'));
+        expect(paced([said, aa('10', '20'), said, decision], own)).toBe('M AA M D');
+        // The Shadow player's leftover minions, after the player's own Done in the same answer: held
+        expect(paced([said, aa('10', '20'), said, aa('11', '21'), said, ra('10'), ss('10', '20')], own)).toBe(
+          'M AA M AA M || RA SS',
+        );
+        const chosen = mine(ownChoice(decide('CARD_SELECTION'), '10'));
+        expect(paced([said, ra('10'), ss('10', '20'), skirmishPhase, stats, card('EP', 'bob')], chosen)).toBe(
+          'M RA SS GPC GS | EP',
+        );
+      });
+
+      it('holds nothing before a decision: the player looks as long as they like there', () => {
+        expect(paced([said, ra('10'), ss('10', '20'), skirmishPhase, stats, decision, card('EP', 'bob')])).toBe(
+          'M RA SS GPC GS D EP',
+        );
+        expect(paced([said, aa('10', '20'), said, decision])).toBe('M AA M D');
+      });
+
+      it('skirmishes resolving one after another with nothing played: each is held a second', () => {
+        const resolved = { type: 'M', message: 'Skirmish resolved' } as GameEvent;
+        expect(
+          paced([
+            ra('10'),
+            ss('10', '20'),
+            skirmishPhase,
+            stats,
+            resolved,
+            wound,
+            stats,
+            ended,
+            stats,
+            said,
+            ra('11'),
+            ss('11', '21'),
+            skirmishPhase,
+            stats,
+            resolved,
+            ended,
+            stats,
+            phase,
+          ]),
+        ).toBe('RA SS GPC GS M || AT GS | ES GS M RA SS GPC GS M || ES GS GPC');
+      });
+
+      it('goes on across answers, and the assignment taken away waits for the skirmish that takes it', () => {
+        let state = nextStep(aa('10', '20'), PLAYING, NO_STEPS).state;
+        expect(state.held).toBe(true);
+        // An answer that ended there; the next brings the skirmish
+        expect(paced([said, ra('10'), ss('10', '20')], PLAYING, state)).toBe('M || RA SS');
+        // Without assignments laid out first, an assignment taken away goes with what took it, as before
+        state = nextStep(card('CA', 'bob'), PLAYING, NO_STEPS).state;
+        expect(paced([ra('10'), wound], PLAYING, state)).toBe('RA AT');
+      });
     });
 
     /** The events of an answer of the server (an exchange of a recording). */
@@ -196,17 +321,33 @@ describe('event pacing', () => {
 
     /**
      * A recorded answer of the server paced as the page paces it: with the cards the page has at each event (the
-     * game of every answer before it, then the answer's own events up to that one).
+     * game of every answer before it, then the answer's own events up to that one), and for the answer to the
+     * player's own answer of a decision what that answer chose (ownChoice). Several answers in a row are paced as one
+     * answer of news with their events, the decisions but the last left out: as another seat gets them when the
+     * player deciding them is a bot that answers at once.
      */
-    function answer(recording: string, exchange: number): string {
+    function answer(recording: string, which: number | readonly number[]): string {
       const { exchanges, participant } = readGameRecording(recording);
+      const several = typeof which !== 'number';
+      const answers = several ? which : [which];
+      const exchange = answers[0] ?? 0;
       let model: GameModel = emptyGame();
+      let decision: Decision | null = null;
       for (const before of exchanges.slice(0, exchange)) {
-        if (before.path === '/game/<id>') for (const event of eventsOf(before.body)) model = applyEvent(model, event);
+        if (before.path !== '/game/<id>') continue;
+        for (const event of eventsOf(before.body)) {
+          model = applyEvent(model, event);
+          if (event.type === 'D') decision = event.decision;
+        }
       }
+      const value = exchanges[exchange]?.params['decisionValue'];
+      const own = !several && decision && value !== undefined ? ownChoice(decision, value) : null;
+      const events = answers.flatMap((index, i) =>
+        eventsOf(exchanges[index]?.body ?? '').filter((event) => event.type !== 'D' || i === answers.length - 1),
+      );
       let state = NO_STEPS;
       const shown: string[] = [];
-      for (const event of eventsOf(exchanges[exchange]?.body ?? '')) {
+      for (const event of events) {
         const now = model;
         const step = nextStep(
           event,
@@ -215,11 +356,12 @@ describe('event pacing', () => {
             bottom: participant,
             has: (cardId) => now.cards[cardId] !== undefined,
             ownerOf: (cardId) => now.cards[cardId]?.owner ?? null,
+            own,
           },
           state,
         );
         state = step.state;
-        shown.push(`${step.pause ? '| ' : ''}${event.type}`);
+        shown.push(`${mark(step.pause)}${event.type}`);
         model = applyEvent(model, event);
       }
       return shown.join(' ');
@@ -235,6 +377,14 @@ describe('event pacing', () => {
       expect(answer('effects-skirmish', 11)).toBe('PCIP M GS | PP GS M TP M GPC GS M');
       // The player's own choice of skirmish and own skirmish event: shown at once
       expect(answer('skirmish-event', 14)).toBe('M RA SS GPC GS D');
+      // The player's own Done on the assignment (Gandalf's minion to Frodo, the other left over): shown at once, and
+      // the choice of skirmish asked right after it is not held back
+      expect(answer('minions-and-skirmish', 13)).toBe('M AA M D');
+      expect(answer('minions-and-skirmish', 14)).toBe('M RA SS GPC GS D');
+      // The same two answers as the other seat gets them when the Free Peoples player is a bot (its assignment, its
+      // choice of skirmish): the assignment held a second (the messages that come go with it), then the skirmish; the
+      // decision after it is not held
+      expect(answer('minions-and-skirmish', [13, 14])).toBe('M AA M M || RA SS GPC GS D');
       expect(answer('skirmish-event', 15)).toBe('M RCFP EP TP GS CAC M GS PCIP GS');
       // The player's own pass after Gimli's skirmish: the player's own triggers (the Dwarven Axe, Let Them Come!) go
       // with the click; the skirmish ends into the regroup phase; a card turned over

@@ -302,7 +302,10 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   panels are scrolled). `decision/decision-view.ts` is what a waiting decision shows (pure: the alert box's text,
   frame and buttons, how each card is offered, the dialogs) and `decision/GameDecisions` what each gesture does
   (choosing cards, a card's action or its menu, assigning minions, the buttons, Escape, the 200 ms bounce guard,
-  auto-accept, the deck reveal skipped). `clock/GameClocks` counts the player's clock and the decision's while a
+  auto-accept, the deck reveal skipped). An answer sent leaves the choices the table draws (the minions in the fights
+  the player put them in) drawn until the server's answer changes the fights or has been shown in full, or fails
+  (`GameSession`, `local-choices.ts` `decisionSent`): the cards never fall back to their rows meanwhile.
+  `clock/GameClocks` counts the player's clock and the decision's while a
   decision waits, with the legacy colour bands, pulses, expiry and alert sounds (`clock/timer-cues.ts`);
   `clock/GameAttention` flashes the tab's title and plays the decision sound. The sounds, title and navigation are
   the browser's: `core/platform/page-cues.ts`. `session/event-pacing.ts` says how long each event holds the page (the
@@ -318,8 +321,17 @@ and replays (G4). The hall opens games on it (`hallUi.js`), and the game history
   waits the pause. In a game it is not scaled by the animation speed; in a replay it is scaled as the replay's
   animations are (the speed setting and its Slower and Faster). It applies to a spectator too, and never while the
   whole game is applied; a scripted game's fixed settings (`GameSettings.fix`) do not include it, so a scripted game
-  plays at the player's own pause. At 0 the page plays exactly as the legacy page, with no timer of its own; the parity specs
-  and browser checks set it to 0. `table/GameCardInfo` adds the server's modifiers to the card
+  plays at the player's own pause. Apart from it, the table stays a second (`TABLE_PAUSE_MS`) with assignments the
+  player didn't just make laid out (the other side's, a bot's, the minions left over after the player's own Done, one
+  by a card or a rule), and again with a skirmish the player didn't just choose, before the next thing happens (the
+  skirmish chosen, a card played, the skirmish's end): `tableMove` tells them apart from the player's own by what the
+  player's answer chose (`ownChoice`: the assignments sent, the card chosen for "Choose next skirmish to resolve"),
+  as the events name nobody. The player's own Done and own choice of skirmish show at once and hold nothing; nothing
+  is held before a decision; skirmishes resolving one after another each get their second. It applies with the action
+  pause at 0; where both would come between the same two steps the longer is waited, not both; a replay scales it as
+  it scales the action pause. The cookie `gempTablePause=false` switches it off (not shown in the settings). At action
+  pause 0 with the table pause off the page plays exactly as the legacy page, with no timer of its own; the parity
+  specs and browser checks set both so. `table/GameCardInfo` adds the server's modifiers to the card
   information.
 - **Coming back (D10).** A reload, or opening the game again in the tab, shows the page exactly as it was: the
   server sends the game, and the tab's session storage keeps the rest per game: the choices not sent yet, the view's

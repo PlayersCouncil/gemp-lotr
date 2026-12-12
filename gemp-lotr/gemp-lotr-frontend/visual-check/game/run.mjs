@@ -161,8 +161,10 @@ function settingsCookies(server) {
   const { hostname } = new URL(server);
   return [
     { name: 'animation-speed', value: '4', domain: hostname, path: '/' },
-    // No pause between the steps of an answer (the Angular page's own setting; the legacy page has none)
+    // No pause between the steps of an answer, nor on the other side's assignments and skirmish (the Angular page's own
+    // settings; the legacy page has none)
     { name: 'gempActionPause', value: '0', domain: hostname, path: '/' },
+    { name: 'gempTablePause', value: 'false', domain: hostname, path: '/' },
     // The Angular page's theme (--theme): the legacy page reads no such cookie
     { name: 'gempGameTheme', value: options.theme, domain: hostname, path: '/' },
   ];

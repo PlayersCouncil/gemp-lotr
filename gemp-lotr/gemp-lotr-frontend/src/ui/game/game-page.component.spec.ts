@@ -261,10 +261,12 @@ describe('GamePageComponent', () => {
   });
 
   it('shows assignments and the skirmish in boxes of their own, and follows the game', async () => {
-    // Two steps in one answer below: the pause between them is the session's to test (read as the page opens)
+    // Two steps in one answer below: the pauses between them are the session's to test (read as the page opens)
     document.cookie = 'gempActionPause=0; path=/';
+    document.cookie = 'gempTablePause=false; path=/';
     const { el, news, text } = await open(state(TABLE + STATS));
     document.cookie = 'gempActionPause=; path=/; max-age=0';
+    document.cookie = 'gempTablePause=; path=/; max-age=0';
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('0');
     await news('<ge type="AA" cardId="6" otherCardIds="7"/><ge type="SS" cardId="1" otherCardIds="5"/>' + STATS);
     expect(el.style.getPropertyValue('--gd-game-fights')).toBe('2');
