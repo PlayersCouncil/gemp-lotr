@@ -34,7 +34,8 @@ import { continuedMessages, GameRestore } from './game-restore';
 
 /**
  * The events that change the fights the table draws (assignments made or taken away, a skirmish starting or ending):
- * the first of them in the answer to the player's own request ends the drawing of the choices sent with it.
+ * the first of them in the answer to the player's own request ends the drawing of the choices sent with it, as the
+ * events applied with it are shown.
  */
 const FIGHT_EVENTS: readonly GameEvent['type'][] = ['AA', 'RA', 'SS', 'ES'];
 
@@ -175,6 +176,16 @@ export class GameSession {
    * the server's, with nothing between. An answer that fails, or a game read again, drops them too.
    */
   private choicesSent = false;
+  /**
+   * Whether the server's answer to the choices sent has come: news that comes before it (a question for news already on
+   * its way when the player answered) doesn't end their drawing when it has been shown.
+   */
+  private sentAnswered = false;
+  /**
+   * Whether the answer to the choices sent has applied an event that changes the fights (FIGHT_EVENTS): the choices go
+   * when the page next stops (pump), with every event applied in the same pass (each character's assignment) shown.
+   */
+  private fightsShown = false;
   /** What runs once the queue is empty (asking for news). */
   private afterQueue: (() => void)[] = [];
   private holding = false;
@@ -248,6 +259,8 @@ export class GameSession {
     // answer is shown (choicesSent)
     this.state.update((model) => ({ ...decisionSent(model), scenario: scenarioAnswered(model.scenario) }));
     this.choicesSent = true;
+    this.sentAnswered = false;
+    this.fightsShown = false;
     this.save();
     const generation = this.generation;
     const choice = ownChoice(waiting.decision, value);
@@ -280,6 +293,7 @@ export class GameSession {
     this.afterQueue = [];
     // (the choices of an answer sent before go with the game they were for, as it is read again)
     this.choicesSent = false;
+    this.fightsShown = false;
     this.steps = NO_STEPS;
     this.lastStepAt = null;
     this.holding = false;
@@ -439,6 +453,7 @@ export class GameSession {
     // The player's own answer is a step of its own: what the other side does next waits the pause after it
     if (own !== false && animate) this.lastStepAt = Date.now();
     const mine = own !== false;
+    if (mine) this.sentAnswered = true;
     update.events.forEach((event, index) =>
       this.queue.push({
         event,
@@ -511,8 +526,8 @@ export class GameSession {
       if (!item.applied) {
         item.applied = true;
         this.apply(item.event);
-        // The server's fights take over from the player's drawing of them in the same moment
-        if (item.own && this.choicesSent && FIGHT_EVENTS.includes(item.event.type)) this.dropSentChoices();
+        // The server's fights take over from the player's drawing of them once this pass of events is applied
+        if (item.own && this.choicesSent && FIGHT_EVENTS.includes(item.event.type)) this.fightsShown = true;
       }
       const next = after[item.stage - before.length];
       if (next) {
@@ -523,8 +538,9 @@ export class GameSession {
       if (item.step || item.own) this.lastStepAt = Date.now();
       this.queue.shift();
       // The answer shown in full: the table is the server's
-      if (this.choicesSent && !this.queue.some((waiting) => waiting.own)) this.dropSentChoices();
+      if (this.choicesSent && this.sentAnswered && !this.queue.some((waiting) => waiting.own)) this.dropSentChoices();
     }
+    if (this.fightsShown) this.dropSentChoices();
     this.busy.set(false);
     const waiting = this.afterQueue;
     this.afterQueue = [];
@@ -536,6 +552,7 @@ export class GameSession {
   /** The choices of the answer sent are drawn no more: the table shows the game as the server has it. */
   private dropSentChoices(): void {
     this.choicesSent = false;
+    this.fightsShown = false;
     this.state.update(choicesDropped);
     this.save();
   }
@@ -555,6 +572,8 @@ export class GameSession {
 
   /** Holds the page for `duration` ms, drawing `animation` meanwhile (nothing for the action pause). */
   private hold(animation: GameAnimation | null, duration: number): void {
+    // (the page stops here: the fights the answer brought so far are shown, the choices sent with them go)
+    if (this.fightsShown) this.dropSentChoices();
     const token = ++this.holdToken;
     this.holding = true;
     this.busy.set(true);
