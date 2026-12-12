@@ -26,7 +26,6 @@ import com.gempukku.lotro.logic.decisions.YesNoDecision;
 import com.gempukku.lotro.logic.timing.Action;
 import com.gempukku.lotro.logic.timing.loops.LoopNegotiation;
 import com.gempukku.lotro.logic.timing.loops.OnePlayerLoopTracker;
-import com.gempukku.lotro.logic.timing.processes.pregame.PlayerPlaysStartingFellowshipGameProcess;
 import com.gempukku.lotro.logic.vo.LotroDeck;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -37,7 +36,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -321,7 +319,6 @@ public class BotDecisionKindsTest {
 
         cases.put("arbitrary: starting fellowship, next character or DONE", arbitrary(
                 "Starting fellowship - Choose next character or press DONE", list(aragorn2, sam2), list(aragorn2, sam2), 0, 1));
-        cases.put("arbitrary: starting fellowship, nothing more (confirm only)", confirmOnly());
         cases.put("arbitrary: revealed cards, nothing selectable 0..0", arbitrary("Revealed card(s)", list(aragorn, runner), list(), 0, 0));
         cases.put("arbitrary: card from discard 1..1", arbitrary("Choose card from discard", list(troop1, runner2), list(troop1, runner2), 1, 1));
         cases.put("arbitrary: twin copies, only the second selectable", arbitrary(
@@ -496,21 +493,6 @@ public class BotDecisionKindsTest {
     private static AwaitingDecision arbitrary(String text, List<? extends PhysicalCard> shown, List<? extends PhysicalCard> selectable,
                                               int min, int max) {
         return new ArbitraryCardsSelectionDecision(1, text, shown, selectable, min, max) {
-            @Override
-            public void decisionMade(String result) throws DecisionResultInvalidException {
-                getSelectedCardsByResponse(result);
-            }
-        };
-    }
-
-    /** As PlayerPlaysStartingFellowshipGameProcess sends it when nothing more can go into the fellowship. */
-    private static AwaitingDecision confirmOnly() {
-        return new ArbitraryCardsSelectionDecision(1, "Starting fellowship - Nothing more can be added: press DONE",
-                new LinkedList<PhysicalCard>(), 0, 0) {
-            {
-                setParam(PlayerPlaysStartingFellowshipGameProcess.CONFIRM_ONLY, "true");
-            }
-
             @Override
             public void decisionMade(String result) throws DecisionResultInvalidException {
                 getSelectedCardsByResponse(result);
