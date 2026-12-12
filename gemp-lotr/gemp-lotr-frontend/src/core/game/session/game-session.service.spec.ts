@@ -9,6 +9,8 @@ import { DURATIONS, TABLE_PAUSE_MS } from './event-pacing';
 import { PageLifetime } from '../../platform/page-lifetime.service';
 import { GameSession, POLL_DELAY_MS, problemFor } from './game-session.service';
 import { gameTable } from '../table/game-table';
+import { GameModel } from '../state/game-model';
+import { WritableSignal } from '@angular/core';
 import { sentForm } from '../../../testing/sent-form';
 
 const GAME = '/gemp-lotr-server/game/7';
@@ -421,6 +423,79 @@ describe('GameSession', () => {
       expect(fights()).toEqual([]);
     });
 
+    it('news asked for before Done and coming before the answer leaves them drawn until the answer comes', () => {
+      session.open('7');
+      backend.expectOne((r) => r.url === GAME).flush(state('1', TABLE + decision()));
+      // A question for news over the waiting decision (a scripted game's step read), still on its way at Done
+      session.refresh();
+      const news = backend.expectOne((r) => r.url === GAME && r.method === 'POST' && !sentForm(r).has('decisionId'));
+      session.assign('20', '10');
+      session.answer('10 20');
+      const answer = sent();
+      news.flush(update('2', '<ge type="TP" count="5"/>'));
+      expect(session.model().twilight).toBe(5);
+      expect(fights()).toEqual([['10', ['20']]]);
+      answer.flush(
+        update(
+          '3',
+          '<ge type="AA" cardId="10" otherCardIds="20"/>' +
+            decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>'),
+        ),
+      );
+      expect(session.model().local.assignments).toEqual({});
+      expect(fights()).toEqual([['10', ['20']]]);
+    });
+
+    it("two characters' assignments in one answer: never a moment with either's minion back in its row", () => {
+      session.open('7');
+      backend
+        .expectOne((r) => r.url === GAME)
+        .flush(
+          state(
+            '1',
+            TABLE +
+              '<ge type="PCIP" cardId="11" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
+              '<ge type="PCIP" cardId="21" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>' +
+              decision(
+                'ASSIGN_MINIONS',
+                '<parameter name="freeCharacters" value="10"/><parameter name="freeCharacters" value="11"/>' +
+                  '<parameter name="minions" value="20"/><parameter name="minions" value="21"/>',
+              ),
+          ),
+        );
+      session.assign('20', '10');
+      session.assign('21', '11');
+      expect(fights()).toEqual([
+        ['10', ['20']],
+        ['11', ['21']],
+      ]);
+      // Every state the model goes through from here on, as the table draws it
+      const model = (session as unknown as { state: WritableSignal<GameModel> }).state;
+      const update_ = model.update.bind(model);
+      const seen: unknown[] = [];
+      model.update = (apply) => {
+        update_(apply);
+        seen.push(fights());
+      };
+      session.answer('10 20,11 21');
+      sent().flush(
+        update(
+          '2',
+          '<ge type="M" message="alice assigns characters to skirmish"/>' +
+            '<ge type="AA" cardId="10" otherCardIds="20"/><ge type="AA" cardId="11" otherCardIds="21"/>' +
+            decision('CARD_SELECTION', '<parameter name="cardId" value="10"/>'),
+        ),
+      );
+      expect(session.model().local.assignments).toEqual({});
+      expect(seen.length).toBeGreaterThan(3);
+      for (const shown of seen) {
+        expect(shown).toEqual([
+          ['10', ['20']],
+          ['11', ['21']],
+        ]);
+      }
+    });
+
     it("a spectator has none: the table is the server's throughout", () => {
       session.open('7');
       backend
@@ -778,7 +853,8 @@ describe('GameSession', () => {
       const CARDS =
         '<ge type="PCIP" cardId="10" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
         '<ge type="PCIP" cardId="11" blueprintId="1_1" participantId="alice" zone="FREE_CHARACTERS"/>' +
-        '<ge type="PCIP" cardId="20" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>';
+        '<ge type="PCIP" cardId="20" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>' +
+        '<ge type="PCIP" cardId="21" blueprintId="1_2" participantId="bob" zone="SHADOW_CHARACTERS"/>';
 
       /** Opens the game with the seats and the cards known, and gets `events` as news. */
       function cardsNews(events: string) {
@@ -803,6 +879,57 @@ describe('GameSession', () => {
         expect(fight().event).toBe(false);
         vi.advanceTimersByTime(1);
         expect(fight()).toEqual({ assigned: null, skirmish: true, event: true });
+      });
+
+      // Ketura's game (2026-12-12): the human Shadow player passes the assignment phase; the bot, the Free Peoples
+      // player, assigns, chooses the first skirmish and plays its first skirmish event (AssignmentPhaseEffect,
+      // PlayoutSkirmishesGameProcess, SkirmishPhaseAction; the bot answers on its own thread, so its decisions come
+      // with the answer to the pass or with later news)
+      const botAssigns =
+        '<ge type="M" message="Start of ASSIGNMENT phase."/><ge type="GPC" phase="Assignment"/>' +
+        '<ge type="M" message="bob assigns characters to skirmish"/>' +
+        '<ge type="AA" cardId="10" otherCardIds="20"/><ge type="AA" cardId="11" otherCardIds="21"/>';
+      const botSkirmish = skirmish + '<ge type="GS"/>' + bobEvent + '<ge type="M" message="bob plays"/>';
+      const assignedTo = () => [session.model().cards['20']?.assignedTo, session.model().cards['21']?.assignedTo];
+
+      /** From the bot's assignments shown: a full second, the skirmish, a full second, the bot's card. */
+      function aSecondEach(fromAssignments = 0) {
+        expect(assignedTo()).toEqual(['10', '11']);
+        expect(fight().skirmish).toBe(false);
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - fromAssignments - 1);
+        expect(fight().skirmish).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight()).toEqual({ assigned: null, skirmish: true, event: false });
+        expect(assignedTo()).toEqual([null, '11']);
+        vi.advanceTimersByTime(TABLE_PAUSE_MS - 1);
+        expect(fight().event).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(fight().event).toBe(true);
+      }
+
+      function passing() {
+        settings().setActionPause(0);
+        session.open('7');
+        backend
+          .expectOne((r) => r.url === GAME && r.method === 'GET')
+          .flush(state('1', SEATS + CARDS + decision('CARD_ACTION_CHOICE', '')));
+        session.answer('');
+        return backend.expectOne((r) => r.url === GAME && r.method === 'POST' && sentForm(r).has('decisionId'));
+      }
+
+      it("the human Shadow player's pass, the bot's answer in it: its assignments at once, a second, the skirmish, a second, its card", () => {
+        passing().flush(update('9', botAssigns + botSkirmish + decision('CARD_ACTION_CHOICE', '')));
+        aSecondEach();
+        vi.advanceTimersByTime(DURATIONS.playEvent);
+        expect(session.model().decision).not.toBeNull();
+      });
+
+      it('the same in later news: the second counts from the assignments shown', () => {
+        passing().flush(update('9', '<ge type="M" message="alice passes"/>'));
+        expectPoll('9').flush(update('10', botAssigns));
+        // The skirmish comes with the next question for news, a moment later: it waits what is left of the second
+        expectPoll('10').flush(update('11', botSkirmish + decision('CARD_ACTION_CHOICE', '')));
+        aSecondEach(POLL_DELAY_MS);
       });
 
       it('with a longer action pause, that one: the two never add up', () => {
@@ -864,7 +991,7 @@ describe('GameSession', () => {
         session.faster();
         session.togglePlay();
         // (the cards fly in first, at twice the speed)
-        vi.advanceTimersByTime((3 * DURATIONS.putCardIntoPlay) / 2 + 10);
+        vi.advanceTimersByTime((4 * DURATIONS.putCardIntoPlay) / 2 + 10);
         expect(session.model().cards['20']?.assignedTo).toBe('10');
         vi.advanceTimersByTime(TABLE_PAUSE_MS / 2 - 60);
         expect(session.model().skirmish).toBeNull();
