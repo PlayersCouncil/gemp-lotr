@@ -56,7 +56,7 @@ public final class EffectForecast {
     public static final EffectForecast COUNTING = new EffectForecast(Verdict.NOTHING, true, Collections.emptySet(), true, false, false);
     /**
      * Will do nothing, on a ground that only the no-effect flag is judged by: a keyword given to cards that all have
-     * it already, a total lowered that is already at 0, a unique card played from a draw deck while its title is in
+     * it already, a total lowered in the archery phase while it is at 0, a unique card played from a draw deck while its title is in
      * play, a site liberated with none to liberate while the action is still on offer.  An offer is never withheld
      * on this ground (IdleOffers), and a choice or a prevention never takes it for an effect that is certain to do
      * nothing (isCertainToDoNothing): what is offered and asked stays as it is, and only the flag changes.
