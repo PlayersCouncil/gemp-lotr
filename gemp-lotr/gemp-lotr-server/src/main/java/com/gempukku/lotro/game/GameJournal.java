@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -101,6 +102,23 @@ public class GameJournal implements DecisionObserver {
     private String _divergence;
     /** While a decision is taking an answer: how many entries there were when it was given.  Otherwise -1. */
     private int _answeringAt = -1;
+    /** While a decision is taking an answer: the question as it was asked, before the answer could change it. */
+    private Asked _asked;
+
+    /**
+     * A decision as it stood when its answer was given.  Whatever the decision does on taking the answer happens
+     * before the answer is written down, and a decision may change in doing it (one that shares the collection its
+     * cards came from, which the effect then takes the chosen card out of): the record is of the question asked.
+     */
+    private record Asked(AwaitingDecision decision, String fingerprint, AwaitingDecisionType type,
+                         Map<String, String[]> parameters, String[] cards) {
+        static Asked of(AwaitingDecision decision) {
+            Map<String, String[]> parameters = new HashMap<>();
+            for (Map.Entry<String, String[]> parameter : decision.getDecisionParameters().entrySet())
+                parameters.put(parameter.getKey(), parameter.getValue() == null ? null : parameter.getValue().clone());
+            return new Asked(decision, GameJournal.fingerprint(decision), decision.getDecisionType(), parameters, arbitraryCards(decision));
+        }
+    }
 
     public GameJournal() {
         this(PlayerKeys.NAMES);
@@ -205,11 +223,16 @@ public class GameJournal implements DecisionObserver {
     @Override
     public void decisionAnswering(String playerId, AwaitingDecision decision) {
         _answeringAt = _entries.size();
+        _asked = decision == null ? null : Asked.of(decision);
     }
 
     @Override
     public void decisionAnswered(String playerId, AwaitingDecision decision, String answer) {
-        Entry entry = new Entry(Kind.ANSWER, _keys.keyOf(playerId), fingerprint(decision), stable(decision, answer == null ? "" : answer));
+        //(a decision the journal was not told was being answered is written down as it stands)
+        Asked asked = _asked != null && _asked.decision() == decision ? _asked : Asked.of(decision);
+        _asked = null;
+        Entry entry = new Entry(Kind.ANSWER, _keys.keyOf(playerId), asked.fingerprint(),
+                stable(asked.type(), asked.parameters(), asked.cards(), answer == null ? "" : answer));
         if (_answeringAt >= 0 && _answeringAt <= _entries.size())
             _entries.add(_answeringAt, entry);
         else
@@ -315,9 +338,13 @@ public class GameJournal implements DecisionObserver {
      * An answer that is not one of the decision's options is left as it is; the game will have refused it.
      */
     public static String stable(AwaitingDecision decision, String answer) {
-        Map<String, String[]> parameters = decision.getDecisionParameters();
+        return stable(decision.getDecisionType(), decision.getDecisionParameters(), arbitraryCards(decision), answer);
+    }
+
+    /** stable(), for a decision as it was asked: its kind, its parameters and its cards (see arbitraryCards). */
+    private static String stable(AwaitingDecisionType type, Map<String, String[]> parameters, String[] cards, String answer) {
         try {
-            switch (decision.getDecisionType()) {
+            switch (type) {
                 case CARD_ACTION_CHOICE -> {
                     if (answer.isEmpty())
                         return answer;
@@ -329,9 +356,8 @@ public class GameJournal implements DecisionObserver {
                     return index < 0 ? answer : parameters.get("blueprintId")[index] + PART + parameters.get("actionText")[index];
                 }
                 case ARBITRARY_CARDS -> {
-                    if (answer.isEmpty())
+                    if (answer.isEmpty() || cards == null)
                         return answer;
-                    String[] cards = arbitraryCards(decision);
                     List<String> chosen = new ArrayList<>();
                     for (String id : answer.split(",")) {
                         int index = indexOf(parameters.get("cardId"), id);

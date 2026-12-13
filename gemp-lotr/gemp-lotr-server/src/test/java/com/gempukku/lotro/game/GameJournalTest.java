@@ -2,6 +2,9 @@ package com.gempukku.lotro.game;
 
 import com.gempukku.lotro.common.Zone;
 import com.gempukku.lotro.logic.decisions.AwaitingDecision;
+import com.gempukku.lotro.logic.decisions.AwaitingDecisionType;
+import com.gempukku.lotro.scenario.ScenarioDefinition;
+import com.gempukku.lotro.scenario.ScenarioRunner;
 import com.gempukku.lotro.scenario.ScenarioTable;
 import com.gempukku.lotro.scenario.ScenarioTesting;
 import org.junit.Test;
@@ -258,5 +261,111 @@ public class GameJournalTest {
             @Override
             public void decisionMade(String result) { }
         }, "12 31,13 32"));
+    }
+
+    /**
+     * Barrows of Edoras (4_337) places the whole hand beneath the draw deck, asking for the cards one at a time.  Each
+     * card placed is taken out of what the rest of the questions offer, and the question just answered is one of them:
+     * the journal must still write down the question as it was asked and the card that was chosen.
+     */
+    @Test
+    public void CardsPlacedOnTheDeckOneAtATimeAreFollowedTheSameWay() throws Exception {
+        ScenarioDefinition def = com.gempukku.lotro.scenario.ScenarioParser.parse(ScenarioTesting.scenario("""
+                	setup: {
+                		startAt: {
+                			site: 3
+                		}
+                		freeps: {
+                			hand: servant1, servant2, swordarm, boromir
+                		}
+                	}
+                """).replace("1_323, 1_331, 1_340, 2_118", "1_323, 1_331, 4_337, 2_118"));
+        ScenarioTable first = new ScenarioTable(def, ScenarioTesting.library(), ScenarioTesting.format(def.format), ScenarioRunner.HUMAN, ScenarioRunner.OPPONENT);
+        first.Start();
+
+        AwaitingDecision actions = first.GetAwaitingDecision(first.P1());
+        assertEquals(AwaitingDecisionType.CARD_ACTION_CHOICE, actions.getDecisionType());
+        String[] texts = actions.getDecisionParameters().get("actionText");
+        String use = null;
+        for (int i = 0; i < texts.length; i++)
+            if (texts[i].contains("Barrows of Edoras"))
+                use = actions.getDecisionParameters().get("actionId")[i];
+        assertNotNull("Barrows of Edoras is on offer: " + List.of(texts), use);
+        first.PlayerDecided(first.P1(), use);
+
+        //Not always the first on offer, so that which card was chosen matters
+        int asked = 0;
+        AwaitingDecision placing = first.GetAwaitingDecision(first.P1());
+        while (placing != null && placing.getText().equals("Choose card to put beneath draw deck")) {
+            String[] cards = placing.getDecisionParameters().get("cardId");
+            first.PlayerDecided(first.P1(), cards[cards.length - 1]);
+            asked++;
+            placing = first.GetAwaitingDecision(first.P1());
+        }
+        assertTrue("The cards were asked for one at a time: " + asked, asked >= 3);
+        List<Integer> deck = ids(first.gameState().getDeck(first.P1()));
+
+        ScenarioTable second = new ScenarioTable(def, ScenarioTesting.library(), ScenarioTesting.format(def.format), ScenarioRunner.HUMAN, ScenarioRunner.OPPONENT);
+        second.Follow(first.Journal());
+        second.Start();
+        assertNull(second.FollowProblem());
+        assertEquals("The same cards went beneath the deck in the same order", deck, ids(second.gameState().getDeck(second.P1())));
+    }
+
+    /**
+     * Whatever a decision does on taking its answer, the journal writes down the question as it was asked and what
+     * was chosen from it: a decision that changes once answered must not change the record of it.
+     */
+    @Test
+    public void AnAnswerIsWrittenDownAsTheQuestionStoodWhenItWasAsked() throws Exception {
+        AwaitingDecision changing = new com.gempukku.lotro.logic.decisions.AbstractAwaitingDecision(1, "Choose card to put on top of deck", AwaitingDecisionType.ARBITRARY_CARDS) {
+            {
+                setParam("cardId", new String[]{"temp0", "temp1", "temp2"});
+                setParam("blueprintId", new String[]{"1_83", "1_116", "1_310"});
+                setParam("selectable", new String[]{"true", "true", "true"});
+            }
+
+            @Override
+            public void decisionMade(String result) {
+                //The chosen card taken out of what is offered
+                setParam("cardId", new String[]{"temp0", "temp1"});
+                setParam("blueprintId", new String[]{"1_83", "1_310"});
+                setParam("selectable", new String[]{"true", "true"});
+            }
+        };
+        String asked = GameJournal.fingerprint(changing);
+        String chosen = GameJournal.stable(changing, "temp1");
+        assertEquals("b1_116", chosen);
+
+        GameJournal journal = new GameJournal();
+        journal.decisionAnswering("p", changing);
+        changing.decisionMade("temp1");
+        journal.decisionAnswered("p", changing, "temp1");
+        GameJournal.Entry answer = journal.answers().getFirst();
+        assertEquals(asked, answer.detail());
+        assertEquals(chosen, answer.value());
+
+        //A decision the journal was not told was being answered is written down as it stands
+        GameJournal unannounced = new GameJournal();
+        unannounced.decisionAnswered("p", arbitrary("1_83", "1_116"), "temp1");
+        assertEquals("b1_116", unannounced.answers().getFirst().value());
+    }
+
+    /** A choice of cards goes on offering the cards it was made with, whatever becomes of the collection they came in. */
+    @Test
+    public void AChoiceOfCardsKeepsOfferingTheCardsItWasMadeWith() throws Exception {
+        List<PhysicalCard> cards = deck().subList(0, 3);
+        java.util.Set<PhysicalCard> offered = new java.util.HashSet<>(cards);
+        com.gempukku.lotro.logic.decisions.ArbitraryCardsSelectionDecision decision =
+                new com.gempukku.lotro.logic.decisions.ArbitraryCardsSelectionDecision(1, "Choose card to put on top of deck", offered, 1, 1) {
+                    @Override
+                    public void decisionMade(String result) { }
+                };
+        String asked = GameJournal.fingerprint(decision);
+        List<PhysicalCard> before = new ArrayList<>(decision.getPhysicalCards());
+        offered.remove(before.get(1));
+        assertEquals(before, new ArrayList<>(decision.getPhysicalCards()));
+        assertEquals(asked, GameJournal.fingerprint(decision));
+        assertEquals("c" + before.get(1).getCardId(), GameJournal.stable(decision, "temp1"));
     }
 }
