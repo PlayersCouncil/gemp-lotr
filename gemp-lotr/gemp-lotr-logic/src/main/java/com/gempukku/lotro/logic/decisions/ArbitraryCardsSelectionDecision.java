@@ -3,8 +3,10 @@ package com.gempukku.lotro.logic.decisions;
 import com.alibaba.fastjson2.JSONObject;
 import com.gempukku.lotro.game.PhysicalCard;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 
@@ -20,15 +22,19 @@ public abstract class ArbitraryCardsSelectionDecision extends AbstractAwaitingDe
 
     public ArbitraryCardsSelectionDecision(int id, String text, Collection<? extends PhysicalCard> physicalCards, Collection<? extends PhysicalCard> selectable, int minimum, int maximum) {
         super(id, text, AwaitingDecisionType.ARBITRARY_CARDS);
-        _physicalCards = physicalCards;
-        _selectable = selectable;
+        //Copies, in the order they were given: what is asked must not change once it has been asked.  The effects that
+        // ask for cards one at a time (PutCardsFromHandOnTopOfDeck and the like) take each card chosen out of the
+        // collection they asked with, and a decision that shared it would no longer say which card its "temp" IDs
+        // stood for by the time its answer was written down (GameJournal), nor what it had asked.
+        _physicalCards = Collections.unmodifiableList(new ArrayList<>(physicalCards));
+        _selectable = selectable == physicalCards ? _physicalCards : Collections.unmodifiableList(new ArrayList<>(selectable));
         _minimum = minimum;
         _maximum = maximum;
         setParam("min", String.valueOf(minimum));
         setParam("max", String.valueOf(maximum));
-        setParam("cardId", getCardIds(physicalCards));
-        setParam("blueprintId", getBlueprintIds(physicalCards));
-        setParam("selectable", getSelectable(physicalCards, selectable));
+        setParam("cardId", getCardIds(_physicalCards));
+        setParam("blueprintId", getBlueprintIds(_physicalCards));
+        setParam("selectable", getSelectable(_physicalCards, _selectable));
     }
 
     public ArbitraryCardsSelectionDecision(int id, String text, List<String> physicalCardIds, List<String> blueprintIds,
