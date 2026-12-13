@@ -4,7 +4,7 @@ import { Component, input } from '@angular/core';
 export const NO_IMAGE_LABEL = 'No image';
 
 /**
- * A card drawn without its picture (it has none, or it didn't load: CardPictures): a card face that says so, with the
+ * A card drawn without its picture (it has none, or it hasn't loaded yet: CardPictures, which keeps trying it): a card face that says so, with the
  * card's name where it is known and its blueprint ID, as text that can be selected and copied. Never the card back,
  * which would read as a face-down card. Put in the place of the card's `<img>`, with the image's class, so it is sized
  * and placed as the picture is; its text scales with it.
