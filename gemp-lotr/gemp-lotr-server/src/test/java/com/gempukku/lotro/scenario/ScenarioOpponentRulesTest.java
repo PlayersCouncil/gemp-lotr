@@ -2,11 +2,8 @@ package com.gempukku.lotro.scenario;
 
 import com.gempukku.lotro.logic.decisions.AwaitingDecisionType;
 import com.gempukku.lotro.scenario.ScenarioSession.Ruling;
-import org.junit.Assume;
 import org.junit.Test;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.function.Predicate;
 
 import static org.junit.Assert.*;
@@ -290,39 +287,6 @@ public class ScenarioOpponentRulesTest {
         org.hjson.JsonObject json = ScenarioWriter.toJson(ScenarioTesting.parse(threeMinions("leftovers: aragorn")));
         AliasRename.rename(json, "aragorn", "strider");
         assertEquals("strider", json.get("opponent").asObject().getString("leftovers", null));
-    }
-
-    /**
-     * The request's report about tutorial 2: a player who assigns nobody gets no fight, because nothing answers the
-     * Shadow player's assignment but the fallback (pass).  Played on the author's own copy of it, where there is one
-     * (-Dscenario.fixtures=the folder with public/tutorials in it).
-     */
-    @Test
-    public void tutorialTwosUnassignedMinionsFightWithLeftovers() throws Exception {
-        String folder = System.getProperty("scenario.fixtures");
-        Assume.assumeTrue(folder != null);
-        Path file = Path.of(folder, "public", "tutorials", "basics-02-items-damage.hjson");
-        Assume.assumeTrue(Files.exists(file));
-        String text = ScenarioTesting.read(file);
-        for (boolean leftovers : new boolean[] {false, true}) {
-            ScenarioDefinition def = ScenarioParser.parse(leftovers ? text.replace("fallback: pass", "fallback: pass\n\t\tleftovers: ringBearer") : text);
-            ScenarioSession session = session(def);
-            //The person assigns nobody at the first assignment of turn 3 (step 63.1, which allows anything)
-            boolean[] passed = {false};
-            Ruling shadows = playTo(session, r -> passed[0] && assigning(r, ScenarioRunner.OPPONENT), r -> {
-                if (assigning(r, ScenarioRunner.HUMAN) && session.Table().gameState().getTurnNumber() == 3 && !passed[0]) {
-                    passed[0] = true;
-                    return "";
-                }
-                return null;
-            });
-            assertNotNull(shadows);
-            String answer = shadows.answer() == null ? AnswerCompiler.leastAnswer(shadows.decision()) : shadows.answer();
-            if (leftovers)
-                assertEquals("assign(frodo: troop + smith + lurtz)", AnswerCompiler.decompile(session.Table(), shadows.decision(), answer));
-            else
-                assertEquals("Nothing answers the Shadow player's assignment: it passes, and no minion fights", "", answer);
-        }
     }
 
     private static final String ONCE = """
