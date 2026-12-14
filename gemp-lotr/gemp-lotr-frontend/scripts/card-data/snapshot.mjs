@@ -19,7 +19,7 @@ export const SNAPSHOT_DIR = resolve(FRONTEND_DIR, '.card-data');
  * The build of lotrtcg-card-data the app is built from: a commit of its main branch. Data of another layout
  * (version.json's schemaVersion) also needs SCHEMA_VERSION changed, and card-images.mjs, which reads it.
  */
-export const CARD_DATA_COMMIT = 'd85f32bd6627d4f736fecf047689f1164007d206';
+export const CARD_DATA_COMMIT = '53c7cbca3d4cf957acbb114b7fb015bf5e2cc79d';
 /** That build's data/ folder. GEMP_CARD_DATA_URL names another source (a file: URL for a checkout's data/ folder). */
 export const DEFAULT_SOURCE = `https://raw.githubusercontent.com/PlayersCouncil/lotrtcg-card-data/${CARD_DATA_COMMIT}/data/`;
 /** The card data's layout this build reads (version.json's schemaVersion). */

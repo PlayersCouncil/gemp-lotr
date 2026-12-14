@@ -193,6 +193,17 @@ const NOT_IN_GEMP = {
   wiki: '/Some_Dealer_Card_(0D1)',
   revs: [{ revision: 0, fields: {}, images: picture('EN/00/LOTR-EN00D001.0_card.jpg') }],
 };
+/**
+ * Printed as 18U58, the wiki's card and Gemp's 18_58; Gemp's blueprint for it is 17_35, the card as first laid out,
+ * never printed: the card itself under another Gemp ID, with no picture of its own.
+ */
+const SOLDIERS_CACHE = {
+  id: 'LOTR-EN18S058',
+  gemp_id: '18_58',
+  wiki: "/Soldier's_Cache_(18U58)",
+  revs: [{ revision: 0, fields: { title: "Soldier's Cache" }, images: picture('EN/18/LOTR-EN18S058.0_card.jpg') }],
+  alts: [{ gemp_id: '17_35' }],
+};
 const CARDS = [
   GIMLI,
   GIMLI_PROMO,
@@ -205,6 +216,7 @@ const CARDS = [
   DEPART_SILENTLY,
   UNPICTURED,
   NOT_IN_GEMP,
+  SOLDIERS_CACHE,
 ];
 
 describe('the card image table', () => {
@@ -340,7 +352,15 @@ describe('the card image table', () => {
     });
     // a reprint lotrtcg-card-data has no picture of is no more known there than any other copy
     expect(cards['0_15']).toEqual(cards['0_99']);
-    expect(built.report).toMatchObject({ records: 7, listedCopies: 3, namedPictures: 1, cardsPictures: 2 });
+    expect(built.report).toMatchObject({ records: 8, listedCopies: 3, namedPictures: 1, cardsPictures: 3 });
+  });
+
+  it('shows the card itself under another Gemp ID (an alt with no picture of its own) as the card', () => {
+    expect(built.table.cards['17_35']).toEqual({
+      image: 'EN/18/LOTR-EN18S058.0_card.jpg',
+      wiki: "Soldier's_Cache_(18U58)",
+    });
+    expect(built.report.noPicture).not.toContain('17_35');
   });
 
   it('has nothing for a wiki card Gemp does not have', () => {
