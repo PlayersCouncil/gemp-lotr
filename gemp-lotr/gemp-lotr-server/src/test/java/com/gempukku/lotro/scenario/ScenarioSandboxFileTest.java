@@ -109,7 +109,7 @@ public class ScenarioSandboxFileTest {
 
     @Test
     public void TheDefaultSandboxIsInTheWritersForm() throws Exception {
-        String shipped = Files.readString(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes/sandbox.hjson").toPath(), StandardCharsets.UTF_8);
+        String shipped = ScenarioTesting.read(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes/sandbox.hjson").toPath());
         ScenarioDefinition def = ScenarioParser.parse(shipped);
         assertEquals(shipped.strip(), ScenarioWriter.toHjson(def, ScenarioTesting.library()).strip());
     }

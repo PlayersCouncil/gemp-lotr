@@ -3,8 +3,6 @@ package com.gempukku.lotro.scenario;
 import org.junit.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 
 import static org.junit.Assert.*;
@@ -16,7 +14,7 @@ import static org.junit.Assert.*;
  */
 public class ScenarioDecipherPuzzlesTest {
     private static String file(String name) throws Exception {
-        return Files.readString(new File("src/test/resources/scenarios/puzzles/" + name).toPath(), StandardCharsets.UTF_8);
+        return ScenarioTesting.read(new File("src/test/resources/scenarios/puzzles/" + name).toPath());
     }
 
     private static ScenarioRunReport run(String text) throws Exception {

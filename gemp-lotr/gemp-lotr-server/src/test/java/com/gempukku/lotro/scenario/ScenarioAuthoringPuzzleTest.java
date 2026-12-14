@@ -316,7 +316,7 @@ public class ScenarioAuthoringPuzzleTest {
     private void openKeep() throws Exception {
         Files.createDirectories(new File(canon, "puzzles").toPath());
         Files.writeString(new File(canon, "puzzles/keep.hjson").toPath(),
-                Files.readString(new File("src/test/resources/scenarios/puzzles/10-defending-the-keep.hjson").toPath(), StandardCharsets.UTF_8),
+                ScenarioTesting.read(new File("src/test/resources/scenarios/puzzles/10-defending-the-keep.hjson").toPath()),
                 StandardCharsets.UTF_8);
         authoring.open(player, "decipher-10-defending-the-keep", true);
     }

@@ -9,8 +9,6 @@ import org.hjson.JsonValue;
 import org.junit.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,7 +22,7 @@ import static org.junit.Assert.*;
  */
 public class ScenarioTwoSidedTest {
     static ScenarioDefinition fixture(String name) throws Exception {
-        return ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/" + name + ".hjson").toPath(), StandardCharsets.UTF_8));
+        return ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/" + name + ".hjson").toPath()));
     }
 
     /** A 'when' as a step would have it. */
@@ -199,8 +197,7 @@ public class ScenarioTwoSidedTest {
     public void theShadowPlayersRestIsAssignedAsTheShadowPlayerHasIt() throws Exception {
         //The person, in the first seat, assigns both minions to the opponent's Ring-bearer on the opponent's turn: as
         // the Shadow player they may (the Free Peoples player's one-minion-each does not hold for them)
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/two-sided-first.hjson").toPath(),
-                StandardCharsets.UTF_8).replace("allow: assign(boromir: freca, oppFrodo: ravager)", "allow: assign(boromir: rest)"));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/two-sided-first.hjson").toPath()).replace("allow: assign(boromir: freca, oppFrodo: ravager)", "allow: assign(boromir: rest)"));
         ScenarioSession session = ScenarioOpponentRulesTest.session(def);
         Ruling ruling = ScenarioOpponentRulesTest.playTo(session, one -> at(one, "10"));
         assertEquals("assign(boromir: ravager + freca)", AnswerCompiler.decompile(session.Table(), ruling.decision(), ruling.answer()));
@@ -209,7 +206,7 @@ public class ScenarioTwoSidedTest {
     @Test
     public void theSandboxPlaysAsTheShadowPlayerFromEitherSeat() throws Exception {
         //The person in the second seat; the opponent sits in the first and is the Shadow player on the person's turns
-        String text = Files.readString(new File("src/test/resources/scenarios/two-sided-second.hjson").toPath(), StandardCharsets.UTF_8);
+        String text = ScenarioTesting.read(new File("src/test/resources/scenarios/two-sided-second.hjson").toPath());
         String orders = text.substring(text.indexOf("\t\torders: ["), text.indexOf("\t\t]\n\t}\n\tsetup") + 4);
         ScenarioDefinition def = ScenarioParser.parse(text.replace(orders, "").replace("fallback: pass", "fallback: sandbox"));
         ScenarioSession session = ScenarioOpponentRulesTest.session(def);
@@ -331,7 +328,7 @@ public class ScenarioTwoSidedTest {
 
     @Test
     public void aMistakenRoleIsLeftOutWhenTheFileIsOpenedWithItsMistakes() throws Exception {
-        String text = Files.readString(new File("src/test/resources/scenarios/two-sided-first.hjson").toPath(), StandardCharsets.UTF_8)
+        String text = ScenarioTesting.read(new File("src/test/resources/scenarios/two-sided-first.hjson").toPath())
                 .replace("when: human, assign, as(freeps), turn(1)", "when: human, assign, as(both), turn(1)")
                 .replace("\t\t\tshadow: maneuver, archery, assignment, regroup", "\t\t\tshadow: maneuver, archery, assignment, regroup\n\t\t\thuman: shadow");
         ScenarioSalvage.Result read = ScenarioSalvage.read(text, def -> ScenarioValidator.validate(def, ScenarioTesting.library()));

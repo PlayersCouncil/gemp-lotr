@@ -1814,7 +1814,7 @@ public class ScenarioAuthoringTest {
     private void openTwoSkirmishes() throws Exception {
         Files.createDirectories(new File(canon, "tutorials").toPath());
         Files.writeString(new File(canon, "tutorials/two-skirmishes.hjson").toPath(),
-                Files.readString(new File("src/test/resources/scenarios/two-skirmishes.hjson").toPath(), StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+                ScenarioTesting.read(new File("src/test/resources/scenarios/two-skirmishes.hjson").toPath()), StandardCharsets.UTF_8);
         authoring.open(player, "two-skirmishes", true);
     }
 

@@ -7,8 +7,6 @@ import org.junit.AfterClass;
 import org.junit.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +35,7 @@ public class ScenarioSandboxTest {
     }
 
     static ScenarioDefinition sandbox() throws Exception {
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(
-                new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes/sandbox.hjson").toPath(), StandardCharsets.UTF_8));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes/sandbox.hjson").toPath()));
         def.opponentDelayMs = 0;
         return def;
     }
