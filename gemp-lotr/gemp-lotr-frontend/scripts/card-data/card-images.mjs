@@ -9,7 +9,8 @@
 //   3. a copy lotrtcg-card-data knows by the copy's own ID (the `gemp_id` of a reprint's record, or of one of a
 //      card's `alts`): that printing's picture and page;
 //   4. a copy (blueprintMapping.txt) that names its own picture there: that picture, its card's wiki page;
-//   5. any other copy: its card's picture and page;
+//   5. any other copy: its card's picture and page. An `alts` entry with no picture of its own is such a copy: the
+//      card itself under another Gemp ID (Soldier's Cache is the wiki's and Gemp's 18_58, and Gemp's 17_35);
 //   6. a card of a set whose pictures are named by the tree's rule alone (GEMP_IMAGES.conventionalSets): that name;
 //   7. anything else Gemp defines: no picture. The client draws such a card as a "no image" card with its name, and
 //      the build lists them.
@@ -256,16 +257,25 @@ export function buildCardImages({ cards, locations, definitions, copies, gemp })
       list(card.gemp_id, pictureOf(card.revs[0].images, card.id), wikiPath, card.id);
     }
   }
+  /** The card itself under another Gemp ID: an `alts` entry with no picture, a copy (step 5) of its card. */
+  const sameCard = [];
+  const mapped = new Set(copies.map(({ copy }) => copy));
   for (const card of cards) {
     for (const alt of card.alts ?? []) {
-      if (alt.gemp_id) {
-        const what = `${alt.id} (${alt.gemp_id})`;
-        list(alt.gemp_id, pictureOf(alt.images, what), alt.wiki ?? card.wiki, what);
+      if (!alt.gemp_id) {
+        continue;
+      }
+      const what = `${alt.id ?? card.id} (${alt.gemp_id})`;
+      const image = pictureOf(alt.images, what);
+      if (image) {
+        list(alt.gemp_id, image, alt.wiki ?? card.wiki, what);
+      } else if (card.gemp_id && !mapped.has(alt.gemp_id)) {
+        sameCard.push({ copy: alt.gemp_id, card: card.gemp_id, picture: null });
       }
     }
   }
 
-  for (const { copy, card, picture: named } of copies) {
+  for (const { copy, card, picture: named } of [...copies, ...sameCard]) {
     if (ownIds.has(copy)) {
       report.notes.push(
         `${copy}: mapped to ${card} but also a card of its own in lotrtcg-card-data; the mapping is ignored`,
