@@ -226,22 +226,24 @@ Differences are written to `report-game-phone` (the view before and after, and t
 
 ## Tutorials (scripted games)
 
-`npm run check:game:tutorial` (`tutorial.mjs`, on a game check server of its own, as the undo check) plays the
-tutorials that ship with the server (`gemp-lotr-cards/.../scenarios/tutorials`) on the Angular game page. A tutorial
-is started with `POST /scenarios/start` by `GamePlayer0` alone: the opponent is played by the server's script. The
+`npm run check:game:tutorial` (`tutorial.mjs`, on a game check server of its own, as the undo check) plays scripted
+games on the Angular game page: scenarios the checks bring with them (below), never the ones that ship with the server
+(`gemp-lotr-cards/.../scenarios`), which are Ketura's and change as they are written. A scenario is started with
+`POST /scenarios/start` by `GamePlayer0` alone: the opponent is played by the server's script. The
 check follows the bubbles as a player would (`follow`): the bubble's Next, the choice of the guided path (`help`), a
 click on what is outlined as next (on the part of it that shows, if something covers its centre), a right click on
 the card a message waits to have opened and Escape to close it, and, where a step takes any answer, the first card
-or button the game offers (an assignment: each minion to a companion of its own, then Done). Each check plays its own
-game:
+or button the game offers (an assignment: each minion to a companion of its own, then Done). A game played through
+fails if it gets stuck (saying the decision's text and the bubble's, with the server's step in
+`<check>-<theme>-stuck-step.json`), if the page logs an error, or if it ends any other way than its scenario says. On
+the way: while a message with Next is up nothing is outlined as next; the opponent is shown under the scenario's name,
+never "~Scenario"; the bubble stays in the window and off what is to be clicked; what is outlined as next is what lies
+at the outline's centre. Each check plays its own game.
 
-- **t1**: tutorial 1 (`basics-01`) played through to the end panel "Complete". It fails if it gets stuck (saying the
-  decision's text and the bubble's, with the server's step in `t1-<theme>-stuck-step.json`), if the page logs an
-  error, or if it ends any other way. On the way: while a message with Next is up nothing is outlined as next; the
-  opponent is shown under the scenario's name, never "~Scenario"; the bubble stays in the window and off what is to
-  be clicked; what is outlined as next is what lies at the outline's centre. The end panel's "Report it" link names
-  the game's replay.
-- **t2**: tutorial 2 (`basics-02-items-damage`) the same way.
+The checks of the page itself play `PAGE` (`tutorial-scenarios.mjs`): five messages read with Next over a decision with
+Pass, a step that takes Gandalf and not Aragorn (whom the game offers too), a message after it, and a step that ends
+the game complete.
+
 - **refuse**: while a message is read, Pass is refused: the buttons under it shake (`data-nudge`) and nothing is sent;
   later, while a step is answered, a card the game would take but the step doesn't (`data-scenario="notnow"`) shows
   its hint beside it, and no decision is sent (the page's requests are watched).
@@ -254,12 +256,13 @@ game:
   anyway" takes it away.
 - **phone**: the modern theme on a phone (`device-profiles.mjs` `phone`) shows only the "cannot be played on mobile
   devices" panel (no message, menu or outline), whose button leads to the Game Hall.
-- **replay**: the replay of a finished tutorial 1 game (this run's t1 game, or one it plays itself; its id from the
-  end panel's link, else from the server's thanks in the chat) shows its messages one after another as it plays,
-  with no buttons, and no scenario menu.
+- **replay**: the game played through to "Complete", whose end panel's "Report it" link names the game's replay; the
+  replay (its id from that link, else from the server's thanks in the chat) shows its messages one after another as
+  it plays, with no buttons, and no scenario menu.
 
-The checks below bring their own scenarios (`tutorial-scenarios.mjs`: the engine's test fixtures, given the `allow`s a
-person needs where the runner gives an `answer`): the check server has only the shipped ones, which are not added to.
+The checks below bring the engine's test fixtures (`tutorial-scenarios.mjs`, given the `allow`s a person needs where
+the runner gives an `answer`). Every scenario a check brings, `PAGE` too, is the check's own: the check server has
+only the shipped ones, which are not added to.
 Each is written as the player's own scenario with the authoring calls every server has (`scenarios/author/open` with
 `new=true` and an id starting `check-tutorial-`, `edit`, `save`, `close`), started as a player starts one, and its
 file deleted afterwards (from the server's scenarios folder, which is one on this machine: `check-server.mjs`,
@@ -284,9 +287,9 @@ plays as a player's game: no authoring panel, and "Back to checkpoint" starts it
 Every check runs in both themes (`--theme classic` or `--theme modern` for one), phone in the modern theme only.
 
 ```
-npm run check:game:tutorial                                    every check in both themes (about 6 minutes)
-npm run check:game:tutorial -- --only t1,refuse --theme modern
-npm run check:game:tutorial -- --only t2 --verbose             every move as it is made
+npm run check:game:tutorial                                    every check in both themes (about 4 minutes)
+npm run check:game:tutorial -- --only refuse,bubble --theme modern
+npm run check:game:tutorial -- --only two-sided --verbose      every move as it is made
 ```
 
 Each of these checks (undo, tutorial, sandbox, puzzle, authoring) starts a game check server, runs on it and stops it
@@ -297,7 +300,7 @@ again on one server, keep one up and run the script itself:
 
 ```
 npm run check:game -- --only start --sizes 1366x768 --keep     a game check server, kept up
-node game/tutorial.mjs --only t2 --verbose
+node game/tutorial.mjs --only two-sided --verbose
 npm run check:game:down
 ```
 

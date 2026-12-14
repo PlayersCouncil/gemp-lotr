@@ -6,7 +6,7 @@
 // folder, with a text file per check (what it found and every move it made).
 //
 //   npm run check:game:tutorial                                    every check, in both themes
-//   npm run check:game:tutorial -- --only t1,refuse --theme modern --out report-tutorial
+//   npm run check:game:tutorial -- --only refuse,bubble --theme modern --out report-tutorial
 //
 // To run it again and again on one server: `npm run check:game -- --only start --sizes 1366x768 --keep`, then
 // `node game/tutorial.mjs` with the same options, then `npm run check:game:down`.
@@ -23,7 +23,7 @@ import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
 import { parseGameXml } from './protocol.mjs';
-import { LEFT_OUT, REAL_OPENING, TWO_SIDED_FIRST, TWO_SIDED_SECOND } from './tutorial-scenarios.mjs';
+import { LEFT_OUT, PAGE, REAL_OPENING, TWO_SIDED_FIRST, TWO_SIDED_SECOND } from './tutorial-scenarios.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
@@ -41,12 +41,9 @@ const VERBOSE = process.argv.includes('--verbose');
 /** For `play`: the scenario to play through (an id `scenarios/start` takes, a player's own as `<player>/<id>`). */
 const SCENARIO = argument('scenario', null);
 
-/** The tutorials the checks play (the server's `scenarios/tutorials/*.hjson`), by the id `scenarios/start` takes. */
-const TUTORIAL_1 = 'basics-01';
-const TUTORIAL_2 = 'basics-02-items-damage';
 // Where Leave and a way back lead: the hall, which is the Angular page now and was hall.html
 const HALL_PAGE = /\/gemp-lotr\/(ng\/hall|hall\.html)/;
-/** Tutorial 1's one choice: `help` is the guided path, `plan` leaves the player to it. */
+/** Of a choice a scenario offers, the guided path: `help` (`plan` leaves the player to it). */
 const GUIDED = 'help';
 /** Where the server keeps its scenarios, when it runs on this machine (a scenario a check brought is deleted there). */
 const DATA = SCENARIOS_DIR;
@@ -652,9 +649,6 @@ function expectComplete(result, problems) {
   }
 }
 
-/** The finished tutorial 1 game of each theme (its replay's id), for the replay check. */
-const finished = {};
-
 /** The replay's id in a link's address (the feedback form's, which carries it in its query string), or null. */
 function replayIdIn(href, player) {
   if (!href) return null;
@@ -779,20 +773,6 @@ function ownSide(seat, problems, sides) {
 }
 
 const CHECKS = {
-  /** Tutorial 1 played through on the guided path to "Complete". */
-  async t1(table, problems) {
-    await playThrough(table, problems, TUTORIAL_1);
-    const { href, replayId } = await replayIdFromPanel(table.seat);
-    const said = await replayIdFromChat(table.seat);
-    if (!replayId) {
-      problems.push(
-        `the end panel has no "Report it" link naming the replay (${href ? `its link: ${href}` : 'no link'})` +
-          `${said ? `, though the server's thanks in the chat names ${said}` : ''}`,
-      );
-    }
-    if (replayId ?? said) finished[table.theme] = replayId ?? said;
-  },
-
   /**
    * Any scenario the player can start (`--scenario <id>`), played through the same way to its end panel, whatever it
    * says: for looking at one that has no check of its own.
@@ -803,11 +783,6 @@ const CHECKS = {
     table.note = `${table.note}; ended "${result.end?.heading}": ${short(result.end?.panelText, 160)}`;
   },
 
-  /** Tutorial 2 played through the same way. */
-  async t2(table, problems) {
-    await playThrough(table, problems, TUTORIAL_2);
-  },
-
   /**
    * A click the step doesn't take: while a message is read, the buttons under it shake and nothing is sent; while
    * the step is answered, a card the game would take but the step doesn't (`notnow`) shows why, by the card, and
@@ -816,7 +791,7 @@ const CHECKS = {
   async refuse(table, problems) {
     const { seat, who } = table;
     const page = seat.page;
-    const game = await startTutorial(who, TUTORIAL_1);
+    const game = await startTutorial(who, await bring(table, 'page', PAGE));
     table.gameId = game.gameId;
     await page.goto(`${server}${ui.path}?gameId=${game.gameId}`);
     const first = await seat.firstMessage();
@@ -851,7 +826,7 @@ const CHECKS = {
       opponentName: game.info?.opponentName,
       stop: (st) => !st.next && st.choices.length === 0 && !st.info && st.notnow > 0,
     });
-    if (!stopped) throw new Error('tutorial 1 ended without a card the step does not take');
+    if (!stopped) throw new Error('the scenario ended without a card the step does not take');
     table.note = `refused card at "${short(stopped.decision, 50)}"`;
     const card = page.locator('[data-scenario="notnow"]').first();
     const cardBox = await card.boundingBox();
@@ -887,7 +862,7 @@ const CHECKS = {
   async bubble(table, problems) {
     const { seat, who } = table;
     const page = seat.page;
-    const game = await startTutorial(who, TUTORIAL_1);
+    const game = await startTutorial(who, await bring(table, 'page', PAGE));
     table.gameId = game.gameId;
     await page.goto(`${server}${ui.path}?gameId=${game.gameId}`);
     const first = await seat.firstMessage();
@@ -983,7 +958,7 @@ const CHECKS = {
       opponentName: game.info?.opponentName,
       stop: (st) => st.bubble?.placed && !st.next && !st.choices.length && st.nextOutlines.length > 0 && !st.info,
     });
-    if (!stopped) throw new Error('tutorial 1 ended without a message over a step to answer');
+    if (!stopped) throw new Error('the scenario ended without a message over a step to answer');
     const answering = await seat.read();
     await page.locator(ui.bubbleFold).click();
     // (a bubble that folds moves for a moment: its head is taken hold of where it comes to rest)
@@ -1018,7 +993,7 @@ const CHECKS = {
   async menu(table, problems) {
     const { seat, who } = table;
     const page = seat.page;
-    const game = await startTutorial(who, TUTORIAL_1);
+    const game = await startTutorial(who, await bring(table, 'page', PAGE));
     table.gameId = game.gameId;
     await page.goto(`${server}${ui.path}?gameId=${game.gameId}`);
     await seat.firstMessage();
@@ -1081,7 +1056,7 @@ const CHECKS = {
   async small(table, problems) {
     const { seat, who } = table;
     const page = seat.page;
-    const game = await startTutorial(who, TUTORIAL_1);
+    const game = await startTutorial(who, await bring(table, 'page', PAGE));
     table.gameId = game.gameId;
     await page.setViewportSize({ width: 1000, height: 600 });
     await page.goto(`${server}${ui.path}?gameId=${game.gameId}`);
@@ -1116,7 +1091,7 @@ const CHECKS = {
   async phone(table, problems) {
     const { seat, who } = table;
     const page = seat.page;
-    const game = await startTutorial(who, TUTORIAL_1);
+    const game = await startTutorial(who, await bring(table, 'page', PAGE));
     table.gameId = game.gameId;
     await page.goto(`${server}${ui.path}?gameId=${game.gameId}`);
     await until(async () => (await seat.read()).panel, 'a panel', 20000).catch(() => undefined);
@@ -1142,25 +1117,24 @@ const CHECKS = {
   },
 
   /**
-   * The replay of a finished tutorial 1 game (this run's t1 game, or one played here): its messages come up in turn
-   * as it plays, with no buttons, and there is no scenario menu.
+   * A scenario played through to "Complete", whose end panel's "Report it" link names the game's replay; and that
+   * replay: its messages come up in turn as it plays, with no buttons, and there is no scenario menu.
    */
   async replay(table, problems) {
-    const { seat, who } = table;
+    const { seat } = table;
     const page = seat.page;
-    let replayId = finished[table.theme];
-    let from = 'the t1 game of this run';
-    if (!replayId) {
-      await playThrough(table, problems, TUTORIAL_1);
-      from = 'a tutorial 1 game played here';
-      replayId = (await replayIdFromPanel(seat)).replayId;
-      if (!replayId) {
-        // (t1 says when the end panel lacks the link; the server's thanks in the chat names the same replay)
-        replayId = await replayIdFromChat(seat);
-        from += ', its replay named in the chat';
-      }
-      if (!replayId) throw new Error('neither the end panel nor the chat names the replay');
+    await playThrough(table, problems, await bring(table, 'page', PAGE));
+    const { href, replayId: linked } = await replayIdFromPanel(seat);
+    const said = await replayIdFromChat(seat);
+    if (!linked) {
+      problems.push(
+        `the end panel has no "Report it" link naming the replay (${href ? `its link: ${href}` : 'no link'})` +
+          `${said ? `, though the server's thanks in the chat names ${said}` : ''}`,
+      );
     }
+    const replayId = linked ?? said;
+    const from = linked ? 'the end panel' : 'the chat';
+    if (!replayId) throw new Error('neither the end panel nor the chat names the replay');
     if (!replayId.startsWith(`${seat.player}$`)) problems.push(`the replay id is ${replayId}`);
     await page.goto(`${server}${ui.path}?replayId=${encodeURIComponent(replayId)}`);
     await page.locator(ui.replayPlay).waitFor({ timeout: 20000 });

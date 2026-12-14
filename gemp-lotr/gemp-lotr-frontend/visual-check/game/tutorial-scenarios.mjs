@@ -1,11 +1,60 @@
 // The scenarios the tutorial checks bring with them (tutorial.mjs `bring`): the check server has only the ones that
-// ship with the game, which are Ketura's and are not added to for a check. Each is the file a scenario would be, as
-// an object (the authoring service takes its parts as JSON). They are the engine's test fixtures
-// (gemp-lotr-server/src/test/resources/scenarios), which were written for the headless runner, with what a person
-// playing them on the page needs:
+// ship with the game, which are Ketura's and are not added to for a check, nor played by one. Each is the file a
+// scenario would be, as an object (the authoring service takes its parts as JSON). PAGE is the checks' own; the rest
+// are the engine's test fixtures (gemp-lotr-server/src/test/resources/scenarios), which were written for the headless
+// runner, with what a person playing them on the page needs:
 // - every step of the person's that has an `answer` and no `allow` is given the allow of its answer: without one the
 //   page takes any click there, and anything but the answer leaves the script (the runner always gives the answer);
 // - a skirmish's message outlines `ui:skirmish:selfStrength`, the person's own side of it by the role they play.
+
+/**
+ * What the checks of the page itself play (refuse, bubble, menu, small, phone, replay): a first step of five messages
+ * read with Next over a decision with Pass, that takes Gandalf and not Aragorn, which the game offers too; a message
+ * after it; and a step that ends the game complete.
+ */
+export const PAGE = {
+  title: 'The scripted game page',
+  format: 'scenario',
+  cards: {
+    freeps: { frodo: '10_121', gandalf: '0_64', aragorn: '4_109' },
+    shadow: { oppFrodo: '10_121' },
+  },
+  ringBearer: { freeps: 'frodo', shadow: 'oppFrodo' },
+  sites: { freeps: '1_323, 1_331, 1_340, 2_118', shadow: '1_323, 1_331, 1_340, 2_118' },
+  options: { autoPass: true },
+  opponent: { fallback: 'pass' },
+  setup: { freeps: { hand: 'gandalf, aragorn' } },
+  steps: [
+    {
+      id: 'reading',
+      when: 'human, action, phase(fellowship), turn(1)',
+      messages: [
+        'The first of five messages.',
+        'The second, read on with Space.',
+        'The third, read on with Escape.',
+        'The fourth: the bubble can be dragged by its head, and folded.',
+        {
+          text: 'The last: play Gandalf.  Aragorn is in your hand too, but this step does not take him.',
+          anchor: 'card:gandalf',
+          highlight: 'card:gandalf',
+        },
+      ],
+      allow: 'play(gandalf)',
+    },
+    {
+      id: 'answered',
+      when: 'human, action, phase(fellowship), turn(1)',
+      messages: [{ text: 'Gandalf is in play.  Now Aragorn.', anchor: 'card:aragorn', highlight: 'card:aragorn' }],
+      allow: 'play(aragorn)',
+    },
+    {
+      when: 'human, action, phase(fellowship), turn(1)',
+      messages: ['Both are in play.  Pass, and the game is over.'],
+      allow: 'pass',
+      end: 'complete',
+    },
+  ],
+};
 
 /** Two-sided, the person in the first seat: Free Peoples on turns 1, 3, 5, Shadow on 2, 4, 6 (two-sided-first). */
 export const TWO_SIDED_FIRST = {
