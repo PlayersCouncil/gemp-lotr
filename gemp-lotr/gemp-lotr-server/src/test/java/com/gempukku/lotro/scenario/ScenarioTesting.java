@@ -5,6 +5,11 @@ import com.gempukku.lotro.game.CardNotFoundException;
 import com.gempukku.lotro.game.LotroCardBlueprintLibrary;
 import com.gempukku.lotro.game.LotroFormat;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * What the scenario tests have in common: the one card library the whole suite shares, and a small scenario to
  * start from.
@@ -18,6 +23,14 @@ public final class ScenarioTesting {
 
     public static LotroFormat format(String code) throws CardNotFoundException {
         return VirtualTableScenario.FindFormat(code);
+    }
+
+    /**
+     * A scenario file's text, its lines ended by \n: the tests change a file's text by searching it for lines of it,
+     * written with \n, and a Windows checkout (core.autocrlf) ends them with \r\n.
+     */
+    public static String read(Path file) throws IOException {
+        return Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
     /** The test rig keeps its card library to itself and its subclasses. */

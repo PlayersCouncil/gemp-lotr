@@ -9,8 +9,6 @@ import org.junit.AfterClass;
 import org.junit.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -35,7 +33,7 @@ public class ScenarioFlipTableTest {
     }
 
     private static String file() throws Exception {
-        return Files.readString(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes/sandbox.hjson").toPath(), StandardCharsets.UTF_8);
+        return ScenarioTesting.read(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes/sandbox.hjson").toPath());
     }
 
     private static ScenarioDefinition sandbox(String otherSeat) throws Exception {

@@ -128,7 +128,7 @@ public class ScenarioAuthoringTwoSidedTest {
     }
 
     private static String fixture(String name) throws Exception {
-        return Files.readString(new File("src/test/resources/scenarios/" + name + ".hjson").toPath(), StandardCharsets.UTF_8);
+        return ScenarioTesting.read(new File("src/test/resources/scenarios/" + name + ".hjson").toPath());
     }
 
     /** The first two-sided fixture as far as the pause before the person's assignment on the opponent's turn. */

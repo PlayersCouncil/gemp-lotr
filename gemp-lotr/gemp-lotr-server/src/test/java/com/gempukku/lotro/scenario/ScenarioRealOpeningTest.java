@@ -6,8 +6,6 @@ import com.gempukku.lotro.scenario.ScenarioSession.Ruling;
 import org.junit.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -21,7 +19,7 @@ import static org.junit.Assert.*;
  */
 public class ScenarioRealOpeningTest {
     private static String fixtureText() throws Exception {
-        return Files.readString(new File("src/test/resources/scenarios/real-opening.hjson").toPath(), StandardCharsets.UTF_8);
+        return ScenarioTesting.read(new File("src/test/resources/scenarios/real-opening.hjson").toPath());
     }
 
     private static ScenarioRunReport run(ScenarioDefinition def) throws Exception {

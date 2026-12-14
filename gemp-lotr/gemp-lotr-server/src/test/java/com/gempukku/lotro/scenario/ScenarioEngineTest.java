@@ -800,7 +800,7 @@ public class ScenarioEngineTest {
 
     /** The scenario in src/test/resources with a block in it: an assignment and two skirmishes, either fought first. */
     private static String twoSkirmishes() throws Exception {
-        return java.nio.file.Files.readString(java.nio.file.Path.of("src/test/resources/scenarios/two-skirmishes.hjson"));
+        return ScenarioTesting.read(java.nio.file.Path.of("src/test/resources/scenarios/two-skirmishes.hjson"));
     }
 
     @Test

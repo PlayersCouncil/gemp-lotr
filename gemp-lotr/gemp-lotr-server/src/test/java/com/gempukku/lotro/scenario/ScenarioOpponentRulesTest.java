@@ -5,7 +5,6 @@ import com.gempukku.lotro.scenario.ScenarioSession.Ruling;
 import org.junit.Assume;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Predicate;
@@ -304,7 +303,7 @@ public class ScenarioOpponentRulesTest {
         Assume.assumeTrue(folder != null);
         Path file = Path.of(folder, "public", "tutorials", "basics-02-items-damage.hjson");
         Assume.assumeTrue(Files.exists(file));
-        String text = Files.readString(file, StandardCharsets.UTF_8);
+        String text = ScenarioTesting.read(file);
         for (boolean leftovers : new boolean[] {false, true}) {
             ScenarioDefinition def = ScenarioParser.parse(leftovers ? text.replace("fallback: pass", "fallback: pass\n\t\tleftovers: ringBearer") : text);
             ScenarioSession session = session(def);

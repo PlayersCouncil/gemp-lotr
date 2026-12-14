@@ -13,8 +13,6 @@ import org.junit.AfterClass;
 import org.junit.Test;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -136,8 +134,7 @@ public class LiveScenarioTest {
     }
 
     private static ScenarioDefinition opening() throws Exception {
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(
-                new File("src/test/resources/scenarios/into-the-wild-opening.hjson").toPath(), StandardCharsets.UTF_8));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/into-the-wild-opening.hjson").toPath()));
         def.opponentDelayMs = 0;
         return def;
     }
@@ -1072,8 +1069,7 @@ public class LiveScenarioTest {
      */
     @Test
     public void ABlockIsPlayedInThePersonsOrder() throws Exception {
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(
-                new File("src/test/resources/scenarios/two-skirmishes.hjson").toPath(), StandardCharsets.UTF_8));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/two-skirmishes.hjson").toPath()));
         def.opponentDelayMs = 0;
         LiveScenario scenario = live(def);
         Client client = new Client(start(scenario));
@@ -1353,8 +1349,7 @@ public class LiveScenarioTest {
     @Test
     public void AnOpeningThatSeatsThePlayersTheOtherWayRoundIsTheScenariosMistake() throws Exception {
         //The person chooses to go second: the Shadow seat would take the first turn, which is not the scenario's game
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/real-opening.hjson").toPath(),
-                StandardCharsets.UTF_8).replace("allow: option(Go first)", "allow: option(Go second)"));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/real-opening.hjson").toPath()).replace("allow: option(Go first)", "allow: option(Go second)"));
         LiveScenario scenario = live(def);
         Client client = new Client(start(scenario));
         client.connect();
@@ -1377,8 +1372,7 @@ public class LiveScenarioTest {
 
     @Test
     public void TheGamesOwnOpeningIsPlayedWithAPersonInTheSeat() throws Exception {
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/real-opening.hjson").toPath(),
-                StandardCharsets.UTF_8));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/real-opening.hjson").toPath()));
         LiveScenario scenario = live(def);
         Client client = new Client(start(scenario));
         client.connect();
@@ -1416,8 +1410,7 @@ public class LiveScenarioTest {
     @Test
     public void AGameBegunLateCanBeTakenBack() throws Exception {
         for (String fixture : List.of("two-sided-second", "two-sided-first")) {
-            ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/" + fixture + ".hjson").toPath(),
-                    StandardCharsets.UTF_8));
+            ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/" + fixture + ".hjson").toPath()));
             LiveScenario scenario = live(def);
             LotroGameMediator mediator = start(scenario);
             String human = scenario.HumanPlayer();
@@ -1478,8 +1471,7 @@ public class LiveScenarioTest {
      */
     @Test
     public void InAGameThatPlaysItsOwnOpeningAPickThatHasTheHandsDealtIsNotTakenBack() throws Exception {
-        ScenarioDefinition def = ScenarioParser.parse(Files.readString(new File("src/test/resources/scenarios/real-opening.hjson").toPath(),
-                StandardCharsets.UTF_8));
+        ScenarioDefinition def = ScenarioParser.parse(ScenarioTesting.read(new File("src/test/resources/scenarios/real-opening.hjson").toPath()));
         LiveScenario scenario = live(def);
         LotroGameMediator mediator = start(scenario);
         String human = scenario.HumanPlayer();
