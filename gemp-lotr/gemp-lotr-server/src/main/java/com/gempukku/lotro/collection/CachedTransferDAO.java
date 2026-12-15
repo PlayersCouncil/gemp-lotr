@@ -9,6 +9,8 @@ import com.gempukku.lotro.patchnotes.PatchNoteAnnouncer;
 
 import java.time.ZonedDateTime;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 
 public class CachedTransferDAO implements TransferDAO, Cached {
@@ -16,6 +18,9 @@ public class CachedTransferDAO implements TransferDAO, Cached {
     private final Set<String> _playersWithoutDelivery = Collections.synchronizedSet(new HashSet<>());
     private final Set<String> _playersWithoutPacks = Collections.synchronizedSet(new HashSet<>());
     private final Set<String> _playersWithoutAnnouncements = Collections.synchronizedSet(new HashSet<>());
+    private final Set<String> _playersWithoutLeagueNotifications = Collections.synchronizedSet(new HashSet<>());
+    /** moved on by every transfer a player is to be told about; see rememberIfNothing */
+    private final AtomicLong _deliveryGeneration = new AtomicLong();
     private final MarkdownParser _markdownParser;
     private DBDefs.Announcement _parsedAnnouncement;
 
@@ -39,34 +44,24 @@ public class CachedTransferDAO implements TransferDAO, Cached {
         _playersWithoutDelivery.clear();
         _playersWithoutPacks.clear();
         _playersWithoutAnnouncements.clear();
+        _playersWithoutLeagueNotifications.clear();
         _parsedAnnouncement = null;
     }
 
     @Override
     public int getItemCount() {
-        return _playersWithoutDelivery.size() + _playersWithoutPacks.size() + _playersWithoutAnnouncements.size();
+        return _playersWithoutDelivery.size() + _playersWithoutPacks.size() + _playersWithoutAnnouncements.size()
+                + _playersWithoutLeagueNotifications.size();
     }
 
     @Override
     public boolean hasUndeliveredPackages(Player player) {
-        if (_playersWithoutDelivery.contains(player.getName()))
-            return false;
-        boolean value = _delegate.hasUndeliveredPackages(player);
-        if (!value) {
-            _playersWithoutDelivery.add(player.getName());
-        }
-        return value;
+        return rememberIfNothing(_playersWithoutDelivery, player, () -> _delegate.hasUndeliveredPackages(player));
     }
 
     @Override
     public boolean hasUndeliveredSealedContents(Player player) {
-        if (_playersWithoutPacks.contains(player.getName()))
-            return false;
-        boolean value = _delegate.hasUndeliveredSealedContents(player);
-        if (!value) {
-            _playersWithoutPacks.add(player.getName());
-        }
-        return value;
+        return rememberIfNothing(_playersWithoutPacks, player, () -> _delegate.hasUndeliveredSealedContents(player));
     }
 
     @Override
@@ -93,23 +88,39 @@ public class CachedTransferDAO implements TransferDAO, Cached {
 
     @Override
     public int addTransferTo(boolean notifyPlayer, String player, String reason, String collectionName, int currency, CardCollection items) {
-        if (notifyPlayer) {
-            _playersWithoutDelivery.remove(player);
-            _playersWithoutPacks.remove(player);
-        }
-        return _delegate.addTransferTo(notifyPlayer, player, reason, collectionName, currency, items);
+        int id = _delegate.addTransferTo(notifyPlayer, player, reason, collectionName, currency, items);
+        forgetNothingToDeliver(notifyPlayer, player);
+        return id;
     }
 
     @Override
     public int addTransferTo(boolean notifyPlayer, String player, String reason, String collectionName, int currency,
             CardCollection items, String message) {
-        return _delegate.addTransferTo(notifyPlayer, player, reason, collectionName, currency, items, message);
+        int id = _delegate.addTransferTo(notifyPlayer, player, reason, collectionName, currency, items, message);
+        forgetNothingToDeliver(notifyPlayer, player);
+        return id;
     }
 
     @Override
     public int addTransferToRaw(boolean notifyPlayer, String player, String reason, String collectionName, int currency,
             String rawContents, String message) {
-        return _delegate.addTransferToRaw(notifyPlayer, player, reason, collectionName, currency, rawContents, message);
+        int id = _delegate.addTransferToRaw(notifyPlayer, player, reason, collectionName, currency, rawContents, message);
+        forgetNothingToDeliver(notifyPlayer, player);
+        return id;
+    }
+
+    /**
+     * A transfer the player is to be told about was just recorded: whatever this cache knew about them having nothing
+     * to be told about no longer holds.  Done after the insert; a check whose lookup ran across it does not remember
+     * its answer (see rememberIfNothing).  Announcements are not transfers of this kind and keep their own set.
+     */
+    private void forgetNothingToDeliver(boolean notifyPlayer, String player) {
+        if (!notifyPlayer)
+            return;
+        _deliveryGeneration.incrementAndGet();
+        _playersWithoutDelivery.remove(player);
+        _playersWithoutPacks.remove(player);
+        _playersWithoutLeagueNotifications.remove(player);
     }
 
     @Override
@@ -119,7 +130,29 @@ public class CachedTransferDAO implements TransferDAO, Cached {
 
     @Override
     public boolean hasUndeliveredLeagueNotifications(Player player) {
-        return _delegate.hasUndeliveredLeagueNotifications(player);
+        // Asked on every hall poll.  League notifications are only ever added through this DAO (and stamped with the
+        // time they are added), so "none" holds until forgetNothingToDeliver says otherwise.
+        return rememberIfNothing(_playersWithoutLeagueNotifications, player,
+                () -> _delegate.hasUndeliveredLeagueNotifications(player));
+    }
+
+    /**
+     * Answers whether the player has something waiting, from {@code withoutAny} when it already knows they have
+     * nothing, else from {@code lookup}; a "nothing" from the lookup is remembered.  It is not remembered when a
+     * transfer for anyone was recorded while the lookup ran, since the lookup may have read the table just before it.
+     */
+    private boolean rememberIfNothing(Set<String> withoutAny, Player player, BooleanSupplier lookup) {
+        String name = player.getName();
+        if (withoutAny.contains(name))
+            return false;
+        long generation = _deliveryGeneration.get();
+        boolean value = lookup.getAsBoolean();
+        if (!value) {
+            withoutAny.add(name);
+            if (_deliveryGeneration.get() != generation)
+                withoutAny.remove(name);
+        }
+        return value;
     }
 
     @Override
