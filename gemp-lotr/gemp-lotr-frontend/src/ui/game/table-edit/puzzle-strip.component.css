@@ -1,37 +1,83 @@
 /*
- * The slots strip: a bordered box standing half a card's width off the cards before it in the person's support row,
- * as high as they are (--gd-card-height, the row's); its heading at its head, its slots under it, as high as the rest
- * leaves them (the row keeps room for it: stripFit).
+ * The slots strip: a bordered box standing half a card's width off the cards before it in its row, its slots as high
+ * as the row's cards (--gd-card-height, the row's: the row keeps room for it, stripFit), its edge drawn around them in
+ * the room the row leaves (below them, and between the row's cards and the next). In the row's first line of cards its
+ * top edge reaches up to the row's own top border and lies on it, and its heading sits on that line as a fieldset's
+ * legend sits on its border, taking none of the row's height. In a later line (a crowded row wraps) there is no border
+ * above it to reach, only the line of cards before: there the heading stands at the head of its line, on the box's
+ * edge, and the slots under it are as much smaller.
  */
 
 :host {
-  --gd-strip-row: var(--gd-card-height, 120px);
-  --gd-strip-heading: 13px;
-  --gd-strip-pad: 4px;
+  /* The row's cards: how high, how wide */
+  --gd-strip-h: var(--gd-card-height, 120px);
+  --gd-strip-w: round(down, calc(var(--gd-strip-h) * 350 / 490), 1px);
+  --gd-strip-margin: round(down, calc(var(--gd-strip-w) / 2), 1px);
+  /* Between the slots, and between them and the box's sides: STRIP_GAP of a card's width (stripFit counts it) */
+  --gd-strip-gap: max(1px, round(down, calc(var(--gd-strip-w) * 0.08), 1px));
+  --gd-strip-heading: 12px;
+  /* 1 in the row's first line of cards, 0 in a later one (gdFitCards' --gd-card-line) */
+  --gd-strip-first: clamp(0, calc(1 - var(--gd-card-line, 0)), 1);
+  /*
+   * How far above the slots the box's top edge is. In the first line, up to the row's top border, which it lies on:
+   * above the cards (the space the rows are centred in, their snap to a whole pixel) and the row's own edge
+   * (--gd-row-edge, the game page's). In a later line, 3px, as a row's edge is.
+   */
+  --gd-strip-reach: calc(
+    var(--gd-strip-first) * (var(--gd-card-offset, 0px) + var(--gd-card-snap, 0px) + var(--gd-row-edge, 0px)) +
+      (1 - var(--gd-strip-first)) * 3px
+  );
+  /* How far down the slots start: in a later line, under the heading, which stands at the line's head */
+  --gd-strip-drop: calc((1 - var(--gd-strip-first)) * (var(--gd-strip-heading) - 3px));
   display: block;
-  margin-left: round(down, calc(var(--gd-strip-row) * 350 / 490 / 2), 1px);
+  /*
+   * Exactly the room its row keeps for it (stripFit's span, --gd-strip-span, as fitCards works out an item's width),
+   * so that the row's lines break where the fit worked them out to
+   */
+  width: calc(round(down, calc(var(--gd-strip-h) * 350 / 490 * var(--gd-strip-span, 1)), 1px) - var(--gd-strip-margin));
+  height: var(--gd-strip-h);
+  margin-left: var(--gd-strip-margin);
   pointer-events: auto;
 }
 
 .gd-puzzle-strip {
+  position: relative;
+  isolation: isolate;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  height: var(--gd-strip-row);
-  padding: 2px var(--gd-strip-pad) var(--gd-strip-pad);
+  height: 100%;
+  padding: var(--gd-strip-drop) var(--gd-strip-gap) 0;
+}
+
+/* The box's edge, behind its slots: from where its top lies (reach) to a little under the slots */
+.gd-puzzle-strip::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--gd-strip-drop) - var(--gd-strip-reach)) 0 -3px;
   border: 1px solid var(--theme-game-edit-menu-edge);
   border-radius: 6px;
   background: var(--theme-game-edit-menu-bg);
   box-shadow: var(--theme-game-edit-menu-shadow);
 }
 
-/* One line; it never widens the box (the slots decide its width), and a box too narrow for it ends it in an ellipsis */
+/*
+ * On the box's top edge, its foot 3px below it (in the first line: in the row's edge, short of the row's cards; its
+ * head in the space between this row and the one above, short of that row's cards), covering the line it lies on;
+ * one line, never wider than the box (the slots decide its width): a box too narrow for it ends it in an ellipsis
+ */
 .gd-puzzle-strip__heading {
-  width: 0;
-  min-width: 100%;
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--gd-strip-drop) - var(--gd-strip-reach) - var(--gd-strip-heading) + 3px);
+  left: 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 12px);
   height: var(--gd-strip-heading);
-  margin: 0 0 2px;
+  margin: 0;
+  padding: 0 4px;
   overflow: hidden;
+  border-radius: 3px;
+  background: var(--theme-game-edit-menu-bg);
   color: var(--theme-game-edit-menu-muted);
   font: bold 11px / var(--gd-strip-heading) var(--theme-game-edit-font);
   letter-spacing: 0.02em;
@@ -39,10 +85,10 @@
   white-space: nowrap;
 }
 
-/* The slots, as high as the box leaves them: the row's cards less its edge, its padding and its heading */
+/* The slots: as high as the row's cards (in a later line, less the heading over them) */
 .gd-puzzle-strip__slots {
-  --gd-card-height: max(24px, calc(var(--gd-strip-row) - var(--gd-strip-heading) - var(--gd-strip-pad) - 6px));
+  --gd-card-height: calc(var(--gd-strip-h) - var(--gd-strip-drop));
   display: flex;
-  gap: 4px;
+  gap: var(--gd-strip-gap);
   align-items: flex-start;
 }

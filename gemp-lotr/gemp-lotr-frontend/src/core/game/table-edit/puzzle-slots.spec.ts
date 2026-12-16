@@ -141,6 +141,15 @@ describe('a slot on the page', () => {
     expect(stripHeading([])).toBe('Additional Cards');
   });
 
+  it("never leaves a slot in the solver's own hand to the strip: it is drawn in the hand's row", () => {
+    // (the opponent's hand has no row on the table: that one is the strip's)
+    const mine = slot({ id: 'card1', zone: 'hand' });
+    const theirs = slot({ id: 'theirs', zone: 'hand', seat: 'opponent' });
+    expect(slotRow(mine)).toBe('hand');
+    const filled = [mine, theirs].map((one) => ({ slot: one, card: null }));
+    expect(stripSlots(filled, []).map((one) => one.slot.id)).toEqual(['theirs']);
+  });
+
   it("searches within its pool and its filter (the server's, each by itself), its place's kinds beside", () => {
     expect(slotSearch(slot())).toEqual({
       filter: 'culture:ROHAN cardtype:CONDITION',
