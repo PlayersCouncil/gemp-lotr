@@ -33,7 +33,7 @@ import { PuzzlePopups } from './puzzle-popups';
         data-main
         [title]="submitTitle()"
         [disabled]="puzzle.missing().length > 0 || edit.busy()"
-        (click)="edit.submit()"
+        (click)="submit()"
       >
         Submit
       </button>
@@ -72,6 +72,11 @@ export class PuzzleBarComponent {
     const info = this.guide.info();
     return !!info && !info.author && !info.draftTest;
   });
+  /** Submit: not while the scenario's briefing is being read (its button is shaken instead). */
+  protected submit(): void {
+    if (this.guide.tableFree()) this.edit.submit();
+  }
+
   /** A refusal said by nothing else: Submit's (a card refused in the search window is said there). */
   protected readonly barProblem = computed(() => {
     const problem = this.edit.problem();

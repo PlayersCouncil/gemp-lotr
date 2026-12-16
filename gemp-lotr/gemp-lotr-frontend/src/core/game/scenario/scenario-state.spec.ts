@@ -75,6 +75,7 @@ describe('scenario state', () => {
       end: null,
       lastCheckpoint: null,
       role: null,
+      briefing: null,
     });
     const first = step();
     state = applyScenarioEvent(state, first);
@@ -90,6 +91,14 @@ describe('scenario state', () => {
     // The end takes both away
     state = applyScenarioEvent(applyScenarioEvent(state, OFF), END);
     expect(state).toMatchObject({ info: INFO, step: null, notice: null, end: END });
+  });
+
+  it("keeps the scenario's opening (its briefing) through its steps and its end", () => {
+    const briefing = { type: 'briefing', shows: true, messages: [], parts: {}, cards: {} } as const;
+    let state = applyScenarioEvent(withInfo({}), briefing);
+    expect(state.briefing).toEqual(briefing);
+    state = applyScenarioEvent(applyScenarioEvent(state, step()), END);
+    expect(state.briefing).toEqual(briefing);
   });
 
   it('keeps the last checkpoint reached and the role last said between steps', () => {

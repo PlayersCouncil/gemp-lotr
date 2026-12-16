@@ -2,6 +2,7 @@ import { Component, computed, ElementRef, inject, Injectable, input } from '@ang
 import { CardActions } from '../../../core/cards/card-actions';
 import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
+import { ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
 import { AuthorBackend } from '../../../core/game/table-edit/author-backend';
 import { FilledSlot } from '../../../core/game/table-edit/puzzle-backend';
 import { comesText, slotLabel, slotPlace } from '../../../core/game/table-edit/puzzle-slots';
@@ -94,6 +95,7 @@ export class PuzzleSlotComponent {
 
   protected readonly edit = inject(TableEdit);
   private readonly popups = inject(PuzzlePopups);
+  private readonly guide = inject(ScenarioGuide, { optional: true });
   private readonly cardViews = inject(CardViews);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
@@ -115,6 +117,8 @@ export class PuzzleSlotComponent {
   }
 
   protected press(): void {
+    // (held off while the scenario's briefing is read, as the decision is while messages are)
+    if (this.guide?.tableFree() === false) return;
     // (the author's table: an open slot is the puzzle's own, and pressing it opens its form in the Board tab)
     if (this.author && this.edit.level() === 'author') {
       if (this.edit.editing()) this.author.showSlot(this.slot().slot.id);
