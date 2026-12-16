@@ -1,4 +1,5 @@
 import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { namingOf } from '../../../core/game/scenario/scenario-state';
 import { GameDecisions } from '../../../core/game/decision/game-decisions.service';
 import { offTableChoices } from '../../../core/game/phone/hand-place';
 import { HAND_MIN, HIDE_BELOW, PhoneSettings } from '../../../core/game/phone/phone-settings';
@@ -60,7 +61,7 @@ const HAND_CHROME = 26 + 12;
     } @else if (session.model().preGame; as preGame) {
       <!-- Before the players are known (the bid): the pre-game information, scrolled up and down -->
       <div class="gd-phone-pregame">
-        <gd-game-pregame [info]="preGame" [scenario]="session.model().scenario" />
+        <gd-game-pregame [info]="preGame" [naming]="naming()" />
       </div>
     } @else {
       <!-- A replay before it plays: the table's place stays, empty, so the divider is at the bottom -->
@@ -85,6 +86,8 @@ const HAND_CHROME = 26 + 12;
 export class PhoneGameComponent {
   protected readonly phone = inject(PhoneSettings);
   protected readonly session = inject(GameSession);
+  /** How the scripted opponent is named, in a scripted game (the pre-game panel's names). */
+  protected readonly naming = computed(() => namingOf(this.session.model()));
   private readonly decisions = inject(GameDecisions);
   private readonly viewState = inject(GameViewState);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;

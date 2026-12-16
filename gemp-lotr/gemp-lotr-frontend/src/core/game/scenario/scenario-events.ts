@@ -230,6 +230,16 @@ export interface ScenarioEnd {
 
 export type ScenarioEvent = ScenarioInfo | ScenarioStep | ScenarioBriefing | ScenarioOffScript | ScenarioEnd;
 
+/**
+ * The scripted opponent's name, which everybody at a scripted game is sent, spectators too (and nothing else of the
+ * scenario): the account it plays under and the name the game shows it by, as the info has them.
+ */
+export interface ScenarioNames {
+  type: 'names';
+  opponent: string;
+  opponentName: string;
+}
+
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json =>
@@ -460,7 +470,7 @@ export function messagePlace(messages: readonly ScenarioMessage[], message: Scen
 }
 
 /** A scenario event from its JSON; null for anything that isn't one (unreadable, or of a kind the page doesn't know). */
-export function parseScenarioEvent(json: string): ScenarioEvent | null {
+export function parseScenarioEvent(json: string): ScenarioEvent | ScenarioNames | null {
   let value: unknown;
   try {
     value = parseJson(json);
@@ -479,6 +489,11 @@ export function parseScenarioEvent(json: string): ScenarioEvent | null {
       return { type: 'offscript', message: html(value['message']) };
     case 'end':
       return end(value);
+    case 'names': {
+      const opponent = string(value['opponent']);
+      const opponentName = string(value['opponentName']);
+      return opponent && opponentName ? { type: 'names', opponent, opponentName } : null;
+    }
     default:
       return null;
   }

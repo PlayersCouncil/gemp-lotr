@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
-import { displayName } from '../../../core/game/scenario/scenario-state';
+import { displayName, namingOf } from '../../../core/game/scenario/scenario-state';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameViewState } from '../../../core/game/session/game-view-state';
 import { boardPileCards, inBoardOrder, pageHasPile, pileSpots } from '../../../core/game/table-edit/edit-piles';
@@ -137,7 +137,7 @@ export class PileDialogsComponent {
         seat,
         sandbox,
         fromBoard,
-        title: `${pileTitle(pile, own)} - ${displayName(model.scenario, player)}`,
+        title: `${pileTitle(pile, own)} - ${displayName(namingOf(model), player)}`,
         cards,
         first,
         last,

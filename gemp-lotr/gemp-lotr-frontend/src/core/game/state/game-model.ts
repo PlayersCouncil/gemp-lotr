@@ -4,6 +4,7 @@
  * data: each event gives a new model, so any state can be checked without a page.
  */
 import { Clocks, Decision, DecisionType, GameStats } from '../protocol/game-events';
+import { ScenarioNames } from '../scenario/scenario-events';
 import { ScenarioState } from '../scenario/scenario-state';
 
 /** The decisions asked in the alert box, which frame it. */
@@ -148,6 +149,11 @@ export interface GameModel {
   eventCount: number;
   /** A scripted game's own state (a scenario: a tutorial, a puzzle); null in an ordinary game. */
   scenario: ScenarioState | null;
+  /**
+   * A scripted game's opponent's name, as everybody at it is told (a spectator is told nothing else of the scenario);
+   * absent in an ordinary game. See namingOf.
+   */
+  named?: ScenarioNames | null;
 }
 
 export const NO_CHOICES: LocalChoices = { assignments: {}, selectedCardIds: [], markedCardIds: [], minion: null };

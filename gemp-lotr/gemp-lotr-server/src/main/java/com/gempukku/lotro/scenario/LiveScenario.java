@@ -48,6 +48,8 @@ public class LiveScenario implements ScenarioSession.Listener {
 
     /** The kinds of thing a scenario puts on the person's screen (see GameState.showScenarioEvent). */
     public static final String INFO = "info";
+    /** The scripted opponent's name, shown to everybody at the game (GameState.showSharedScenarioEvent). */
+    public static final String NAMES = "names";
     public static final String STEP = "step";
     public static final String END = "end";
     /** The scenario's opening (see briefingEvent). */
@@ -576,6 +578,8 @@ public class LiveScenario implements ScenarioSession.Listener {
         if (!_takenBack && _table.FollowedAnything() && _session.Director().currentStep() != null)
             _resumedAt = _session.Director().currentStep().number;
         showEvent(INFO, JsonUtils.SerializeWithNulls(infoEvent()));
+        //Whoever watches is told the scripted opponent's name and nothing else of the scenario's (see namesEvent)
+        _table.gameState().showSharedScenarioEvent(NAMES, JsonUtils.SerializeWithNulls(namesEvent()));
         //(the opening comes before anything the script says, so that the page has it before the first step)
         if (!_def.opening.isEmpty() || _author != null)
             show(BRIEFING, briefingEvent(BriefingShows()));
@@ -1047,6 +1051,19 @@ public class LiveScenario implements ScenarioSession.Listener {
 
     private String text(String text) {
         return text == null ? null : _renderer.render(Templates.render(_table, text));
+    }
+
+    /**
+     * What everybody at the game is shown of the scenario, spectators included: the account the scripted opponent
+     * plays under, and the name the game shows it by (as the info event has them, and the hall's table).  Nothing
+     * else: the scenario's steps, messages, slots, picks and solutions are the person's alone.
+     */
+    private Map<String, Object> namesEvent() {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("type", NAMES);
+        event.put("opponent", _opponent);
+        event.put("opponentName", _def.opponentDisplayName());
+        return event;
     }
 
     private Map<String, Object> infoEvent() {

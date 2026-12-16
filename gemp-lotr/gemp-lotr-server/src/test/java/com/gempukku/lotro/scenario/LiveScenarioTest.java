@@ -92,6 +92,8 @@ public class LiveScenarioTest {
                     }
                     case "end" -> end = json;
                     case "offscript" -> offScript = json;
+                    //(the opponent's name, which everybody at the game is shown)
+                    case "names" -> { }
                     default -> fail("Unknown scenario event: " + json);
                 }
             }

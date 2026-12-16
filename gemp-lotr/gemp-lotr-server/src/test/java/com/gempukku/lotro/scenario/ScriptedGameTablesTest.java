@@ -150,7 +150,27 @@ public class ScriptedGameTablesTest {
         Page watcher = new Page();
         game.signupUserForGame(WATCHER, watcher);
         assertFalse("the watcher is shown the game", watcher.events.isEmpty());
-        assertEquals("but nothing of the scenario's own", 0, watcher.scenarioEvents());
+        //Of the scenario, only the scripted opponent's name, as the hall's table shows it
+        List<com.alibaba.fastjson2.JSONObject> said = watcher.events.stream()
+                .filter(event -> event.getType() == GameEvent.Type.SCENARIO)
+                .map(event -> com.alibaba.fastjson2.JSON.parseObject(event.getScenario())).toList();
+        assertEquals(1, said.size());
+        com.alibaba.fastjson2.JSONObject names = said.getFirst();
+        assertEquals(java.util.Set.of("type", "opponent", "opponentName"), names.keySet());
+        assertEquals("names", names.getString("type"));
+        assertEquals(LiveScenario.OPPONENT_PLAYER, names.getString("opponent"));
+        assertEquals(game.getScenario().Definition().opponentDisplayName(), names.getString("opponentName"));
+        assertEquals("The Shadow", names.getString("opponentName"));
+    }
+
+    @Test
+    public void aSpectatorOfAPuzzleIsToldTheOpponentsDefaultNameAndNothingElse() throws Exception {
+        LotroGameMediator held = start(heldPuzzle());
+        Page watcher = new Page();
+        held.signupUserForGame(WATCHER, watcher);
+        List<String> said = watcher.events.stream()
+                .filter(event -> event.getType() == GameEvent.Type.SCENARIO).map(GameEvent::getScenario).toList();
+        assertEquals(List.of("{\"type\":\"names\",\"opponent\":\"" + LiveScenario.OPPONENT_PLAYER + "\",\"opponentName\":\"Puzzle\"}"), said);
     }
 
     @Test

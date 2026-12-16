@@ -167,6 +167,20 @@ describe('phoneTable', () => {
     const table = phoneTable(gameTable({ ...model, spectator: true }), { ...model, spectator: true });
     expect(table.below.map((row) => row.label)).toEqual(["alice's characters", "alice's support"]);
   });
+
+  it("names a scripted game's opponent as the game shows it, on either side of a spectator's table", () => {
+    const named = { type: 'names' as const, opponent: '~Scenario', opponentName: 'Puzzle' };
+    const model = applyEvents(emptyGame(), [
+      // (the server seats a spectator's page as one of the players: here the scripted opponent, at the bottom)
+      { type: 'P', participantId: '~Scenario', allParticipantIds: ['alice', '~Scenario'], discardPublic: false },
+      { type: 'S', scenario: named },
+    ]);
+    const watched = { ...model, spectator: true };
+    const table = phoneTable(gameTable(watched), watched);
+    const labels = [...table.above, ...table.below].map((row) => row.label).join(' | ');
+    expect(labels).toContain("Puzzle's");
+    expect(labels).not.toContain('~Scenario');
+  });
 });
 
 describe('phoneFolding', () => {

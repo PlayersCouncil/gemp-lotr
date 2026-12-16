@@ -317,7 +317,8 @@ The tutorial and puzzle checks' **watch** (`watching.mjs`, shared by both): whil
 (`tr[data-key="table:scripted-<gameId>"]`: its kind where the format goes, its title, the player first among the
 players, Spectate leading to its game). Spectate's page is a spectator's (`gemp-game[data-spectator]`) with the table
 on it and nothing that is the player's (no bubble, scenario menu, outline, panel, puzzle bar or slot, sandbox bar, or
-decision button), and no field to talk in once the chat has answered; a message the watcher sends anyway is refused
+decision button), the scripted opponent under the name the game shows it by (never "~Scenario"), and no field to
+talk in once the chat has answered; a message the watcher sends anyway is refused
 by the server (403). The player's chat names the watcher nowhere (no "joined the room"), and the player's bubble is
 as it was. When the player moves on to another game at the table (Start again, Submit), the spectator's page follows
 (the game's notice `moved`). The watcher is an admin, as every player of the game check is: the server's tests cover

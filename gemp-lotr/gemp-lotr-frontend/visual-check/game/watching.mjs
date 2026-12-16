@@ -110,6 +110,9 @@ export async function expectSpectator(page, server, who, gameId, href, problems)
     if (await page.locator(selector).count()) problems.push(`the spectator is shown ${selector}`);
   }
   if (await page.locator(WATCH_UI.chatInput).count()) problems.push('the spectator has a field to talk in');
+  // The scripted opponent goes by the name the game shows it by (the names everybody is sent), never its account's
+  if ((await page.locator(WATCH_UI.game).textContent())?.includes('~Scenario'))
+    problems.push('the spectator is shown the opponent as "~Scenario"');
   // (`who.post` throws on a refusal: the call made by hand, to read its status)
   const refused = await fetch(`${server}/gemp-lotr-server/chat/Game${gameId}`, {
     method: 'POST',
