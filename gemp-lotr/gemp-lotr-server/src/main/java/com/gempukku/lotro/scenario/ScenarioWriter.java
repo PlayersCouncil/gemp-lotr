@@ -106,6 +106,8 @@ public final class ScenarioWriter {
             options.add("undo", def.undo ? "on" : "off");
         if (def.otherSeat != null)
             options.add("otherSeat", lower(def.otherSeat));
+        if (def.additionalCards != null)
+            options.add("additionalCards", def.additionalCards.written);
         if (!options.isEmpty())
             root.add("options", options);
 

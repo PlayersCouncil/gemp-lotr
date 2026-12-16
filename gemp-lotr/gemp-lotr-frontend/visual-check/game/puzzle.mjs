@@ -157,6 +157,111 @@ async function bring(table, number, name, edit = (text) => text) {
   return full;
 }
 
+/**
+ * Puzzle 03's text with its eight hand slots renamed tale1..tale8 everywhere (the slots, the solutions' picks, the
+ * steps) and made places in the draw deck, the 1st to the 8th; with `last`, the eighth goes there instead.
+ */
+const taleSlots = (last) => (text) => {
+  let changed = text.replace(/\bhand([1-8])\b/g, 'tale$1');
+  for (let n = 1; n <= 8; n++) {
+    const zone =
+      n === 8 && last
+        ? `{\n\t\t\tzone: ${last}\n\t\t\tlabel: a tale\n\t\t}`
+        : `{\n\t\t\tzone: deck\n\t\t\tposition: ${n}\n\t\t\tlabel: a tale\n\t\t}`;
+    changed = changed.replace(`\t\ttale${n}: hand\n`, `\t\ttale${n}: ${zone}\n`);
+  }
+  if (/\btale\d: hand\b/.test(changed))
+    throw new Error("puzzle 03's hand slots are no longer written as `hand1: hand`");
+  return changed;
+};
+
+/**
+ * The slots strip in a row of the table (`data-row`), measured: its heading lies on the row's top border when the
+ * strip is in the row's first line of cards (the border's line runs behind it; where the row's cards are centred well
+ * below the border, between the border and the slots), else at the head of
+ * its line, below the cards before it; it covers no card and no slot (a point in each is the card's or the slot's own),
+ * nor is covered; the strip is inside the row and the window and lies over none of the row's cards; its slots are as
+ * high as the row's cards (a row with none: as its fit would have them), within 2px (in a later line, 9px less, under the heading; in the top row, which has only
+ * the page's edge above it, 4px less), each in reach. Answers
+ * the row's cards, the strip's slots and the row's last card, as boxes.
+ */
+async function stripInRow(page, rowName, problems) {
+  const geometry = await page.locator(`[data-row="${rowName}"]`).evaluate((row) => {
+    const box = (element) => element.getBoundingClientRect().toJSON();
+    const reached = (element) => {
+      const at = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+      return element === hit || element.contains(hit);
+    };
+    const host = row.querySelector('gd-puzzle-strip');
+    const heading = host.querySelector('.gd-puzzle-strip__heading');
+    const cards = [
+      ...document.querySelectorAll(
+        '.gd-game__table .gd-game-stack:not([data-puzzle-strip]) button.gd-card, .gd-game__table .gd-game-stack[data-puzzle-slot] .gd-puzzle-slot__face > button',
+      ),
+    ];
+    const own = (element) => row.contains(element) && !host.contains(element);
+    return {
+      row: box(row),
+      line: Number(getComputedStyle(host.closest('.gd-game-stack')).getPropertyValue('--gd-card-line') || 0),
+      // (the height the row's fit gives its cards, for a row with none)
+      fitted: parseFloat(
+        getComputedStyle(row.querySelector('.gd-game-cards__box')).getPropertyValue('--gd-card-height'),
+      ),
+      // (the space the row's cards are centred in, above them)
+      offset:
+        parseFloat(getComputedStyle(row.querySelector('.gd-game-cards__box')).getPropertyValue('--gd-card-offset')) ||
+        0,
+      cards: cards.filter(own).map((card) => ({ ...box(card), reached: reached(card) })),
+      // (the cards of every row, and the slots of the rows, for what the heading may cover)
+      everyCard: cards.map(box),
+      strip: box(host),
+      heading: { ...box(heading), reached: reached(heading) },
+      slots: [...host.querySelectorAll('.gd-puzzle-slot__face > button')].map((button) => ({
+        ...box(button),
+        reached: reached(button),
+      })),
+    };
+  });
+  const { row, line, fitted, offset, cards, everyCard, strip, heading, slots } = geometry;
+  const overlaps = (a, b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
+  const where = (one) => `${Math.round(one.x)},${Math.round(one.y)} ${Math.round(one.width)}x${Math.round(one.height)}`;
+  if (cards.some((card) => overlaps(card, strip))) problems.push(`the strip in ${rowName} lies over one of its cards`);
+  if (cards.some((card) => !card.reached)) problems.push(`a card of ${rowName} is covered`);
+  const inside = (a) => a.x >= row.x - 1 && a.right <= row.right + 1 && a.y >= row.y - 1 && a.bottom <= row.bottom + 1;
+  if (!inside(strip)) problems.push(`the strip ${where(strip)} is not inside its row ${rowName} ${where(row)}`);
+  if (strip.right > (await page.evaluate(() => innerWidth)))
+    problems.push(`the strip in ${rowName} runs off the window`);
+  if (slots.some((slot) => !slot.reached)) problems.push(`a slot in the strip in ${rowName} is covered`);
+  if (!heading.reached) problems.push(`the strip's heading in ${rowName} is covered`);
+  if (heading.y < 0) problems.push(`the strip's heading in ${rowName} runs off the top of the window`);
+  if ([...everyCard, ...slots].some((card) => overlaps(card, heading)))
+    problems.push(`the strip's heading ${where(heading)} in ${rowName} lies over a card or a slot`);
+  if (line === 0 && offset > 15) {
+    // (cards centred well below the row's border: the box stays around its slots, its heading in the room above them)
+    if (heading.y < row.y - 1 || heading.bottom > Math.min(...slots.map((slot) => slot.y)) + 1)
+      problems.push(`the strip's heading ${where(heading)} in ${rowName} is not between its top border and its slots`);
+  } else if (line === 0) {
+    if (!(heading.y < row.y && heading.bottom > row.y + 1))
+      problems.push(
+        `the strip's heading ${where(heading)} is not on the top border of ${rowName} (at ${Math.round(row.y)})`,
+      );
+  } else if (heading.y < strip.y - 4)
+    problems.push(`the strip's heading in ${rowName}, in its line ${line}, reaches above it`);
+  // (the tallest: a card stacked under another lies on its side)
+  const cardHeight = cards.length > 0 ? Math.max(...cards.map((card) => card.height)) : Math.floor(fitted) || null;
+  if (cardHeight !== null) {
+    const top = rowName === 'support-opponent';
+    const expected = line === 0 ? cardHeight - (top ? 4 : 0) : cardHeight - 9;
+    const off = slots.filter((slot) => Math.abs(slot.height - expected) > 2);
+    if (off.length > 0)
+      problems.push(
+        `the strip's slots in ${rowName} are ${Math.round(off[0].height)}px high beside its cards' ${Math.round(cardHeight)}px (line ${line})`,
+      );
+  }
+  return { cards, slots, last: cards.filter((card) => card.y < strip.bottom).at(-1) ?? cards.at(-1) };
+}
+
 /** The person's page on a puzzle, and what went wrong on it by itself. */
 class Seat {
   constructor(check, page, who) {
@@ -941,24 +1046,18 @@ const CHECKS = {
   },
 
   /**
-   * Puzzle 03 with its eight hand slots made places in the draw deck: the slots strip in the person's own support row,
-   * after its fourteen cards (half a card's width off them where it shares their line), headed "Deck Cards", each slot
-   * saying its place; nothing covers anything, every slot is in the row and in reach, and opens its chooser. With one
-   * of them a discard's instead, the strip is headed "Additional Cards".
+   * Puzzle 03 with its eight hand slots renamed tale1..tale8 and made places in the draw deck (named so that nothing
+   * here reads as a hand's slot: a slot in the person's own hand is always the hand row's): the slots strip in the
+   * person's own support row, after its fourteen cards (half a card's width off them where it shares their line),
+   * headed "Deck Cards", each slot saying its place; its heading on the row's top border (the row's first line) or at
+   * the head of its line, over nothing; its slots as high as the row's cards (less the heading in a later line);
+   * nothing covers anything, every slot is in the row and in reach, and opens its chooser. With one of them a
+   * discard's instead, the strip is headed "Additional Cards".
    */
   async strip(table, problems) {
     const { seat } = table;
     const { page } = seat;
-    const deck = (last) => (text) => {
-      let changed = text;
-      for (let n = 1; n <= 8; n++) {
-        const zone =
-          n === 8 && last ? `{\n\t\t\tzone: ${last}\n\t\t}` : `{\n\t\t\tzone: deck\n\t\t\tposition: ${n}\n\t\t}`;
-        changed = changed.replace(`\t\thand${n}: hand\n`, `\t\thand${n}: ${zone}\n`);
-      }
-      return changed;
-    };
-    await seat.open(await bring(table, 3, 'strip', deck(null)));
+    await seat.open(await bring(table, 3, 'strip', taleSlots(null)));
     await seat.shot('deck-cards');
     const strip = page.locator(`[data-row="support-player"] .gd-game-stack[data-puzzle-strip] ${ui.strip}`);
     if ((await strip.count()) !== 1) throw new Error('no slots strip in the support row');
@@ -969,52 +1068,65 @@ const CHECKS = {
       .evaluateAll((slots) =>
         slots.map((slot) => `${slot.dataset.slot}:${slot.querySelector('.gd-puzzle-slot__place')?.textContent.trim()}`),
       );
-    const expected = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'].map((n, i) => `hand${i + 1}:Deck, ${n}`);
+    const expected = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'].map((n, i) => `tale${i + 1}:Deck, ${n}`);
     if (places.join() !== expected.join()) problems.push(`the strip holds ${places.join(', ')}`);
-    // Where it is: after the row's cards, never over one, inside the row and the window
-    const geometry = await page.locator('[data-row="support-player"]').evaluate((row) => {
-      const box = (element) => element.getBoundingClientRect().toJSON();
-      const cards = [...row.querySelectorAll('.gd-game-stack:not([data-puzzle-strip]) button.gd-card')].map(box);
-      return {
-        row: box(row),
-        cards,
-        strip: box(row.querySelector('gd-puzzle-strip')),
-        slots: [...row.querySelectorAll('gd-puzzle-strip .gd-puzzle-slot__face > button')].map((button) => {
-          const at = button.getBoundingClientRect();
-          const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
-          return { ...box(button), reached: button.contains(hit) || button === hit };
-        }),
-      };
-    });
-    const { row, cards, strip: box, slots } = geometry;
-    const overlaps = (a, b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
+    const { cards, slots, last } = await stripInRow(page, 'support-player', problems);
     if (cards.length !== 14) problems.push(`the support row has ${cards.length} cards, not 14`);
-    if (cards.some((card) => overlaps(card, box))) problems.push('the strip lies over a support card');
-    const inside = (a) =>
-      a.x >= row.x - 1 && a.right <= row.right + 1 && a.y >= row.y - 1 && a.bottom <= row.bottom + 1;
-    if (!inside(box)) problems.push(`the strip ${JSON.stringify(box)} is not inside its row ${JSON.stringify(row)}`);
-    if (box.right > (await page.evaluate(() => innerWidth))) problems.push('the strip runs off the window');
-    if (slots.some((slot) => !slot.reached)) problems.push('a slot in the strip is covered');
-    const last = cards.at(-1);
-    const width = last ? last.right - last.x : 0;
     // (on the last card's line: half a card's width after it)
+    const width = last ? last.right - last.x : 0;
+    const box = await page
+      .locator('[data-row="support-player"] gd-puzzle-strip')
+      .evaluate((host) => host.getBoundingClientRect().toJSON());
     if (last && box.y < last.bottom - 1) {
       const gap = box.x - last.right;
       if (gap < width * 0.4 || gap > width * 0.6 + 5)
         problems.push(`the strip stands ${Math.round(gap)}px off the last card (${Math.round(width)}px wide)`);
     } else if (last && box.y < last.y) problems.push('the strip is above the last support card');
-    await seat.chooser('hand3');
-    if ((await page.locator(ui.chooser).getAttribute('data-slot')) !== 'hand3')
+    await seat.chooser('tale3');
+    if ((await page.locator(ui.chooser).getAttribute('data-slot')) !== 'tale3')
       problems.push("the strip's slot did not open its chooser");
     await page.keyboard.press('Escape');
     table.note = `${slots.length} slots ${Math.round(slots[0]?.height ?? 0)}px high beside ${cards.length} cards ${Math.round(last ? last.bottom - last.y : 0)}px high`;
     // One a discard's: "Additional Cards"
-    await seat.open(await bring(table, 3, 'strip-discard', deck('discard')));
+    await seat.open(await bring(table, 3, 'strip-discard', taleSlots('discard')));
     const mixed = (await page.locator(`${ui.strip} .gd-puzzle-strip__heading`).textContent())?.trim();
     if (mixed !== 'Additional Cards') problems.push(`with a discard's slot the strip is headed "${mixed}"`);
-    const place = (await page.locator(`${ui.strip} ${ui.slot('hand8')} .gd-puzzle-slot__place`).textContent())?.trim();
+    const place = (await page.locator(`${ui.strip} ${ui.slot('tale8')} .gd-puzzle-slot__place`).textContent())?.trim();
     if (place !== 'Discard') problems.push(`the discard's slot says "${place}"`);
     await seat.shot('additional-cards');
+  },
+
+  /**
+   * The same copy of puzzle 03 with `options.additionalCards` naming another row: the minions' (with the Cave Troll in
+   * it), then the opponent's support area (empty, and the top row of the table). The strip is in that row and in no
+   * other, after its cards, measured as in "strip".
+   */
+  async 'strip-row'(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    for (const [option, row, shot] of [
+      ['minions', 'shadow', 'minions'],
+      ['opponentSupport', 'support-opponent', 'opponent-support'],
+    ]) {
+      const withRow = (text) =>
+        taleSlots(null)(text).replace(/^\toptions: \{\n/m, `\toptions: {\n\t\tadditionalCards: ${option}\n`);
+      await seat.open(await bring(table, 3, `strip-${shot}`, withRow));
+      await seat.shot(shot);
+      const rows = await page
+        .locator(ui.strip)
+        .evaluateAll((strips) => strips.map((strip) => strip.closest('[data-row]')?.getAttribute('data-row')));
+      if (rows.join() !== row) {
+        problems.push(`with additionalCards: ${option} the strip is in ${rows.join(', ') || 'no row'}`);
+        continue;
+      }
+      if ((await page.locator(`[data-row="${row}"] ${ui.strip} ${ui.slots}`).count()) !== 8)
+        problems.push(`the strip in ${row} has not the eight slots`);
+      const { cards, slots } = await stripInRow(page, row, problems);
+      if (row === 'shadow' && cards.length !== 1) problems.push(`the minions' row has ${cards.length} cards, not 1`);
+      if (row === 'support-opponent' && cards.length !== 0)
+        problems.push(`the opponent's support row has ${cards.length} cards`);
+      table.note = `${table.note ?? ''} ${row}: slots ${Math.round(slots[0]?.height ?? 0)}px`.trim();
+    }
   },
 
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */

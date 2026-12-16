@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { ThemeService } from '../../../core/platform/theme.service';
-import { FitCard, fitCards, parseFit, parsePx, rowSnaps } from './fit-cards';
+import { FitCard, fitCards, parseFit, parsePx, rowLayout, rowSnaps } from './fit-cards';
 
 /** Set on the host: the row height the cards should take (the theme sizes the cards with it). */
 export const CARD_HEIGHT_PROPERTY = '--gd-card-height';
@@ -19,13 +19,20 @@ export const CARD_HEIGHT_PROPERTY = '--gd-card-height';
 const CARD_OFFSET_PROPERTY = '--gd-card-offset';
 /** Set on each card of the box with `rows`: how far its row moves to start on a whole pixel. */
 const CARD_SNAP_PROPERTY = '--gd-card-snap';
+/**
+ * Set on each card of the box with `rows`: the row of cards it is in, 0 for the first (what stands at a row's head
+ * may reach above it, into the box's edge, only in the first).
+ */
+const CARD_LINE_PROPERTY = '--gd-card-line';
+/** What is set on each card of the box. */
+const CHILD_PROPERTIES = [CARD_SNAP_PROPERTY, CARD_LINE_PROPERTY];
 /** Set on the host with `gdFitCardsOnPagePixels`: how far the cards move left to start on a whole pixel of the page. */
 const CARD_SNAP_X_PROPERTY = '--gd-card-snap-x';
 
 /**
  * Sizes a box of cards: whenever the box resizes or its cards change, works out the row height at which the cards fit
  * (fitCards) and sets it on the box as `--gd-card-height`, with `--gd-card-offset` (the space above the rows when
- * centred, as the legacy groups placed them). On a resize this happens at once, in the observer's callback, so the
+ * centred, as the legacy groups placed them) and, with `rows`, on each card `--gd-card-snap` and `--gd-card-line`. On a resize this happens at once, in the observer's callback, so the
  * browser doesn't paint the box at a size its cards weren't fitted to, unless the fit resizes the box itself (see
  * applyBeforePaint). The theme decides the rest, through custom properties
  * on the box: `--gd-card-max-height` (largest row height, default 200px), `--gd-card-gap` (space between cards, default
@@ -94,7 +101,7 @@ export class FitCardsDirective {
       (name) => [name, this.host.style.getPropertyValue(name)] as const,
     );
     const children = Array.from(this.host.children, (child) =>
-      (child as HTMLElement).style.getPropertyValue(CARD_SNAP_PROPERTY),
+      CHILD_PROPERTIES.map((name) => (child as HTMLElement).style.getPropertyValue(name)),
     );
     this.apply();
     if (this.boxSize() === before) {
@@ -102,7 +109,7 @@ export class FitCardsDirective {
     }
     host.forEach(([name, value]) => setStyle(this.host, name, value));
     Array.from(this.host.children).forEach((child, i) =>
-      setStyle(child as HTMLElement, CARD_SNAP_PROPERTY, children[i] ?? ''),
+      CHILD_PROPERTIES.forEach((name, j) => setStyle(child as HTMLElement, name, children[i]?.[j] ?? '')),
     );
   }
 
@@ -148,9 +155,11 @@ export class FitCardsDirective {
       setStyle(this.host, CARD_SNAP_X_PROPERTY, '');
     }
     const snaps = fit === 'rows' ? rowSnaps(cards, height, size.width, gap, origin) : [];
-    Array.from(this.host.children).forEach((child, i) =>
-      setStyle(child as HTMLElement, CARD_SNAP_PROPERTY, `${snaps[i] ?? 0}px`),
-    );
+    const lines = fit === 'rows' ? rowLayout(cards, height, size.width, gap).map(({ row }) => row) : [];
+    Array.from(this.host.children).forEach((child, i) => {
+      setStyle(child as HTMLElement, CARD_SNAP_PROPERTY, `${snaps[i] ?? 0}px`);
+      setStyle(child as HTMLElement, CARD_LINE_PROPERTY, fit === 'rows' ? String(lines[i] ?? 0) : '');
+    });
   }
 }
 

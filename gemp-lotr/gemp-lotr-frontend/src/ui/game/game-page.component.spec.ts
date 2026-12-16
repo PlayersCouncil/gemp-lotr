@@ -1237,6 +1237,34 @@ describe('GamePageComponent in a scripted game', () => {
     expect(strip.querySelector('.gd-puzzle-slot')?.getAttribute('data-slot')).toBe('tale');
     expect(strip.querySelector('.gd-puzzle-slot__place')?.textContent).toBe('Deck, 2nd');
   });
+
+  it("draws the strip in the row the puzzle names, an empty one too, and in no other; the hand's slot in the hand", async () => {
+    const PUZZLE = {
+      ...INFO,
+      kind: 'puzzle',
+      mode: 'edit',
+      level: 'puzzle',
+      undo: false,
+      additionalCards: 'opponentSupport',
+      slots: [
+        ...PUZZLE_SLOTS,
+        { id: 'card1', label: 'a card', zone: 'hand' },
+        { id: 'tale', label: 'a tale', zone: 'deck', position: 2 },
+      ],
+    };
+    const { el, stable } = await open(TABLE + STATS + S(PUZZLE) + ACTIONS);
+    await stable();
+    const strips = [...el.querySelectorAll<HTMLElement>('section.gd-puzzle-strip')];
+    expect(strips.map((strip) => strip.closest<HTMLElement>('[data-row]')?.dataset['row'])).toEqual([
+      'support-opponent',
+    ]);
+    // (the opponent's support row of this table has no card: the strip is its only stack)
+    expect(el.querySelectorAll('[data-row="support-opponent"] .gd-game-stack:not([data-puzzle-strip])')).toHaveLength(
+      0,
+    );
+    expect(strips[0]!.querySelector('.gd-puzzle-slot')?.getAttribute('data-slot')).toBe('tale');
+    expect(el.querySelector('[data-row="hand"] .gd-puzzle-slot')?.getAttribute('data-slot')).toBe('card1');
+  });
 });
 
 describe('mentionOf', () => {

@@ -185,6 +185,19 @@
 }
 
 /*
+ * How far above a row's box of cards the outer edge of the row's top border is (its 2px in, and the 1px border): what
+ * stands at the head of the row's cards and lies on that line reaches it by this much (a puzzle's slots box's heading)
+ */
+.gd-game__row > gd-game-cards {
+  --gd-row-edge: 3px;
+}
+
+/* The room above the top row's border, to the page's edge (its padding): what lies on that border reaches no higher */
+.gd-game__row[data-row='support-opponent'] > gd-game-cards {
+  --gd-row-room-above: 5px;
+}
+
+/*
  * The boxes whose place depends on the tab box's height are put where the legacy page computed them, each from the
  * window's height in one step: the grid's tracks add up to the same places, but each sum can end a 64th of a pixel
  * off, which moves a line of text by a whole pixel now and then. They are placed from the page's corner (an absolutely

@@ -3082,8 +3082,9 @@ public class ScenarioAuthoring {
     }
 
     /**
-     * A puzzle's parts, for the Scenario tab's "How it ends" and the puzzle panel: {undo, undoSaid, judge, moments,
-     * score, scoreValues, pool, slots, slotZones, solutions, picks, playingWith, recording, verdict}.  See the notes
+     * A puzzle's parts, for the Scenario tab's "How it ends" and the puzzle panel: {undo, undoSaid, additionalCards
+     * ({choices, said, value}), judge, moments, score, scoreValues, pool, slots, slotZones, solutions, picks,
+     * playingWith, recording, verdict}.  See the notes
      * for the puzzle engine (ep-notes.md) for each, and the patches that change them.
      */
     private Map<String, Object> describePuzzle(Session session, Sitting sitting) {
@@ -3091,6 +3092,16 @@ public class ScenarioAuthoring {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("undo", def.undoAllowed());
         json.put("undoSaid", def.undo == null ? null : def.undo ? "on" : "off");
+        //(the row that shows the slots with no place on the table: set with {top: {options: {..., additionalCards:
+        // "minions"}}}, left out for the support area)
+        Map<String, Object> additional = new LinkedHashMap<>();
+        List<String> rows = new ArrayList<>();
+        for (ScenarioDefinition.AdditionalCards row : ScenarioDefinition.AdditionalCards.values())
+            rows.add(row.written);
+        additional.put("choices", rows);
+        additional.put("said", def.additionalCards != null);
+        additional.put("value", def.additionalCardsInForce().written);
+        json.put("additionalCards", additional);
         ScenarioDefinition.Judge judge = def.outcome.judge;
         if (judge == null) {
             json.put("judge", null);

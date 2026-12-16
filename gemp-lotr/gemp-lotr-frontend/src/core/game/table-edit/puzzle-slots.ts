@@ -151,8 +151,26 @@ export function onPath(slot: PuzzleSlot, sites: readonly (number | null)[]): boo
 }
 
 /**
+ * The rows the box of slots with no place on the table can be drawn in, by the names the puzzle's file gives them
+ * (`options.additionalCards`, which the info event says as `additionalCards`): a row as the solver sees the table.
+ */
+const STRIP_ROWS: Readonly<Record<string, SlotRow>> = {
+  support: 'supportPlayer',
+  characters: 'charactersPlayer',
+  minions: 'minions',
+  hand: 'hand',
+  opponentSupport: 'supportOpponent',
+  opponentCharacters: 'charactersOpponent',
+};
+
+/** The row the slots strip is drawn in, as the info event names it; the solver's own support row where it does not. */
+export function readStripRow(value: unknown): SlotRow {
+  return (typeof value === 'string' ? STRIP_ROWS[value] : undefined) ?? 'supportPlayer';
+}
+
+/**
  * The slots with no place on the table (neither a row's nor on the adventure path: `sites`, the path's site numbers),
- * in the scenario's order: the slots strip's, drawn in the person's own support row.
+ * in the scenario's order: the slots strip's, drawn in the row the puzzle names (readStripRow).
  */
 export function stripSlots<T extends { slot: PuzzleSlot }>(
   filled: readonly T[],

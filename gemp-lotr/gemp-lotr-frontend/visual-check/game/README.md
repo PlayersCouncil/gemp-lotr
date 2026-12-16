@@ -447,11 +447,18 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   passes to the first skirmish's resolution) instead of the 362 answers of the published walkthrough: Sméagol's
   strength with its value, "Best" the same and "New best", titled "Higher is better"; Play it again: the same score,
   the best kept, no New best; `GET /scenarios` gives the best.
-- **strip**: a copy of puzzle 03 with its eight hand slots made places in the draw deck: the slots strip is in the
-  person's own support row after its fourteen cards (half a card's width off the last one where it shares its line),
-  headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"); it covers no card and no slot of it is
-  covered, it stays inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's
-  slot instead, it is headed "Additional Cards" and that slot says "Discard".
+- **strip**: a copy of puzzle 03 with its eight hand slots renamed `tale1` to `tale8` and made places in the draw deck
+  (named so that nothing reads as a hand's slot: a slot in the person's own hand is always drawn in the hand's row):
+  the slots strip is in the person's own support row after its fourteen cards (half a card's width off the last one
+  where it shares its line), headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"). Its heading
+  lies on the row's top border (where the row's cards are centred well below it, between the border and the slots; in
+  a later line of a wrapped row, at the head of that line, the slots under it 9px smaller) and over no card or slot of any row; its slots are as high as the row's cards (within 2px); it covers no card, nothing of it is covered, it stays
+  inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's slot instead, it is
+  headed "Additional Cards" and that slot says "Discard".
+- **strip-row**: the same copy with `options.additionalCards: minions`, then `opponentSupport`: the strip is in the
+  minions' row after the Cave Troll, then in the opponent's support row (empty, and the table's top row), and in no
+  other row, measured as in **strip** (in the top row, whose border has only the page's edge above it, the heading
+  comes down into the row and the slots are 4px smaller than the row's cards would be).
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
@@ -787,8 +794,9 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
   force at once and carried by a step; Archer to the setup: `setup.modifiers` in the file, its chip after a reload,
   and its × taking it out again.
 - **puzzle-rules** (`author/puzzles.mjs`, Decipher's puzzle 10 as the draft): "no revealing" ticked (`rules.forbid`)
-  and a pool typed, with its count beside it; a pool the server refuses: its words beside the field, what was typed
-  kept, the draft as it was; after a reload.
+  and a pool typed, with its count beside it; "Additional cards" (`options.additionalCards`) the support area until
+  the minions are chosen, then in the server's draft and the file's text; a pool the server refuses: its words beside
+  the field, what was typed kept, the draft as it was; after a reload.
 - **puzzle-slots**: a slot's label, bound (its count) and tokens changed in the Board tab; a slot added with the
   solution's card for it found by name, the file's text with all of it, the same after a reload; the slot taken out
   of the slots and the solution after the page's question.

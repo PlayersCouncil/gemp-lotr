@@ -28,7 +28,7 @@ const SHOWN = { attached: 0.2, stacked: 0.22 } as const;
  * with a `spot`, `.gd-game-stack[data-open-spot]` holding `gd-open-spot`; then a `.gd-game-stack[data-puzzle-slot]`
  * holding `gd-puzzle-slot` per slot of a puzzle's in the row (`slots`); then, with a `strip`, a
  * `.gd-game-stack[data-puzzle-strip]` holding `gd-puzzle-strip` (the puzzle's slots with no place on the table: the
- * person's own support row draws them, the row's fit keeping room for them).
+ * row the puzzle names draws them, by default the person's own support row, the row's fit keeping room for them).
  */
 @Component({
   selector: 'gd-game-cards',

@@ -213,6 +213,27 @@ describe('FitCardsDirective', () => {
     expect(box.style.getPropertyValue('--gd-card-snap-x')).toBe('');
   });
 
+  it('says with `rows` which row of cards each card is in, the first 0', async () => {
+    properties['--gd-card-fit'] = 'rows';
+    const { fixture, box, observer } = await render();
+    // (two landscape cards in a box too narrow for both side by side: one row each)
+    fixture.componentInstance.cards.set([{ horizontal: true }, { horizontal: true }]);
+    observer.resize(150, 300);
+    await fixture.whenStable();
+    const lines = () =>
+      Array.from(box.children, (child) => (child as HTMLElement).style.getPropertyValue('--gd-card-line'));
+    expect(lines()).toEqual(['0', '1']);
+    // (side by side in a wide box)
+    observer.resize(1000, 300);
+    await fixture.whenStable();
+    expect(lines()).toEqual(['0', '0']);
+    // Not with another fit
+    properties['--gd-card-fit'] = 'contain';
+    observer.resize(150, 300);
+    await fixture.whenStable();
+    expect(lines()).toEqual(['', '']);
+  });
+
   it("sizes from an element's height rounded to a whole pixel, when the legacy group did", async () => {
     properties['--gd-card-fit'] = 'rows';
     const { fixture, box, observer } = await render();

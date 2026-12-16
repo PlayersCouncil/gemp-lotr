@@ -494,9 +494,38 @@ describe('Scenario tab: what puzzles and sandboxes brought', () => {
     expect(el.querySelector('.gd-author-filter__why')).toBeNull();
   });
 
-  it('offers no pool to a draft that is no puzzle', async () => {
+  it("chooses the row that shows the slots with no place on the table, from the server's choices", async () => {
+    await show(PuzzleRulesComponent, puzzle());
+    const select = 'gd-author-select[data-part=additional-cards] select';
+    expect(all(`${select} option`).map((one) => one.textContent)).toEqual([
+      'your support area',
+      'your characters',
+      'the minions',
+      'your hand',
+      "opponent's support area",
+      "opponent's characters",
+    ]);
+    expect(find<HTMLSelectElement>(select).value).toBe('support');
+    expect(find('[data-part=additional-unsaid]').textContent?.trim()).toBe('(default)');
+    await choose(select, 'minions');
+    expect(patch()).toEqual({
+      top: { options: { autoPass: 'fellowship, archery', opponentDelayMs: 0, additionalCards: 'minions' } },
+    });
+    const said = puzzle(
+      { puzzle: { ...PUZZLE, additionalCards: { ...PUZZLE.additionalCards!, said: true, value: 'minions' } } },
+      { options: { additionalCards: 'minions' } },
+    );
+    await show(PuzzleRulesComponent, said);
+    expect(find<HTMLSelectElement>(select).value).toBe('minions');
+    expect(el.querySelector('[data-part=additional-unsaid]')).toBeNull();
+    await choose(select, 'support');
+    expect(patch()).toEqual({ top: { options: null } });
+  });
+
+  it('offers no pool and no row of additional cards to a draft that is no puzzle', async () => {
     await show(PuzzleRulesComponent, draftState({ puzzle: puzzleState() }));
     expect(el.querySelector('input[data-part=pool]')).toBeNull();
+    expect(el.querySelector('[data-part=additional-cards]')).toBeNull();
     expect(el.querySelector('[data-part=forbid]')).not.toBeNull();
     await show(PuzzleRulesComponent, draftState());
     expect(el.querySelector('[data-part=forbid]')).toBeNull();

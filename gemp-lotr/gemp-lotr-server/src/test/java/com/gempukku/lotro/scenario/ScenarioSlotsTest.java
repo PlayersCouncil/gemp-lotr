@@ -114,6 +114,30 @@ public class ScenarioSlotsTest {
     }
 
     @Test
+    public void theRowThatShowsTheSlotsWithNoPlaceOnTheTableIsReadAndWrittenBack() throws Exception {
+        //Left out: the solver's own support area, and nothing is written
+        ScenarioDefinition plain = ScenarioTesting.parse(SLOTS);
+        assertNull(plain.additionalCards);
+        assertEquals(ScenarioDefinition.AdditionalCards.SUPPORT, plain.additionalCardsInForce());
+        assertFalse(ScenarioWriter.toHjson(ScenarioPuzzleTest.roundTrip(plain), null).contains("additionalCards"));
+        //Each row as the file writes it, in any case, read and written back as written
+        for (ScenarioDefinition.AdditionalCards row : ScenarioDefinition.AdditionalCards.values()) {
+            ScenarioDefinition def = ScenarioTesting.parse(SLOTS.replace("\t\tautoPass: true\n",
+                    "\t\tautoPass: true\n\t\tadditionalCards: " + row.written.toUpperCase(java.util.Locale.ROOT) + "\n"));
+            assertEquals(row, def.additionalCards);
+            String written = ScenarioWriter.toHjson(ScenarioPuzzleTest.roundTrip(def), null);
+            assertTrue(written, written.contains("\t\tadditionalCards: " + row.written + "\n"));
+            assertEquals(List.of(), ScenarioValidator.validate(def, ScenarioTesting.library()));
+        }
+        assertEquals(ScenarioDefinition.AdditionalCards.OPPONENT_CHARACTERS,
+                ScenarioTesting.parse("options: {\n additionalCards: opponentCharacters\n}").additionalCards);
+        //A row the table does not have is refused, saying the ones it has
+        assertRejected("options: {\n additionalCards: deck\n}", "options.additionalCards: 'deck' is not a row of the table");
+        assertRejected("options: {\n additionalCards: shadow\n}",
+                "has to be one of support, characters, minions, hand, opponentSupport, opponentCharacters");
+    }
+
+    @Test
     public void aSlotsCardIsNamedAsAnyCardIsBeforeItIsKnown() throws Exception {
         ScenarioDefinition def = ScenarioTesting.parse(SLOTS + """
                 	steps: [
@@ -262,6 +286,8 @@ public class ScenarioSlotsTest {
         client.poll();
         assertEquals("edit", client.info.getString("mode"));
         assertEquals("puzzle", client.info.getString("level"));
+        //(the file does not say where the slots with no place on the table go: the solver's own support area)
+        assertEquals("support", client.info.getString("additionalCards"));
         JSONArray slots = client.info.getJSONArray("slots");
         assertEquals(5, slots.size());
         JSONObject weapon = slots.getJSONObject(0);
