@@ -837,6 +837,45 @@ public final class ScenarioDefinition {
         return additionalCards != null ? additionalCards : AdditionalCards.SUPPORT;
     }
 
+    /**
+     * A pile the game hides from the person that a scenario can let them look in (options.openPiles), as the person
+     * sees the table: their own draw deck, and the other seat's draw deck, hand and adventure deck: the hidden piles a
+     * sandbox's 'piles' tool opens, one by one.  Each is written in the file as `written`, the name a message's anchor
+     * gives that pile's counter (pile:opp.hand).
+     */
+    public enum OpenPile {
+        SELF_DECK("self.deck", false, com.gempukku.lotro.common.Zone.DECK),
+        OPP_DECK("opp.deck", true, com.gempukku.lotro.common.Zone.DECK),
+        OPP_HAND("opp.hand", true, com.gempukku.lotro.common.Zone.HAND),
+        OPP_ADVENTURE_DECK("opp.adventureDeck", true, com.gempukku.lotro.common.Zone.ADVENTURE_DECK);
+
+        /** How the file writes it, and the page and the authoring tool name it. */
+        public final String written;
+        /** The other seat's (not the person's own). */
+        public final boolean opponents;
+        public final com.gempukku.lotro.common.Zone zone;
+
+        OpenPile(String written, boolean opponents, com.gempukku.lotro.common.Zone zone) {
+            this.written = written;
+            this.opponents = opponents;
+            this.zone = zone;
+        }
+
+        /** The one written so (in any case), or null for none. */
+        public static OpenPile of(String written) {
+            for (OpenPile one : values())
+                if (one.written.equalsIgnoreCase(written.trim()))
+                    return one;
+            return null;
+        }
+    }
+
+    /**
+     * options.openPiles: the hidden piles the person may look in, while a puzzle's slots are being filled and while the
+     * game is played, in OpenPile's order; empty for none (the default).
+     */
+    public List<OpenPile> openPiles = new ArrayList<>();
+
     /** Where a slot's card sits when the game begins: any place setup can put a card, and a site of the path. */
     public enum SlotZone { CHARACTERS, SUPPORT, MINIONS, HAND, DECK, DISCARD, DEAD_PILE, ATTACHED, STACKED, SITE }
 

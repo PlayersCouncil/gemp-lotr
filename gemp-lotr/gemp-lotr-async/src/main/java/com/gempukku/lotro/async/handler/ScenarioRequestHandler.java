@@ -90,6 +90,9 @@ import java.util.Map;
  * check; test (step);
  * resume; close.
  * <p>
+ * GET /scenarios/piles?gameId= - for the person playing a scripted game that lets them look in some of its hidden
+ * piles (options.openPiles), and for nobody else (a 404): {cards: [...]}, the cards in those piles as the sandbox's
+ * state gives a card (LiveScenario.OpenPiles).  Reading them changes nothing in the game.<br>
  * A sandbox (kind: sandbox; see ScenarioSandbox), for the person playing it, in their own game (gameId):<br>
  * GET /scenarios/sandbox/state?gameId= - what they may see of the table: {mode, level, tools, canStop, canStart,
  * over, cards, piles, hiddenPilesOpen, twilight, burdens, threats, markers, currentSite, moves, path, skirmishes,
@@ -147,6 +150,8 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             mine(uri.substring(1), request, responseWriter);
         } else if (uri.equals("/admin") || uri.startsWith("/admin/")) {
             admin(uri.substring(1), request, responseWriter);
+        } else if (uri.equals("/piles") && request.method() == HttpMethod.GET) {
+            piles(request, responseWriter);
         } else if (uri.startsWith("/sandbox/")) {
             sandbox(uri.substring("/sandbox/".length()), request, responseWriter);
         } else if (uri.equals("/search") && request.method() == HttpMethod.GET) {
@@ -645,6 +650,22 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             _log.error("The authoring tool could not " + what + " for " + player.getName(), exp);
             writeError(responseWriter, 500, "That went wrong on the server: " + exp);
         }
+    }
+
+    /**
+     * The hidden piles a scripted game lets the person playing it look in (see the class's description); the caller has
+     * to be that person.
+     */
+    private void piles(HttpRequest request, ResponseWriter responseWriter) throws Exception {
+        //Not on behalf of anybody else: what the piles hold is the person's alone to see
+        Player player = getResourceOwnerSafely(request);
+        LotroGameMediator mediator = _lotroServer.getGameById(getQueryParameterSafely(new QueryStringDecoder(request.uri()), "gameId"));
+        Map<String, Object> piles = mediator == null ? null : mediator.scenarioPiles(player.getName());
+        if (piles == null) {
+            writeError(responseWriter, 404, "This is not a game you are playing that lets you look in its hidden piles.");
+            return;
+        }
+        responseWriter.writeJsonResponse(JsonUtils.SerializeWithNulls(piles));
     }
 
     /** A sandbox's calls (see the class's description).  The caller has to be the person playing it. */

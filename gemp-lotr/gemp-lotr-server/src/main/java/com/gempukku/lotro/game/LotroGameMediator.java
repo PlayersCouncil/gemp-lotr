@@ -1610,6 +1610,21 @@ public class LotroGameMediator {
         }
     }
 
+    /**
+     * @return The cards of the hidden piles a scripted game lets the person playing it look in (LiveScenario.OpenPiles),
+     * for that person only; null if they are not playing it (a spectator, the opponent, nobody) or it opens none.
+     */
+    public Map<String, Object> scenarioPiles(String player) {
+        _writeLock.lock();
+        try {
+            if (_scenario == null || !_scenario.HumanPlayer().equals(player))
+                return null;
+            return _scenario.OpenPiles();
+        } finally {
+            _writeLock.unlock();
+        }
+    }
+
     private String sandbox(String player, java.util.function.Function<com.gempukku.lotro.scenario.ScenarioSandbox, String> action) {
         _writeLock.lock();
         try {

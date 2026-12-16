@@ -139,6 +139,12 @@ import java.util.regex.Pattern;
  *             label: a Gondor condition
  *         }                           (trap: hand says just where.)  Nothing in setup can name a slot: its slot places it.
  *     }
+ *     options: { openPiles: opp.hand, self.deck }    the hidden piles the person may look in, from the counters of
+ *                                     the piles, as a sandbox's 'piles' tool lets them, one by one: self.deck (their own
+ *                                     draw deck), opp.deck, opp.hand and opp.adventureDeck (the opponent's draw deck, hand
+ *                                     and adventure deck); none by default.  While a puzzle's slots are filled and while
+ *                                     its game is played; looking shuffles, reorders and reveals nothing (rules.forbid
+ *                                     does not see it), and is the person's alone (nobody watching is shown them).
  *     options: { additionalCards: minions }    where the page shows the slots with no place on the table (a place in
  *                                     a draw deck, a pile, on a card, the opponent's hand, a site off the path) while the
  *                                     solver picks: in a box after the cards of a row of the table, as the solver sees it:
@@ -229,7 +235,7 @@ public final class ScenarioParser {
         JsonObject options = optionalObject(object, "options", "scenario");
         if (options != null) {
             checkFields(options, "options", "autoPass", "autoAccept", "autoDismissDeckReveal", "animationSpeed", "rngDefault", "opponentDelayMs", "runnerLevel", "bubbleGap",
-                    "tools", "undo", "otherSeat", "additionalCards");
+                    "tools", "undo", "otherSeat", "additionalCards", "openPiles");
             JsonValue autoPass = get(options, "autoPass");
             if (autoPass != null && autoPass.isObject()) {
                 //For each role the person can play: { freeps: fellowship, regroup  shadow: shadow, maneuver }
@@ -260,6 +266,8 @@ public final class ScenarioParser {
             def.undo = undo(optionalString(options, "undo", null, "options"));
             def.otherSeat = optionalEnum(options, "otherSeat", ScenarioDefinition.OtherSeat.class, null, "options");
             def.additionalCards = additionalCards(optionalString(options, "additionalCards", null, "options"));
+            if (get(options, "openPiles") != null)
+                def.openPiles = openPiles(get(options, "openPiles"));
         }
 
         parseCards(def, requireObject(object, "cards", "scenario"));
@@ -1790,6 +1798,31 @@ public final class ScenarioParser {
                     + "; left out, it is support (your own support area)");
         }
         return row;
+    }
+
+    /**
+     * options.openPiles: the hidden piles the person may look in (ScenarioDefinition.OpenPile's written names), as a
+     * list ("opp.hand, self.deck") or a [list]; an empty one (or false) for none.  In OpenPile's order, whatever order
+     * they are written in.
+     */
+    private static List<ScenarioDefinition.OpenPile> openPiles(JsonValue value) throws ScenarioFormatException {
+        String context = "options.openPiles";
+        if (!value.isArray() && scalar(value, context).equalsIgnoreCase("false"))
+            return new ArrayList<>();
+        Set<ScenarioDefinition.OpenPile> named = EnumSet.noneOf(ScenarioDefinition.OpenPile.class);
+        for (String name : list(value, context)) {
+            ScenarioDefinition.OpenPile pile = ScenarioDefinition.OpenPile.of(name);
+            if (pile == null) {
+                List<String> names = new ArrayList<>();
+                for (ScenarioDefinition.OpenPile one : ScenarioDefinition.OpenPile.values())
+                    names.add(one.written);
+                throw new ScenarioFormatException(context + ": '" + name.trim() + "' is not a pile the person can be let look in.  "
+                        + "The hidden piles are " + String.join(", ", names) + " (your own draw deck, and the opponent's draw "
+                        + "deck, hand and adventure deck); the others are open to everyone already");
+            }
+            named.add(pile);
+        }
+        return new ArrayList<>(named);
     }
 
     /**

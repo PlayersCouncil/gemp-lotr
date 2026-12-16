@@ -3083,7 +3083,7 @@ public class ScenarioAuthoring {
 
     /**
      * A puzzle's parts, for the Scenario tab's "How it ends" and the puzzle panel: {undo, undoSaid, additionalCards
-     * ({choices, said, value}), judge, moments, score, scoreValues, pool, slots, slotZones, solutions, picks,
+     * ({choices, said, value}), openPiles ({choices, value}), judge, moments, score, scoreValues, pool, slots, slotZones, solutions, picks,
      * playingWith, recording, verdict}.  See the notes
      * for the puzzle engine (ep-notes.md) for each, and the patches that change them.
      */
@@ -3102,6 +3102,18 @@ public class ScenarioAuthoring {
         additional.put("said", def.additionalCards != null);
         additional.put("value", def.additionalCardsInForce().written);
         json.put("additionalCards", additional);
+        //(the hidden piles the person may look in: set with {top: {options: {..., openPiles: "opp.hand, self.deck"}}},
+        // left out for none)
+        Map<String, Object> open = new LinkedHashMap<>();
+        List<String> piles = new ArrayList<>();
+        for (ScenarioDefinition.OpenPile pile : ScenarioDefinition.OpenPile.values())
+            piles.add(pile.written);
+        open.put("choices", piles);
+        List<String> chosen = new ArrayList<>();
+        for (ScenarioDefinition.OpenPile pile : def.openPiles)
+            chosen.add(pile.written);
+        open.put("value", chosen);
+        json.put("openPiles", open);
         ScenarioDefinition.Judge judge = def.outcome.judge;
         if (judge == null) {
             json.put("judge", null);
