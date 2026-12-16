@@ -53,10 +53,12 @@ public class LotroServer extends AbstractServer {
     private final ReadWriteLock _lock = new ReentrantReadWriteLock();
 
     /**
-     * A scenario's player is given a day to finish and half an hour over any one decision.  The clock is only there
-     * to notice that somebody has gone, never to hurry anybody who is still reading.
+     * Every scripted game (a tutorial, a puzzle, a sandbox, a draft at its author's table) runs on the hall's Glacial
+     * timer: a day over any one decision.  The clock is only there to notice that somebody has gone, never to hurry
+     * anybody who is reading, choosing a puzzle's cards or setting a sandbox out.  (A scripted game does not keep a
+     * time bank: see LotroGameMediator.cleanup.)
      */
-    public static final GameTimer SCENARIO_TIMER = new GameTimer(false, "Scenario", 60 * 60 * 24, 60 * 30);
+    public static final GameTimer SCENARIO_TIMER = GameTimer.GLACIAL_TIMER;
 
     /** The scenario each player is in the middle of, by player name.  A player has one at a time. */
     private final Map<String, String> _scenarioGames = new HashMap<>();
@@ -377,12 +379,6 @@ public class LotroServer extends AbstractServer {
     }
 
     /**
-     * Somebody writing a scenario sits over a decision for as long as it takes to write what is said about it.  The
-     * clock is still only there to notice that they have gone.
-     */
-    public static final GameTimer AUTHORING_TIMER = new GameTimer(false, "Authoring", 60 * 60 * 24 * 3, 60 * 60 * 12);
-
-    /**
      * Seats somebody at a game of a scenario they are writing (see ScenarioAuthoring, which builds the game).  It
      * takes the place of whatever scenario they were in the middle of, like any other scenario's game, but nothing
      * about it is recorded: it is not a play of anything.  The new game is set going before the old one is given up,
@@ -406,7 +402,7 @@ public class LotroServer extends AbstractServer {
 
             if (_botService != null)
                 live.SetBot(_botService.scenarioBot());
-            LotroGameMediator mediator = new LotroGameMediator(gameId, live, AUTHORING_TIMER, false);
+            LotroGameMediator mediator = new LotroGameMediator(gameId, live, SCENARIO_TIMER, false);
             mediator.addGameResultListener(
                 new GameResultListener() {
                     @Override

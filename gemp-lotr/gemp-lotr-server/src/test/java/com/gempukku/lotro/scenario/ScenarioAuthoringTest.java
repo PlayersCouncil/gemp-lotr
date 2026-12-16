@@ -55,7 +55,7 @@ public class ScenarioAuthoringTest {
         canon.mkdirs();
         library = new ScenarioLibrary(temp.newFolder("shipped"), users, ScenarioTesting.library(), ScenarioAuthoringTest::format, null, 0, System::currentTimeMillis);
         authoring = new ScenarioAuthoring(library, ScenarioTesting.library(), ScenarioAuthoringTest::format, null, (who, live) -> {
-            LotroGameMediator mediator = new LotroGameMediator(String.valueOf(games.size() + 1), live, LotroServer.AUTHORING_TIMER, false);
+            LotroGameMediator mediator = new LotroGameMediator(String.valueOf(games.size() + 1), live, LotroServer.SCENARIO_TIMER, false);
             mediator.startGame();
             games.add(mediator);
             return mediator;

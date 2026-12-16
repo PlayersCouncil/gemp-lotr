@@ -45,7 +45,7 @@ public class ScenarioSandboxFileTest {
         canon.mkdirs();
         library = new ScenarioLibrary(temp.newFolder("shipped"), users, ScenarioTesting.library(), ScenarioSandboxFileTest::format, null, 0, System::currentTimeMillis);
         authoring = new ScenarioAuthoring(library, ScenarioTesting.library(), ScenarioSandboxFileTest::format, null, (who, live) -> {
-            LotroGameMediator mediator = new LotroGameMediator("1", live, LotroServer.AUTHORING_TIMER, false);
+            LotroGameMediator mediator = new LotroGameMediator("1", live, LotroServer.SCENARIO_TIMER, false);
             mediator.startGame();
             return mediator;
         });
