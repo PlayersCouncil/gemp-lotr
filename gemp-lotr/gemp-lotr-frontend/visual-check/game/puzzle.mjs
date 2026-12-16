@@ -110,6 +110,8 @@ const ui = {
   bubbleCount: 'section.gd-scenario-bubble .gd-scenario-bubble__count',
   bubbleNext: 'section.gd-scenario-bubble button[data-scenario="next"]',
   briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
+  parked: 'section.gd-scenario-parked',
+  parkedFold: 'section.gd-scenario-parked button.gd-scenario-parked__fold',
   author: 'gd-game-author',
   authorTab: (name) => `gd-game-author [data-tab="${name}"]`,
   authorSlot: (id) => `gd-game-author .gd-author-slot[data-slot="${id}"]`,
@@ -533,6 +535,109 @@ async function bubbleSays(page) {
   return `${title}${count ? ` (${count.replace(/\s+/g, ' ')})` : ''}`;
 }
 
+/**
+ * The parked note as the page shows it: null when it is not in the page; else whether it is hidden, folded and
+ * placed, its heading and words, and every card, slot, button or counter of the page it lies over.
+ */
+async function parkedNote(page) {
+  return page.evaluate((selector) => {
+    const note = document.querySelector(selector);
+    if (!note) return null;
+    const box = note.getBoundingClientRect();
+    const over = [
+      ...document.querySelectorAll(
+        'gemp-game [data-card-id], gd-puzzle-slot, .gd-puzzle-strip, button, a[href], [data-stat], gd-game-alert',
+      ),
+    ]
+      .filter((element) => !note.contains(element))
+      .filter((element) => {
+        const its = element.getBoundingClientRect();
+        return (
+          its.width > 0 &&
+          its.height > 0 &&
+          its.left < box.right &&
+          its.right > box.left &&
+          its.top < box.bottom &&
+          its.bottom > box.top
+        );
+      })
+      .map((element) => element.getAttribute('data-card-id') ?? element.getAttribute('data-slot') ?? element.tagName);
+    return {
+      hidden: note.hidden,
+      folded: note.hasAttribute('data-folded'),
+      placed: note.hasAttribute('data-placed'),
+      title: note.querySelector('.gd-scenario-parked__title')?.textContent?.trim() ?? '',
+      body: note.querySelector('.gd-scenario-parked__body')?.textContent?.trim() ?? null,
+      foot: note.querySelector('.gd-scenario-parked__foot')?.textContent?.trim() ?? null,
+      box: { left: box.left, top: box.top, width: box.width, height: box.height },
+      over,
+    };
+  }, ui.parked);
+}
+
+/**
+ * The parked note is up, placed, and lies over nothing; where `title` is given, headed so. Answers what parkedNote
+ * read, or null.
+ */
+async function expectParked(page, problems, where, title = null) {
+  const note = await until(async () => {
+    const read = await parkedNote(page);
+    return read?.placed && !read.hidden ? read : null;
+  }, `the parked note ${where}`).catch(() => null);
+  if (!note) {
+    problems.push(`no parked note ${where}`);
+    return null;
+  }
+  if (title !== null && note.title !== title) problems.push(`the parked note ${where} is headed "${note.title}"`);
+  if (note.over.length > 0) problems.push(`the parked note ${where} lies over ${note.over.join(', ')}`);
+  return note;
+}
+
+/**
+ * Nothing under the parked note is out of reach: put over a slot of the table, the slot is what is at the middle of
+ * its words (the note lets the pointer through), and a click there opens the slot's chooser; the note gives way to
+ * the chooser and is back, out of the way again, once it closes.
+ */
+async function clickThroughParked(page, problems, slot) {
+  const at = await page.evaluate(
+    ({ note, slot }) => {
+      const parked = document.querySelector(note);
+      const target = document.querySelector(slot)?.getBoundingClientRect();
+      const body = parked?.querySelector('.gd-scenario-parked__body');
+      if (!parked || !target || !body) return null;
+      // (its words over the slot's middle)
+      const words = body.getBoundingClientRect();
+      const left =
+        parked.getBoundingClientRect().left + (target.left + target.width / 2 - (words.left + words.width / 2));
+      const top =
+        parked.getBoundingClientRect().top + (target.top + target.height / 2 - (words.top + words.height / 2));
+      parked.style.setProperty('--gd-left', `${left}px`);
+      parked.style.setProperty('--gd-top', `${top}px`);
+      const x = target.left + target.width / 2;
+      const y = target.top + target.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, onNote: !!hit?.closest('section.gd-scenario-parked'), onSlot: !!hit?.closest('gd-puzzle-slot') };
+    },
+    { note: ui.parked, slot: `${ui.slot(slot)} > .gd-puzzle-slot__face` },
+  );
+  if (!at) {
+    problems.push('the parked note could not be put over a slot');
+    return;
+  }
+  if (at.onNote || !at.onSlot) problems.push(`a slot under the parked note's words is not what is clicked there`);
+  await page.mouse.click(at.x, at.y);
+  await page
+    .locator(ui.chooser)
+    .waitFor({ timeout: 5000 })
+    .catch(() => problems.push("a click through the parked note opened no slot's chooser"));
+  await sleep(400);
+  const during = await parkedNote(page);
+  if (during && !during.hidden) problems.push("the parked note did not give way to the slot's chooser");
+  await page.keyboard.press('Escape');
+  await until(async () => (await page.locator(ui.chooser).count()) === 0, 'the chooser closed');
+  await expectParked(page, problems, 'after the chooser closed');
+}
+
 const CHECKS = {
   /**
    * Puzzle 10 with an opening: read over the held board by itself (the slots held off meanwhile), Next then Continue,
@@ -588,15 +693,33 @@ const CHECKS = {
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone');
     if ((await page.locator(ui.barMode).textContent()).trim() !== 'Choosing') problems.push('not Choosing after it');
-    // Again from the menu
+    // The last message stays parked, out of the way, holding nothing
+    const parked = await expectParked(page, problems, 'after the opening', 'The objective');
+    if (parked && !parked.body?.startsWith('Choose the condition and the ally'))
+      problems.push(`the parked note says "${parked.body}"`);
+    await seat.shot('briefing-parked');
+    await clickThroughParked(page, problems, 'condition');
+    // Again from the menu (the parked note giving way while it is read)
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while choosing');
     await seat.shot('briefing-menu');
     await page.locator(ui.briefing).click();
     const again = await until(() => bubbleSays(page), 'the opening from Briefing');
     if (!again.startsWith('Defending the Keep')) problems.push(`Briefing opened "${again}"`);
+    const underBriefing = await parkedNote(page);
+    if (underBriefing) problems.push('the parked note stayed up while Briefing was read');
     await page.locator(ui.bubbleNext).click();
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone again');
+    // Folded to a tab, and so it stays for the sitting (a reload)
+    await expectParked(page, problems, 'after Briefing');
+    await page.locator(ui.parkedFold).click();
+    const folded = await until(async () => {
+      const read = await parkedNote(page);
+      return read?.folded && read.placed ? read : null;
+    }, 'the parked note folded');
+    if (folded.body !== null) problems.push('the folded parked note still shows its words');
+    if (folded.over.length > 0) problems.push(`the folded parked note lies over ${folded.over.join(', ')}`);
+    await seat.shot('briefing-parked-folded');
     // A reload is another arrival at the held puzzle
     await page.reload();
     await seat.mode('edit');
@@ -605,6 +728,10 @@ const CHECKS = {
     await page.locator(ui.bubbleNext).click();
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone after the reload');
+    const kept = await expectParked(page, problems, 'after the reload');
+    if (kept && !kept.folded) problems.push('the parked note is not folded after a reload');
+    await page.locator(ui.parkedFold).click();
+    await until(async () => (await parkedNote(page))?.body?.startsWith('Choose the condition'), 'the note unfolded');
     // Submit: the game built with the picks does not show it by itself; Briefing still reads it
     await seat.fill('condition', 'parapet', PARAPET);
     await seat.fill('ally', 'aldor', ALDOR);
@@ -614,6 +741,8 @@ const CHECKS = {
     if (after?.startsWith('Defending the Keep') || after?.startsWith('The objective'))
       problems.push(`the opening was shown again after Submit ("${after}")`);
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while playing');
+    // (the objective is still parked in the game built with the picks)
+    await expectParked(page, problems, 'in play', 'The objective');
     await seat.shot('briefing-after-submit');
     await page.locator(ui.briefing).click();
     const playing = await until(() => bubbleSays(page), 'the opening from Briefing in play');

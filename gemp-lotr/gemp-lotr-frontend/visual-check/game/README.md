@@ -412,9 +412,13 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
 - **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
   Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
   `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
-  Continue; then Choosing with no bubble, and Briefing in the scenario's menu reads it again from the first; a reload
-  shows it again; filled and Submitted, the game built with the picks shows no bubble by itself and still has
-  Briefing, which reads it; played on to the end, Change cards opens the held puzzle without it.
+  Continue; then Choosing with no bubble, the last message parked (`section.gd-scenario-parked`, headed "The
+  objective", over no card, slot, button or counter); put over the condition slot, the slot is what lies under its
+  words and a click there opens the slot's chooser, to which the note gives way, coming back out of the way once it
+  closes; Briefing in the scenario's menu reads it again from the first (no parked note meanwhile); folded to a tab
+  (over nothing either), it stays folded after a reload, which shows the opening again; filled and Submitted, the
+  game built with the picks shows no bubble by itself, still has the objective parked, and still has Briefing, which
+  reads it; played on to the end, Change cards opens the held puzzle without it.
 - **bound**: the condition slot's search window: its bound labelled "a Rohan condition", its title a line each for
   the pool (`set:1-6`), the bound (`culture:ROHAN cardtype:CONDITION`) and the place's kinds; no Card Type field
   (the bound fixes it), the Set and Block fields offered (the server searches inside the pool and the bound, each by
