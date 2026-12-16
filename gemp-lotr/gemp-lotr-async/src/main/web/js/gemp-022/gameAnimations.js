@@ -213,6 +213,43 @@ var GameAnimations = Class.extend({
         }
     },
 
+    // How a card with a target card is placed on it: "stacked" or "attached". Replays recorded before the server
+    // said which have no targetType; a card stacked on another is then in the STACKED zone.
+    targetTypeOf:function (element) {
+        var targetType = element.getAttribute("targetType");
+        if (targetType != null)
+            return targetType;
+        return element.getAttribute("zone") == "STACKED" ? "stacked" : "attached";
+    },
+
+    // Takes a card out of the attached and stacked cards of every card it is on, whatever its own zone says, and
+    // drops any of those whose card is gone: one left behind breaks the layout of the card it was on.
+    detachFromAll:function (cardId) {
+        var isTheCard = function (child) {
+            var childData = child.data("card");
+            return !childData || childData.cardId == cardId;
+        };
+        $(".card").each(
+            function () {
+                var cardData = $(this).data("card");
+                if (!cardData)
+                    return;
+                if (cardData.attachedCards) {
+                    for (var i = cardData.attachedCards.length - 1; i >= 0; i--) {
+                        if (isTheCard(cardData.attachedCards[i]))
+                            cardData.attachedCards.splice(i, 1);
+                    }
+                }
+                if (cardData.stackedCards) {
+                    for (var i = cardData.stackedCards.length - 1; i >= 0; i--) {
+                        if (isTheCard(cardData.stackedCards[i]))
+                            cardData.stackedCards.splice(i, 1);
+                    }
+                }
+            }
+        );
+    },
+
     putCardInPlay:function (element, animate) {
         var participantId = element.getAttribute("participantId");
         var cardId = element.getAttribute("cardId");
@@ -224,7 +261,7 @@ var GameAnimations = Class.extend({
             function (next) {
                 var blueprintId = element.getAttribute("blueprintId");
                 var targetCardId = element.getAttribute("targetCardId");
-                var targetType = element.getAttribute("targetType");
+                var targetType = that.targetTypeOf(element);
                 var controllerId = element.getAttribute("controllerId");
                 var testingText = element.getAttribute("testingText");
                 var backSideTestingText = element.getAttribute("backSideTestingText");
@@ -394,40 +431,15 @@ var GameAnimations = Class.extend({
                 var cardId = element.getAttribute("cardId");
                 var zone = element.getAttribute("zone");
                 var targetCardId = element.getAttribute("targetCardId");
-                var targetType = element.getAttribute("targetType");
+                var targetType = that.targetTypeOf(element);
                 var participantId = element.getAttribute("participantId");
                 var controllerId = element.getAttribute("controllerId");
 
                 if (controllerId != null)
                     participantId = controllerId;
 
-                // Remove from where it was already attached
-                $(".card").each(
-                    function () {
-                        var cardData = $(this).data("card");
-                        var index = -1;
-                        for (var i = 0; i < cardData.attachedCards.length; i++) {
-                            if (cardData.attachedCards[i].data("card").cardId == cardId) {
-                                index = i;
-                                break;
-                            }
-                        }
-                        if (index != -1) {
-                            cardData.attachedCards.splice(index, 1);
-                        }
-                        
-                        index = -1;
-                        for (var i = 0; i < cardData.stackedCards.length; i++) {
-                            if (cardData.stackedCards[i].data("card").cardId == cardId) {
-                                index = i;
-                                break;
-                            }
-                        }
-                        if (index != -1) {
-                            cardData.stackedCards.splice(index, 1);
-                        }
-                    }
-                );
+                // Remove from where it was already attached or stacked
+                that.detachFromAll(cardId);
 
                 var card = $(".card:cardId(" + cardId + ")");
                 var cardData = card.data("card");
@@ -579,48 +591,7 @@ var GameAnimations = Class.extend({
                     var card = $(".card:cardId(" + cardId + ")");
 
                     if (card.length > 0) {
-                        var cardData = card.data("card");
-                        
-                        if (cardData.zone == "ATTACHED") {
-                            $(".card").each(
-                                function () {
-                                    var cardData = $(this).data("card");
-                                    if(!cardData || !cardData.attachedCards)
-                                        return;
-                                    var index = -1;
-                                    for (var i = 0; i < cardData.attachedCards.length; i++) {
-                                        if (cardData.attachedCards[i].data("card").cardId == cardId) {
-                                            index = i;
-                                            break;
-                                        }
-                                    }
-                                    if (index != -1) {
-                                        cardData.attachedCards.splice(index, 1);
-                                    }
-                                }
-                            );
-                        }
-                        
-                        if (cardData.zone == "STACKED") {
-                            $(".card").each(
-                                function () {
-                                    var cardData = $(this).data("card");
-                                    if(!cardData || !cardData.stackedCards)
-                                        return;
-                                    var index = -1;
-                                    for (var i = 0; i < cardData.stackedCards.length; i++) {
-                                        if (cardData.stackedCards[i].data("card").cardId == cardId) {
-                                            index = i;
-                                            break;
-                                        }
-                                    }
-                                    if (index != -1) {
-                                        cardData.stackedCards.splice(index, 1);
-                                    }
-                                }
-                            );
-                        }
-
+                        that.detachFromAll(cardId);
                         card.remove();
                     }
                 }
