@@ -466,6 +466,12 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   minions' row after the Cave Troll, then in the opponent's support row (empty, and the table's top row), and in no
   other row, measured as in **strip** (in the top row, whose border has only the page's edge above it, the heading
   comes down into the row and the slots are 4px smaller than the row's cards would be).
+- **piles**: a copy of puzzle 10 with `openPiles: opp.hand, self.deck`, `forbid: shuffle, reveal`, a card in the
+  opponent's hand, two in the solver's draw deck and a slot of the deck's 2nd place: held, the opponent's hand's counter
+  and the solver's deck's are links and open windows from the server's list (`data-source=board`, no open spots), the
+  hand showing its card and the deck its two cards with the slot between them; the opponent's deck does not open.
+  Filled and Submitted, both open again in the game built with the picks, the deck with the chosen card 2nd, and
+  looking has ended nothing.
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
@@ -802,8 +808,10 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
   and its × taking it out again.
 - **puzzle-rules** (`author/puzzles.mjs`, Decipher's puzzle 10 as the draft): "no revealing" ticked (`rules.forbid`)
   and a pool typed, with its count beside it; "Additional cards" (`options.additionalCards`) the support area until
-  the minions are chosen, then in the server's draft and the file's text; a pool the server refuses: its words beside
-  the field, what was typed kept, the draft as it was; after a reload.
+  the minions are chosen, then in the server's draft and the file's text; "Player sees" (`options.openPiles`) nothing
+  ticked until the opponent's hand and then the draw deck are, then `self.deck, opp.hand` in the server's draft and the
+  file's text; a pool the server refuses: its words beside the field, what was typed kept, the draft as it was; after a
+  reload, each as it was left.
 - **puzzle-slots**: a slot's label, bound (its count) and tokens changed in the Board tab; a slot added with the
   solution's card for it found by name, the file's text with all of it, the same after a reload; the slot taken out
   of the slots and the solution after the page's question.

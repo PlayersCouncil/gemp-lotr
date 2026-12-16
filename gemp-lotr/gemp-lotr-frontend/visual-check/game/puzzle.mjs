@@ -1299,6 +1299,97 @@ const CHECKS = {
     }
   },
 
+  /**
+   * A copy of puzzle 10 that lets the solver look in the opponent's hand and their own draw deck (`openPiles`), with a
+   * slot of a place in that deck and `forbid: shuffle, reveal`: both open from their counters while it is held (the
+   * deck with the slot where its card will go) and again in the game built with the picks, which looking ends neither
+   * by a shuffle nor by a reveal; the opponent's draw deck stays shut.
+   */
+  async piles(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const id = await bring(table, 10, 'piles', (text) =>
+      text
+        .replace(/^\toptions: \{\n/m, '\toptions: {\n\t\topenPiles: opp.hand, self.deck\n')
+        .replace(/^\t\tforbid: shuffle$/m, '\t\tforbid: shuffle, reveal')
+        .replace(/^(\t\t\tengine: 5_60\n)/m, '$1\t\t\tscout: 1_191\n')
+        .replace(/^(\t\t\tpahs2: 1_308\n)/m, '$1\t\t\tdeckTop: 1_311\n\t\t\tdeckLast: 1_314\n')
+        .replace(/^(\t\t\thand: pahs1, pahs2, lemenya, twilightWorld\n)/m, '$1\t\t\tdeck: deckTop, deckLast\n')
+        .replace(/^(\t\t\tminions: troop1, troop2, troop3\n)/m, '$1\t\t\thand: scout\n')
+        .replace(
+          /^\tslots: \{\n/m,
+          '\tslots: {\n\t\tdeep: {\n\t\t\tzone: deck\n\t\t\tposition: 2\n\t\t\tlabel: a card for the deck\n\t\t}\n',
+        )
+        // (the published solution fills it too: a solution names a card for every slot)
+        .replace(/^(\t\t\t\tally: 4_262\n)/m, '$1\t\t\t\tdeep: 1_308\n'),
+    );
+    await seat.open(id);
+    const opponentsHand = '[data-stat^="hand"][data-pile="hand"]';
+    const ownDeck = '[data-stat^="deck"][data-pile="deck"]';
+    const pileWindow = (pile) => `dialog[open][data-dialog="pile"] .gd-game-pile[data-pile="${pile}"]`;
+    /** The pile's window opened from its counter: what it shows, in order (a card's blueprint, a slot's id). */
+    const look = async (counter, pile) => {
+      if ((await page.locator(counter).count()) !== 1) {
+        problems.push(`no counter opens ${pile} (${counter})`);
+        return null;
+      }
+      if ((await page.locator(counter).getAttribute('data-link')) === null)
+        problems.push(`the counter of ${pile} is not a link`);
+      await page.locator(counter).click();
+      await page.locator(pileWindow(pile)).waitFor({ timeout: 5000 });
+      const shown = await until(async () => {
+        const items = await page
+          .locator(`${pileWindow(pile)} > *`)
+          .evaluateAll((all) =>
+            all.map(
+              (item) =>
+                item.getAttribute('data-blueprint-id') ??
+                item.querySelector('.gd-puzzle-slot')?.getAttribute('data-slot') ??
+                item.tagName.toLowerCase(),
+            ),
+          );
+        return items.length > 0 ? items : null;
+      }, `the cards of ${pile}`);
+      if ((await page.locator(`${pileWindow(pile)}`).getAttribute('data-source')) !== 'board')
+        problems.push(`${pile} is not shown from the server's list`);
+      if ((await page.locator(`${pileWindow(pile)} gd-open-spot`).count()) > 0)
+        problems.push(`${pile} can be added to`);
+      return shown;
+    };
+    const close = async () => {
+      // (the last opened is in front)
+      for (const button of (await page.locator('dialog[open][data-dialog="pile"] .gd-dialog__close').all()).reverse())
+        await button.click();
+      await until(
+        async () => (await page.locator('dialog[open][data-dialog="pile"]').count()) === 0,
+        'the windows shut',
+      );
+    };
+    // Held: the opponent's hand, and the deck with its slot where its card will go
+    const held = await look(opponentsHand, 'hand');
+    if (held && held.join() !== '1_191') problems.push(`held, the opponent's hand shows ${held.join()}`);
+    const deck = await look(ownDeck, 'deck');
+    if (deck && deck.join() !== '1_311,deep,1_314') problems.push(`held, the draw deck shows ${deck.join()}`);
+    await seat.shot('piles-held');
+    await close();
+    if ((await page.locator('[data-stat^="deck"][data-pile]').count()) !== 1)
+      problems.push("the opponent's draw deck opens too");
+    // In play, the same piles, the deck's card in its place; nothing forbidden has happened
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.fill('deep', 'power according', '1_308');
+    await seat.submit();
+    const playing = await look(opponentsHand, 'hand');
+    if (playing && playing.join() !== '1_191') problems.push(`in play, the opponent's hand shows ${playing.join()}`);
+    const played = await look(ownDeck, 'deck');
+    if (played && played.join() !== '1_311,1_308,1_314') problems.push(`in play, the draw deck shows ${played.join()}`);
+    await seat.shot('piles-play');
+    await close();
+    await sleep(1000);
+    if ((await page.locator(ui.panel).count()) > 0) problems.push('looking ended the game');
+    if ((await page.locator(ui.bar).getAttribute('data-mode')) !== 'play') problems.push('the game is not in play');
+  },
+
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */
   async undo(table, problems) {
     const { seat } = table;

@@ -124,6 +124,7 @@ const sameEntries = (a, b) => same(Object.entries(a ?? {}).sort(), Object.entrie
 const tab = {
   additionalCards: `${ui.scenario} gd-author-select[data-part="additional-cards"] select`,
   forbid: (what) => `${ui.scenario} gd-author-check[data-forbid="${what}"] input`,
+  openPile: (what) => `${ui.scenario} gd-author-check[data-open-pile="${what}"] input`,
   pool: `${ui.scenario} input[data-part="pool"]`,
   poolVerdict: `${ui.scenario} [data-part="pool"] + .gd-author-filter__verdict`,
   poolWhy: `${ui.scenario} .gd-author-filter__why`,
@@ -182,6 +183,26 @@ export const checks = {
     if (!/additionalCards: minions/.test(await source(seat))) problems.push("the file's text lacks additionalCards");
     await page.locator(tab.additionalCards).scrollIntoViewIfNeeded();
     await seat.shot('additional-cards');
+    // (the hidden piles the player may look in: none until ticked, then in the file's options)
+    if (await page.locator(tab.openPile('opp.hand')).isChecked())
+      problems.push("the opponent's hand is open by default");
+    state = await changed(
+      seat,
+      "the opponent's hand ticked to be seen",
+      () => page.locator(tab.openPile('opp.hand')).check(),
+      (now) => now.draft.options?.openPiles === 'opp.hand',
+    );
+    state = await changed(
+      seat,
+      'the draw deck ticked to be seen',
+      () => page.locator(tab.openPile('self.deck')).check(),
+      (now) => now.draft.options?.openPiles === 'self.deck, opp.hand',
+    );
+    if (!same(state.puzzle.openPiles?.value, ['self.deck', 'opp.hand']))
+      problems.push(`the state's open piles are ${state.puzzle.openPiles?.value}`);
+    if (!/openPiles: self.deck, opp.hand/.test(await source(seat))) problems.push("the file's text lacks openPiles");
+    await page.locator(tab.openPile('opp.hand')).scrollIntoViewIfNeeded();
+    await seat.shot('open-piles');
     // (a pool the server refuses: its words beside it, what was typed kept, the draft as it was)
     seat.refusalsExpected.push(/\/scenarios\/author\/edit/);
     await page.locator(tab.pool).fill('colour:red');
@@ -199,6 +220,12 @@ export const checks = {
     if (!(await page.locator(tab.forbid('reveal')).isChecked())) problems.push('reveal is not ticked after a reload');
     if ((await page.locator(tab.additionalCards).inputValue()) !== 'minions')
       problems.push('the additional cards are not in the minions after a reload');
+    if (
+      !(await page.locator(tab.openPile('opp.hand')).isChecked()) ||
+      !(await page.locator(tab.openPile('self.deck')).isChecked())
+    )
+      problems.push('the open piles are not ticked after a reload');
+    if (await page.locator(tab.openPile('opp.deck')).isChecked()) problems.push("the opponent's deck is ticked");
     await closeDraft(seat);
   },
 
