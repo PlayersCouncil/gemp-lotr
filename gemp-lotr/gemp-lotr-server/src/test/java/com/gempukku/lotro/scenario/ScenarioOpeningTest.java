@@ -113,6 +113,39 @@ public class ScenarioOpeningTest {
         assertTrue(found.toString(), found.stream().anyMatch(problem -> problem.startsWith("opening[1]: card:trick:strength: 'trick' is a slot")));
     }
 
+    @Test
+    public void aMessageCanPointAtTheControlsOfTheScenariosMenuThatAreThereWhenItIsShown() throws Exception {
+        //Each, in any case, read and written back as written
+        for (String control : Anchors.MENU) {
+            ScenarioDefinition def = ScenarioTesting.parse(HELD.replace("anchor: card:aragorn", "anchor: ui:MENU:" + control.toUpperCase(java.util.Locale.ROOT)));
+            assertEquals(control, Anchors.menuControl(def.opening.getFirst().anchor.getFirst()));
+            assertEquals(List.of(), ScenarioValidator.validate(def, ScenarioTesting.library()));
+            String written = ScenarioWriter.toHjson(def, null);
+            assertTrue(written, written.toLowerCase(java.util.Locale.ROOT).contains("anchor: ui:menu:" + control.toLowerCase(java.util.Locale.ROOT)));
+        }
+        assertNull(Anchors.menuControl("ui:button:pass"));
+        assertNull(Anchors.menuControl("ui:menu"));
+        assertNull("not a card's", Anchors.cardAlias("ui:menu:submit"));
+        //A control the menu does not have is refused, saying the ones it has
+        ScenarioPuzzleTest.assertRejected("opening: [\n{\ntext: x\nanchor: ui:menu:leave\n}\n]",
+                "opening[1].anchor: 'ui:menu:leave' is not a control of the scenario's menu.  They are ui:menu:submit, ui:menu:briefing, ui:menu:startAgain, ui:menu:changeCards");
+        ScenarioPuzzleTest.assertRejected("opening: [\n{\ntext: x\nhighlight: ui:menu\n}\n]", "opening[1].highlight: 'ui:menu' is not an anchor");
+
+        //One that is never there while the message can be shown is said by the validator
+        List<String> found = ScenarioValidator.validate(ScenarioTesting.parse("opening: [\n{\ntext: x\nanchor: ui:menu:submit\n}\n]"), ScenarioTesting.library());
+        assertEquals(List.of("opening[1]: ui:menu:submit: only a puzzle with slots has Submit in its menu, and this one has none"), found);
+        found = ScenarioValidator.validate(ScenarioTesting.parse("steps: [\n{\nmessages: [\n{\ntext: x\nanchor: ui:menu:changeCards\nhighlight: ui:menu:briefing\n}\n]\n}\n]"), ScenarioTesting.library());
+        assertEquals(found.toString(), 2, found.size());
+        assertTrue(found.toString(), found.get(0).endsWith("ui:menu:briefing: only a scenario with an opening has Briefing in its menu, and this one has none"));
+        assertTrue(found.toString(), found.get(1).endsWith("ui:menu:changeCards: only a puzzle with slots has Change cards in its menu, and this one has none"));
+        //(a step's message is shown in play, when the slots have been filled: no Submit then)
+        found = ScenarioValidator.validate(ScenarioTesting.parse(HELD + "\tsteps: [\n\t\t{\n\t\t\tmessages: [\n\t\t\t\t{\n\t\t\t\t\ttext: x\n\t\t\t\t\tanchor: ui:menu:submit\n\t\t\t\t}\n\t\t\t]\n\t\t}\n\t]\n"), ScenarioTesting.library());
+        assertEquals(found.toString(), 1, found.size());
+        assertTrue(found.getFirst(), found.getFirst().contains("ui:menu:submit: Submit is in the menu only while the slots are being filled"));
+        found = ScenarioValidator.validate(ScenarioTesting.parse("kind: sandbox\nopening: [\n{\ntext: x\navoid: ui:menu:startAgain\n}\n]"), ScenarioTesting.library());
+        assertEquals(List.of("opening[1]: ui:menu:startAgain: a sandbox's menu has Reset in place of Start again"), found);
+    }
+
     /* ---------------------------------------------------------------- the page */
 
     static ScenarioPuzzleTest.Client connect(LiveScenario live) throws Exception {

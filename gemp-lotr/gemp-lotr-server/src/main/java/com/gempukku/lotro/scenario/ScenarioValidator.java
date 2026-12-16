@@ -97,6 +97,9 @@ public final class ScenarioValidator {
             anchors.addAll(message.avoid);
             anchors.addAll(message.anchor);
             for (String anchor : anchors) {
+                String menu = menuProblem(def, anchor, context.startsWith("opening"));
+                if (menu != null)
+                    problems.add(context + ": " + anchor + ": " + menu);
                 String part = Anchors.printedPart(anchor);
                 String problem = part == null || isCardSlot(def, Anchors.cardAlias(anchor)) ? null : CardFaces.checkPart(def, Anchors.cardAlias(anchor), part, library);
                 if (problem != null)
@@ -180,6 +183,30 @@ public final class ScenarioValidator {
     /** Whether a name is a slot's card (not a slot for a site, which is one of the scenario's sites). */
     private static boolean isCardSlot(ScenarioDefinition def, String alias) {
         return alias != null && def.slots.containsKey(alias) && def.slots.get(alias).zone() != ScenarioDefinition.SlotZone.SITE;
+    }
+
+    /**
+     * What is wrong with a message pointing at a control of the scenario's menu that is never there while the message
+     * can be shown, or null: a puzzle's Submit is there only while its slots are being filled, when nothing but the
+     * opening is read; Change cards only in a puzzle with slots; Briefing only in a scenario with an opening; Start
+     * again in anything but a sandbox (whose menu has Reset in its place).
+     * @param opening Whether the message is one of the opening's.
+     */
+    private static String menuProblem(ScenarioDefinition def, String anchor, boolean opening) {
+        String control = Anchors.menuControl(anchor);
+        if (control == null)
+            return null;
+        boolean slots = !def.slots.isEmpty();
+        return switch (control) {
+            case "submit" -> !slots ? "only a puzzle with slots has Submit in its menu, and this one has none"
+                    : !opening ? "Submit is in the menu only while the slots are being filled, before anything is asked, when "
+                    + "only the opening is read: point at it from the opening" : null;
+            case "changeCards" -> slots ? null : "only a puzzle with slots has Change cards in its menu, and this one has none";
+            case "briefing" -> !def.opening.isEmpty() ? null : "only a scenario with an opening has Briefing in its menu, and this one has none";
+            case "startAgain" -> def.kind != ScenarioDefinition.Kind.SANDBOX ? null
+                    : "a sandbox's menu has Reset in place of Start again";
+            default -> null;
+        };
     }
 
     /**
