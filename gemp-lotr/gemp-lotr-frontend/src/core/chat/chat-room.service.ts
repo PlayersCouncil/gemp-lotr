@@ -33,6 +33,11 @@ export class ChatRoom {
   readonly joined = signal(false);
   /** The warning after which the chat stopped, or null while it works. */
   readonly problem = signal<string | null>(null);
+  /**
+   * Whether the player may say anything here, as the room's last answer said: not a spectator of a scripted game,
+   * whose room only its player talks in (the server refuses anybody else). True until the room says otherwise.
+   */
+  readonly canPost = signal(true);
 
   private listener: ChatListener | null = null;
   private joinedRoom = false;
@@ -52,7 +57,7 @@ export class ChatRoom {
 
   /** Sends a message; several go one at a time, in the order they were typed. */
   send(text: string): void {
-    if (!this.joinedRoom || this.problem() !== null) return;
+    if (!this.joinedRoom || this.problem() !== null || !this.canPost()) return;
     this.connection.send(text);
   }
 
@@ -62,6 +67,7 @@ export class ChatRoom {
       this.listener?.messages(answer.messages);
     }
     this.users.set(answer.users);
+    this.canPost.set(answer.canPost !== false);
     this.joined.set(true);
   }
 

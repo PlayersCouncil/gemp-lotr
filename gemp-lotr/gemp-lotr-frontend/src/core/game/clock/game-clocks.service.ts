@@ -21,7 +21,9 @@ export interface ClocksView {
  * The game's clocks as the page shows them (the legacy page's timer). The server sends them with each answer; while a
  * decision waits for the page's player, their bank clock and the decision's clock also count each second on the page,
  * coloured as they run low, and call for attention as the settings say (a pulse, the alert sound unless muted). A
- * spectator gets no cues. Page-scoped.
+ * spectator gets no cues. A scripted game (a tutorial, a puzzle, a sandbox, an author's draft) never sounds the alert,
+ * whatever the settings say: its clock is only there to notice that somebody has gone (it runs on the Glacial timer),
+ * and a sound would only startle someone reading or setting out the table. Page-scoped.
  */
 @Injectable()
 export class GameClocks {
@@ -43,6 +45,9 @@ export class GameClocks {
     const model = this.session.model();
     return model.started && !model.spectator && !this.session.replaying();
   });
+
+  /** The alert sound may play: the player hasn't muted it, and this is no scripted game. */
+  private readonly sounds = computed(() => !this.settings.timerAudioMuted() && this.session.model().scenario === null);
 
   readonly view = computed<ClocksView>(() => {
     const model = this.session.model();
@@ -120,10 +125,11 @@ export class GameClocks {
     }
     const cue = bankCue(previousBank, bank, this.settings.timerAlertRules());
     if (cue) this.bankPulse.update((n) => n + 1);
-    if (cue === 'sound' && !this.settings.timerAudioMuted()) this.cues.play('timerAlert');
+    const sounds = untracked(this.sounds);
+    if (cue === 'sound' && sounds) this.cues.play('timerAlert');
     if (limit > 0 && decisionCue(limit - previousElapsed, limit - elapsed)) {
       this.decisionPulse.update((n) => n + 1);
-      if (!this.settings.timerAudioMuted()) this.cues.play('timerAlert');
+      if (sounds) this.cues.play('timerAlert');
     }
   }
 }

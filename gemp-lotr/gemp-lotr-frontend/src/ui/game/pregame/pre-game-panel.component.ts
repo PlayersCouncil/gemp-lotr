@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
-import { displayName, ScenarioState } from '../../../core/game/scenario/scenario-state';
+import { displayName, OpponentNaming } from '../../../core/game/scenario/scenario-state';
 import { PreGameInfo } from '../../../core/game/state/game-model';
 import { PreGameCard, preGameView } from '../../../core/game/table/pre-game';
 import { CardComponent } from '../../shared/card/card.component';
@@ -55,8 +55,8 @@ import { CardComponent } from '../../shared/card/card.component';
 })
 export class PreGamePanelComponent {
   readonly info = input.required<PreGameInfo>();
-  /** The scripted game's state, if this is one (GameModel.scenario). */
-  readonly scenario = input<ScenarioState | null>(null);
+  /** How a scripted game names its opponent, if this is one (namingOf). */
+  readonly naming = input<OpponentNaming>(null);
 
   private readonly views = inject(CardViews);
 
@@ -65,7 +65,7 @@ export class PreGamePanelComponent {
   protected readonly rightCards = computed(() => this.view().right.cards.map((card) => this.cardView(card)));
 
   protected shown(name: string): string {
-    return displayName(this.scenario(), name);
+    return displayName(this.naming(), name);
   }
 
   private cardView(card: PreGameCard): CardView {

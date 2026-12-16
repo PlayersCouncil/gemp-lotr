@@ -48,6 +48,8 @@ public class LiveScenario implements ScenarioSession.Listener {
 
     /** The kinds of thing a scenario puts on the person's screen (see GameState.showScenarioEvent). */
     public static final String INFO = "info";
+    /** The scripted opponent's name, shown to everybody at the game (GameState.showSharedScenarioEvent). */
+    public static final String NAMES = "names";
     public static final String STEP = "step";
     public static final String END = "end";
     /** The scenario's opening (see briefingEvent). */
@@ -576,6 +578,8 @@ public class LiveScenario implements ScenarioSession.Listener {
         if (!_takenBack && _table.FollowedAnything() && _session.Director().currentStep() != null)
             _resumedAt = _session.Director().currentStep().number;
         showEvent(INFO, JsonUtils.SerializeWithNulls(infoEvent()));
+        //Whoever watches is told the scripted opponent's name and nothing else of the scenario's (see namesEvent)
+        _table.gameState().showSharedScenarioEvent(NAMES, JsonUtils.SerializeWithNulls(namesEvent()));
         //(the opening comes before anything the script says, so that the page has it before the first step)
         if (!_def.opening.isEmpty() || _author != null)
             show(BRIEFING, briefingEvent(BriefingShows()));
@@ -1049,6 +1053,19 @@ public class LiveScenario implements ScenarioSession.Listener {
         return text == null ? null : _renderer.render(Templates.render(_table, text));
     }
 
+    /**
+     * What everybody at the game is shown of the scenario, spectators included: the account the scripted opponent
+     * plays under, and the name the game shows it by (as the info event has them, and the hall's table).  Nothing
+     * else: the scenario's steps, messages, slots, picks and solutions are the person's alone.
+     */
+    private Map<String, Object> namesEvent() {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("type", NAMES);
+        event.put("opponent", _opponent);
+        event.put("opponentName", _def.opponentDisplayName());
+        return event;
+    }
+
     private Map<String, Object> infoEvent() {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("type", "info");
@@ -1086,6 +1103,11 @@ public class LiveScenario implements ScenarioSession.Listener {
         event.put("canStop", _sandbox != null && _sandbox.CanStop());
         event.put("canStart", _sandbox != null && _sandbox.CanStart());
         puzzleInfo(event);
+        //The hidden piles the person may look in (options.openPiles); their cards are the person's alone to ask for
+        List<String> open = new ArrayList<>();
+        for (ScenarioDefinition.OpenPile pile : _def.openPiles)
+            open.add(pile.written);
+        event.put("openPiles", open);
         //The seats: which the person looks from, who plays the other one, and whose decision the game waits on
         event.putAll(SeatState());
         return event;
@@ -1408,6 +1430,40 @@ public class LiveScenario implements ScenarioSession.Listener {
         if (other == null)
             return one;
         return scored.higherBetter() ? Math.max(one, other) : Math.min(one, other);
+    }
+
+    /**
+     * The cards of the hidden piles the scenario lets the person look in (options.openPiles), for their page:
+     * {cards: [...]}, each as BoardView describes a card (its pile as its zone, its seat as its owner, its place in
+     * the pile as `at`, 0 for a deck's top), pile by pile in OpenPile's order.  Only read: no deck is shuffled or put in
+     * another order, and nothing is revealed, so nothing a card or rules.forbid looks for happens.  Null for a scenario
+     * that opens none.  Asked for on the person's behalf only (see LotroGameMediator.scenarioPiles).
+     */
+    public Map<String, Object> OpenPiles() {
+        if (_def.openPiles.isEmpty())
+            return null;
+        Map<PhysicalCard, Integer> places = BoardView.places(_table);
+        List<Map<String, Object>> cards = new ArrayList<>();
+        for (ScenarioDefinition.OpenPile pile : _def.openPiles) {
+            Seat seat = pile.opponents ? _def.human.other() : _def.human;
+            String player = _table.Player(seat);
+            com.gempukku.lotro.game.state.GameState state = _table.gameState();
+            List<? extends PhysicalCard> there = switch (pile.zone) {
+                case DECK -> state.getDeck(player);
+                case HAND -> state.getHand(player);
+                default -> state.getAdventureDeck(player);
+            };
+            for (int at = 0; at < there.size(); at++) {
+                com.gempukku.lotro.game.PhysicalCardImpl card = (com.gempukku.lotro.game.PhysicalCardImpl) there.get(at);
+                String alias = _table.AliasOf(card);
+                Map<String, Object> json = BoardView.card(_table, alias != null ? alias : "card" + card.getCardId(), card, seat, places);
+                json.put("at", at);
+                cards.add(json);
+            }
+        }
+        Map<String, Object> piles = new LinkedHashMap<>();
+        piles.put("cards", cards);
+        return piles;
     }
 
     /**

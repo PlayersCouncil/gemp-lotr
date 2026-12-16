@@ -53,6 +53,10 @@ const PAGE = `
   <span data-stat="deck0" data-box="10,700,30,20"></span>
   <span data-stat="discard1" data-box="10,20,30,20"></span>
   <span data-stat="hand1" data-box="50,20,30,20"></span>
+  <nav class="gd-scenario-menu" data-box="700,4,300,24">
+    <gd-puzzle-bar><button data-puzzle-bar="submit" data-box="760,6,50,20"></button></gd-puzzle-bar>
+    <button data-scenario-menu="briefing" data-box="820,6,50,20"></button>
+  </nav>
   <gd-game-alert data-box="900,500,100,80">
     <button data-decision-button="Pass" data-box="900,560,40,20"></button>
     <button data-decision-button="Reset choice" data-box="950,560,40,20"></button>
@@ -205,6 +209,16 @@ describe('scenario anchors', () => {
     expect(at('ui:button:done')).toBeNull();
     expect(at('ui:button:jump')).toBeNull();
     expect(at('ui:button')).toBeNull();
+  });
+
+  it("finds the controls of the scenario's menu that are there, by their names in any case", () => {
+    expect(at('ui:menu:submit')).toEqual(box(760, 6, 50, 20));
+    expect(at('ui:menu:Briefing')).toEqual(box(820, 6, 50, 20));
+    // (not in the menu now: a puzzle in play has Start again and Change cards, and no Submit)
+    expect(at('ui:menu:startAgain')).toBeNull();
+    expect(at('ui:menu:changeCards')).toBeNull();
+    expect(at('ui:menu:leave')).toBeNull();
+    expect(at('ui:menu')).toBeNull();
   });
 
   it('finds the assignment a card is in', () => {

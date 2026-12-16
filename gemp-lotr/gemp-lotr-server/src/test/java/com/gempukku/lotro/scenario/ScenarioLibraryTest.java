@@ -360,4 +360,170 @@ public class ScenarioLibraryTest {
         assertTrue(html, html.contains("value=\"10_121\">Frodo</span>"));
         assertTrue(html, html.contains("value=\"4_109\">the ranger</span>"));
     }
+
+    /* ------------------------------------------------------------------ with a thread of the library's own */
+
+    private static final long HOUR = 3_600_000;
+
+    /**
+     * A library as a server has it (requests never read the folders), whose thread never gets round to it: the test
+     * does its work, a step at a time.
+     */
+    private ScenarioLibrary checkedByHand() {
+        ScenarioLibrary library = library();
+        library.startChecking(HOUR, HOUR);
+        return library;
+    }
+
+    @Test
+    public void AListIsAnsweredBeforeTheScenariosAreCheckedWithWhatIsKnownSoFar() throws Exception {
+        write(canon, "first.hjson", working("first"));
+        write(users, "users/ketura/mine.hjson", working("mine"));
+        ScenarioLibrary library = checkedByHand();
+        try {
+            assertEquals("Asking reads nothing: nothing is known yet", List.of(), library.getAll());
+            assertNull(library.get("first"));
+            assertFalse(library.settled());
+
+            library.look();
+            ScenarioLibrary.Entry first = library.get("first");
+            assertTrue(first.playable());
+            assertFalse("Read, and not yet played through", first.checked());
+            assertNull(first.report());
+            assertFalse(first.verified());
+            assertEquals("Listed meanwhile, public and own alike", List.of("first", "ketura/mine"), ids(library.getAvailableTo("ketura", false)));
+            assertFalse("Not to be started until it is checked", library.startableBy(first, "ketura", false));
+            assertFalse(library.startableBy(first, "admin", true));
+            assertFalse(library.settled());
+            assertEquals(0, library.runs());
+
+            assertTrue(library.proveOne());
+            assertTrue(library.get("first").checked());
+            assertFalse(library.get("ketura/mine").checked());
+            assertFalse(library.settled());
+            assertTrue(library.proveOne());
+            assertFalse("Nothing left to play through", library.proveOne());
+            assertTrue(library.settled());
+            assertTrue(library.get("first").verified());
+            assertTrue(library.startableBy(library.get("first"), "anybody", false));
+            assertEquals(2, library.runs());
+        } finally {
+            library.stopChecking();
+        }
+    }
+
+    @Test
+    public void AChangedFileIsCheckedAgainAloneAndWhatDidNotChangeIsNot() throws Exception {
+        write(canon, "first.hjson", working("first"));
+        write(canon, "second.hjson", working("second"));
+        write(canon, "third.hjson", working("third"));
+        ScenarioLibrary library = checkedByHand();
+        try {
+            library.check(HOUR);
+            assertTrue(library.settled());
+            assertEquals(3, library.runs());
+            ScenarioLibrary.Entry first = library.get("first");
+
+            //Changed in place
+            File second = new File(canon, "second.hjson");
+            write(canon, "second.hjson", broken("second"));
+            assertTrue(second.setLastModified(second.lastModified() + 2000));
+            library.look();
+            assertFalse(library.get("second").checked());
+            assertFalse(library.settled());
+            assertSame("A file that did not change keeps what was known of it", first, library.get("first"));
+            assertTrue(library.get("third").checked());
+            library.check(HOUR);
+            assertEquals("Only the changed file was played through again", 4, library.runs());
+            assertFalse(library.get("second").verified());
+
+            //Copied in again as it was (sftp, say): what it says was played through already
+            File third = new File(canon, "third.hjson");
+            write(canon, "third.hjson", working("third"));
+            assertTrue(third.setLastModified(third.lastModified() + 2000));
+            library.look();
+            assertTrue(library.get("third").checked());
+            assertTrue(library.get("third").verified());
+
+            //Moved: the same
+            library.move(null, "first.hjson", null, "basics/first.hjson");
+            assertTrue(library.get("first").checked());
+            assertTrue(library.get("first").verified());
+            assertEquals(4, library.runs());
+            assertTrue(library.settled());
+        } finally {
+            library.stopChecking();
+        }
+    }
+
+    @Test
+    public void ABrokenFileIsStillReportedAsBrokenWithItsProblems() throws Exception {
+        write(canon, "a-bad.hjson", "{ id: bad\n title: Bad\n steps: [ ] \n nonsense: 1 }");
+        write(canon, "b-broken.hjson", broken("broken"));
+        write(canon, "c-fine.hjson", working("fine"));
+        ScenarioLibrary library = checkedByHand();
+        try {
+            library.look();
+            ScenarioLibrary.Entry bad = library.getAll().getFirst();
+            assertTrue("What cannot be played has nothing more to find out", bad.checked());
+            assertFalse(bad.playable());
+            assertTrue(bad.errors().getFirst(), bad.errors().getFirst().contains("unrecognized field 'nonsense'"));
+            assertEquals("Not known not to work yet", List.of("broken", "fine"), ids(library.getAvailableTo("anybody", false)));
+
+            library.check(HOUR);
+            ScenarioLibrary.Entry broken = library.get("broken");
+            assertTrue(broken.checked());
+            assertTrue(broken.playable());
+            assertFalse(broken.verified());
+            assertFalse(broken.report().passed());
+            assertEquals(List.of("fine"), ids(library.getAvailableTo("anybody", false)));
+            assertEquals(List.of("broken", "fine"), ids(library.getAvailableTo("admin", true)));
+            assertEquals(bad.errors(), library.getAll().getFirst().errors());
+        } finally {
+            library.stopChecking();
+        }
+    }
+
+    @Test
+    public void ASavedFileIsPlayedThroughForWhoeverSavedItAndNotAgain() throws Exception {
+        ScenarioLibrary library = checkedByHand();
+        try {
+            library.check(HOUR);
+            ScenarioLibrary.Entry saved = library.save("ketura", "mine.hjson", working("mine"));
+            assertTrue(saved.checked());
+            assertTrue(saved.report().toString(), saved.verified());
+            assertEquals(1, library.runs());
+            library.check(HOUR);
+            assertEquals(1, library.runs());
+            assertTrue(library.settled());
+        } finally {
+            library.stopChecking();
+        }
+    }
+
+    @Test
+    public void TheLibrarysOwnThreadReadsEverythingAndPicksUpAChangedFile() throws Exception {
+        write(canon, "first.hjson", working("first"));
+        write(users, "users/ketura/mine.hjson", broken("mine"));
+        ScenarioLibrary library = library();
+        library.startChecking(0, 50);
+        try {
+            long until = System.currentTimeMillis() + 60_000;
+            while (!library.settled() && System.currentTimeMillis() < until)
+                Thread.sleep(20);
+            assertTrue(library.settled());
+            assertTrue(library.get("first").verified());
+            assertFalse(library.get("ketura/mine").verified());
+
+            File mine = new File(users, "users/ketura/mine.hjson");
+            write(users, "users/ketura/mine.hjson", working("mine"));
+            assertTrue(mine.setLastModified(mine.lastModified() + 2000));
+            while (!library.get("ketura/mine").verified() && System.currentTimeMillis() < until)
+                Thread.sleep(20);
+            assertTrue(library.get("ketura/mine").verified());
+            assertEquals(3, library.runs());
+        } finally {
+            library.stopChecking();
+        }
+    }
 }

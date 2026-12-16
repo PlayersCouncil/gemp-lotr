@@ -9,6 +9,8 @@ import { PageNavigation, ReservedTab } from '../../platform/page-navigation';
 import { gameKey, HallReadyOffers } from '../ready/hall-ready-offers.service';
 import { AccountApi } from './account-api.service';
 import {
+  CAMPAIGN_DONE,
+  CAMPAIGN_TITLE_MISSING,
   CANCEL,
   CLOSE_DRAFT_TEXT,
   CLOSE_DRAFT_TITLE,
@@ -16,6 +18,8 @@ import {
   COPIED,
   copiedAs,
   DELETE_YES,
+  deleteCampaignText,
+  deleteCampaignTitle,
   DELETED,
   deleteText,
   deleteTitle,
@@ -35,7 +39,7 @@ import {
   STARTED_IN_NEW_TAB,
   SUBMITTED,
 } from './account-messages';
-import { AuthoringDraft, MyScenariosAnswer, OwnScenario, PublicScenario } from './account-models';
+import { AuthoringDraft, MyScenariosAnswer, OwnCampaign, OwnScenario, PublicScenario } from './account-models';
 import {
   groupShelf,
   OwnScenarioRow,
@@ -83,7 +87,8 @@ export type CopyPublicDialog =
  * My Account > My Scenarios (scenarioShelf.js MyScenariosUI, ScenarioShelfCommon): the player's own scenarios by kind
  * and campaign, the draft they have open in the authoring tool, and what can be done with each: open it in the
  * authoring tool (the Angular game page of the draft's game, which docks the authoring panel), play it, copy it,
- * submit it for review, delete it; a new one; a copy of a public one.
+ * submit it for review, delete it; a new one; a copy of a public one. And their own campaigns: a new one, its title,
+ * the scenarios in it and their order, the campaigns' order, deleting one.
  *
  * Opening a game (play, edit, continue writing) reserves a tab at once, on the click, and points it at the game once
  * the server has answered (PageNavigation.reserveTab); without one the hall's "Your game is ready" prompt offers it
@@ -131,6 +136,8 @@ export class MyScenarios {
     );
     return groupShelf(rows, (row) => row.scenario, true);
   });
+  /** The player's own campaigns, in their order. */
+  readonly campaigns = computed<readonly OwnCampaign[]>(() => this.answer_()?.campaigns ?? []);
   /** No scenarios yet (and a folder to keep them in). */
   readonly empty = computed(() => this.loaded() && this.ownFolder() && (this.answer_()?.scenarios.length ?? 0) === 0);
 
@@ -235,6 +242,79 @@ export class MyScenarios {
       },
       () => void this.post(this.api.delete(scenario.path), () => DELETED),
     );
+  }
+
+  /** The scenarios that can be added to a campaign: the player's own, not in it, of its kind (any while it has none). */
+  addable(campaign: OwnCampaign): OwnScenario[] {
+    return (this.answer_()?.scenarios ?? []).filter(
+      (scenario) =>
+        scenario.fullId !== null &&
+        scenario.kind !== null &&
+        (campaign.kind === null || scenario.kind === campaign.kind) &&
+        !campaign.scenarios.some((one) => one.id === scenario.fullId),
+    );
+  }
+
+  /** "New campaign: Create". True when it was made, and the field is to be emptied. */
+  async createCampaign(title: string): Promise<boolean> {
+    if (title.trim() === '') {
+      this.say(CAMPAIGN_TITLE_MISSING, 'error');
+      return false;
+    }
+    return this.campaignCall('create', { title: title.trim() });
+  }
+
+  /** A campaign's title field, changed. */
+  async renameCampaign(campaign: OwnCampaign, title: string): Promise<void> {
+    if (title.trim() === '' || title.trim() === campaign.title) {
+      return;
+    }
+    await this.campaignCall('rename', { campaign: campaign.id, title: title.trim() });
+  }
+
+  /** A campaign's ↑ / ↓ (by -1 / 1): earlier or later among the player's campaigns. */
+  async moveCampaign(campaign: OwnCampaign, by: number): Promise<void> {
+    await this.campaignCall(by < 0 ? 'up' : 'down', { campaign: campaign.id });
+  }
+
+  /** A campaign's Add: a scenario at its end. */
+  async addToCampaign(campaign: OwnCampaign, scenarioId: string): Promise<void> {
+    await this.campaignCall('add', { campaign: campaign.id, id: scenarioId });
+  }
+
+  /** A scenario's Remove in a campaign: out of it (the scenario stays). */
+  async removeFromCampaign(campaign: OwnCampaign, scenarioId: string): Promise<void> {
+    await this.campaignCall('remove', { campaign: campaign.id, id: scenarioId });
+  }
+
+  /** A scenario's ↑ / ↓ in a campaign (by -1 / 1). */
+  async moveInCampaign(campaign: OwnCampaign, scenarioId: string, by: number): Promise<void> {
+    await this.campaignCall(by < 0 ? 'up' : 'down', { campaign: campaign.id, id: scenarioId });
+  }
+
+  /** A campaign's Delete: asked first; its scenarios stay. */
+  deleteCampaign(campaign: OwnCampaign): void {
+    this.ask(
+      {
+        kind: 'confirm',
+        title: deleteCampaignTitle(campaign.title),
+        lines: [deleteCampaignText(campaign.title)],
+        yes: DELETE_YES,
+        no: CANCEL,
+        danger: true,
+      },
+      () => void this.campaignCall('delete', { campaign: campaign.id }),
+    );
+  }
+
+  /** One change to a campaign (POST /scenarios/mine/campaign), as any shelf change: said, and the list fetched again. */
+  private async campaignCall(op: string, fields: { campaign?: string; id?: string; title?: string }): Promise<boolean> {
+    let ok = false;
+    await this.post(this.api.campaign(op, fields), () => {
+      ok = true;
+      return CAMPAIGN_DONE;
+    });
+    return ok;
   }
 
   /** "Continue writing": back to the draft's game, in a new tab. */

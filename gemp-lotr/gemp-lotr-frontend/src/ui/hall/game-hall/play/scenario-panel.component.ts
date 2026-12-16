@@ -1,4 +1,4 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, inject, input, OnDestroy, output } from '@angular/core';
 import * as words from '../../../../core/hall/play/play-messages';
 import { MY_SCENARIOS_ROUTE, PlayScenario } from '../../../../core/hall/play/scenarios/play-scenario.service';
 import { ScenarioEntry } from '../../../../core/hall/play/scenarios/scenario-list';
@@ -18,7 +18,8 @@ import { ResultBoxComponent } from './result-box.component';
  * `aria-selected`, `--gd-scenario-depth`; `span.gd-scenario__folder-name`, `span.gd-scenario__folder-count`) and
  * `div.gd-scenario__list` (`div.gd-scenario__empty`, or `h2.gd-scenario__kind` headings and `div.gd-scenario__row`s
  * (`data-scenario`) with `span.gd-scenario__status[data-status]` (`title` its hint), `span.gd-scenario__title-text`,
- * `div.gd-scenario__summary`, `div.gd-scenario__notes` and `button[data-action=play]`)), `div.gd-scenario__author`
+ * `div.gd-scenario__summary`, `div.gd-scenario__notes` and `button[data-action=play]`, disabled with `data-checking` while
+ * the server has yet to play the scenario through)), `div.gd-scenario__author`
  * (`a`), `div.gd-scenario__unreadable[role=alert]` (`div.gd-scenario__unreadable-file`s with `code`, `ul`, and
  * `button[data-action=edit]` or `div.gd-scenario__unreadable-note`) and `gd-result-box`.
  */
@@ -98,7 +99,8 @@ import { ResultBoxComponent } from './result-box.component';
                   type="button"
                   class="gd-play-form__button"
                   data-action="play"
-                  [disabled]="play.starting()"
+                  [attr.data-checking]="row.ready ? null : ''"
+                  [disabled]="play.starting() || !row.ready"
                   (click)="start(scenario)"
                 >
                   {{ row.button }}
@@ -153,7 +155,7 @@ import { ResultBoxComponent } from './result-box.component';
     <gd-result-box [result]="play.result()" />
   `,
 })
-export class ScenarioPanelComponent {
+export class ScenarioPanelComponent implements OnDestroy {
   protected readonly play = inject(PlayScenario);
   /** The window is too small for a tutorial's pointers (windowTooSmallForTutorial, worked out by the overlay). */
   readonly smallWindow = input(false);
@@ -162,6 +164,10 @@ export class ScenarioPanelComponent {
 
   protected readonly w = words;
   protected readonly myScenarios = `${APP_URL}/${MY_SCENARIOS_ROUTE}`;
+
+  ngOnDestroy(): void {
+    this.play.stopFollowing();
+  }
 
   protected hasScenarios(): boolean {
     return (this.play.listing()?.scenarios.length ?? 0) > 0;

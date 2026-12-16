@@ -117,6 +117,17 @@ describe('GameClocks and GameAttention', () => {
     expect(clocksService.view().decision?.elapsed).toBe(at);
   });
 
+  it('never sounds in a scripted game, whatever the settings say; the pulses still come', () => {
+    const info = JSON.stringify({ type: 'info', id: 'tutorial', human: 'alice', humanSeat: 'freeps' });
+    const scenario = `<ge type="S" participantId="alice" scenario="${info.replace(/"/g, '&quot;')}"/>`;
+    open(PLAYERS() + scenario + DECISION() + clocks(601, 298, 360));
+    expect(TestBed.inject(GameSettings).timerAudioMuted()).toBe(false);
+    tick(31);
+    expect(clocksService.bankPulse()).toBeGreaterThan(0);
+    expect(clocksService.decisionPulse()).toBeGreaterThan(0);
+    expect(cues.play).not.toHaveBeenCalledWith('timerAlert');
+  });
+
   it('marks a bank that ran out, when it does here or when the game ends', () => {
     open(PLAYERS() + DECISION() + clocks(1, 0, 0));
     tick(2);

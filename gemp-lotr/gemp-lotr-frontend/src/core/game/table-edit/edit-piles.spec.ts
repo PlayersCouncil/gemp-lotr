@@ -2,12 +2,16 @@ import { readEditBoard } from './edit-board';
 import {
   asGameCard,
   boardPileCards,
+  deckWithSlots,
   inBoardOrder,
+  openPileAccess,
   pageHasPile,
   PILE_BOARD_ZONES,
   pileSpots,
+  readOpenPiles,
   sandboxPileAccess,
 } from './edit-piles';
+import { readPuzzleSlots } from './puzzle-slots';
 import { SANDBOX_PILES_STATE } from '../../../testing/table-edit-piles';
 import { PileName } from '../table/game-table';
 
@@ -95,5 +99,36 @@ describe('edit piles', () => {
       '98',
     ]);
     expect(inBoardOrder([deck[1]!, deck[0]!], null).map((card) => card.id)).toEqual(['41', '40']);
+  });
+
+  it("reads a scripted game's open piles in their own order, each once, the unknown left out", () => {
+    expect(readOpenPiles(['opp.hand', 'self.deck', 'opp.hand', 'opp.discard', 3])).toEqual(['self.deck', 'opp.hand']);
+    expect(readOpenPiles(undefined)).toEqual([]);
+  });
+
+  it('opens the piles a scripted game names: the person their own deck, the other player their deck, hand, adventure deck', () => {
+    expect(openPileAccess(true, ['self.deck', 'opp.hand'])).toEqual({ deck: true, hand: false, adventureDeck: false });
+    expect(openPileAccess(false, ['self.deck', 'opp.hand'])).toEqual({ deck: false, hand: true, adventureDeck: false });
+    expect(openPileAccess(false, ['opp.deck', 'opp.adventureDeck'])).toEqual({
+      deck: true,
+      hand: false,
+      adventureDeck: true,
+    });
+    expect(openPileAccess(true, [])).toEqual({ deck: false, hand: false, adventureDeck: false });
+  });
+
+  it("puts a held puzzle's deck slots where the server will put their cards: the shallowest first, past the end last", () => {
+    const deck = boardPileCards(board, 'deck', 'freeps', 'alice');
+    expect(deck.map((card) => card.id)).toEqual(['40', '41']);
+    const slots = readPuzzleSlots([
+      { id: 'late', zone: 'deck', position: 7 },
+      { id: 'second', zone: 'deck', position: 2 },
+      { id: 'top', zone: 'deck' },
+      { id: 'third', zone: 'deck', position: 3 },
+    ]).map((slot) => ({ slot, card: null }));
+    const order = deckWithSlots(deck, slots).map((entry) => entry.card?.id ?? entry.slot?.slot.id);
+    // (top: 1st; second: 2nd counting the top; third: 3rd; then the deck's two; late is past the end)
+    expect(order).toEqual(['top', 'second', 'third', '40', '41', 'late']);
+    expect(deckWithSlots(deck, []).map((entry) => entry.card?.id)).toEqual(['40', '41']);
   });
 });

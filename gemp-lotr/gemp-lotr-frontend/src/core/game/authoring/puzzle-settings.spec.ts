@@ -23,6 +23,7 @@ import {
   optionsWithOtherSeat,
   additionalCardsOptions,
   optionsWithAdditionalCards,
+  optionsWithOpenPile,
   otherSeatOptions,
 } from './puzzle-settings';
 import { SandboxTools } from './puzzle-state';
@@ -272,6 +273,20 @@ describe('puzzle-settings: forbid and the pool (ep P10, P2)', () => {
       ['opponentCharacters', "opponent's characters"],
       ['odd', 'odd'],
     ]);
+  });
+
+  it("opens or closes a hidden pile the player may look in, in the server's order; none is the key left out", () => {
+    const choices = ['self.deck', 'opp.deck', 'opp.hand', 'opp.adventureDeck'];
+    const draft: Draft = { ...draftState().draft, kind: 'puzzle', options: { undo: 'on' } };
+    expect(optionsWithOpenPile(draft, choices, [], 'opp.hand', true)).toEqual({ undo: 'on', openPiles: 'opp.hand' });
+    expect(optionsWithOpenPile(draft, choices, ['opp.hand'], 'self.deck', true)).toEqual({
+      undo: 'on',
+      openPiles: 'self.deck, opp.hand',
+    });
+    expect(optionsWithOpenPile(draft, choices, ['opp.hand'], 'opp.hand', false)).toEqual({ undo: 'on' });
+    expect(
+      optionsWithOpenPile({ ...draft, options: { openPiles: 'opp.hand' } }, choices, ['opp.hand'], 'opp.hand', false),
+    ).toBeNull();
   });
 
   it("sets who plays a sandbox's other seat: the script is the key left out (ef-notes.md A)", () => {

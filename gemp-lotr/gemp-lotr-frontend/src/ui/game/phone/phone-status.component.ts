@@ -14,7 +14,7 @@ import { PageCues } from '../../../core/platform/page-cues';
 import { GameClocks } from '../../../core/game/clock/game-clocks.service';
 import { chatLines, GameSheets } from '../../../core/game/phone/game-sheets';
 import { GameLog } from '../../../core/game/session/game-log';
-import { displayName } from '../../../core/game/scenario/scenario-state';
+import { displayName, namingOf } from '../../../core/game/scenario/scenario-state';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameViewState } from '../../../core/game/session/game-view-state';
 import { clockText } from '../panel/game-clock';
@@ -263,7 +263,7 @@ export class PhoneStatusComponent {
       return {
         name,
         // (a scripted opponent goes by its scenario's name for it)
-        shown: displayName(model.scenario, name),
+        shown: displayName(namingOf(model), name),
         number: i + 1,
         current: name === model.currentPlayer,
         clock: seconds === undefined ? '' : clockText(seconds),

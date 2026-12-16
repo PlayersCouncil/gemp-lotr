@@ -4,10 +4,13 @@ import com.gempukku.lotro.db.IgnoreDAO;
 import com.gempukku.lotro.db.vo.League;
 import com.gempukku.lotro.game.LotroGameMediator;
 import com.gempukku.lotro.game.LotroGameParticipant;
+import com.gempukku.lotro.game.LotroServer;
 import com.gempukku.lotro.game.Player;
 import com.gempukku.lotro.league.LeagueSerieInfo;
 import com.gempukku.lotro.league.LeagueService;
 import com.gempukku.lotro.logic.vo.LotroDeck;
+import com.gempukku.lotro.scenario.LiveScenario;
+import com.gempukku.lotro.scenario.ScenarioDefinition;
 import com.gempukku.lotro.tournament.TournamentService;
 
 import java.util.*;
@@ -279,6 +282,51 @@ public class TableHolder {
                             runningTable.getCreatedAt(), isInvitee(runningTable.getGameSettings(), player.getName()));
             }
         }
+    }
+
+    /** The prefix of a scripted game's table id in the hall: its game id follows.  No hall table's id starts so. */
+    public static final String SCRIPTED_TABLE = "scripted-";
+
+    /**
+     * The scripted games being played (LotroServer.scriptedTables), as tables being played: open to anybody to
+     * watch, with nothing to join.  Where an ordinary table shows its format, it shows what kind of scenario it is
+     * (Tutorial, Puzzle, Sandbox); where its league or tournament, the scenario's title; its players are the person
+     * and the scripted opponent by the name the game shows it by; its status is the game's, or that the person is
+     * choosing a puzzle's cards or setting out a sandbox's table.  They are never the viewer's "running game" (the
+     * hall would open it in a new tab, and the player is already there), and a game that is over is not listed: the
+     * table has gone, or moved on to the player's next game.
+     */
+    public void processScriptedTables(boolean isAdmin, Player player, List<LotroServer.ScriptedTable> tables,
+                                      HallInfoVisitor visitor) {
+        for (LotroServer.ScriptedTable table : tables) {
+            LiveScenario scenario = table.mediator().getScenario();
+            if (scenario == null)
+                continue;
+            if (!isAdmin && !isNoIgnores(List.of(table.player()), player.getName()))
+                continue;
+            ScenarioDefinition def = scenario.Definition();
+            visitor.visitTable(SCRIPTED_TABLE + table.gameId(), table.gameId(), true, HallInfoVisitor.TableStatus.PLAYING,
+                    scriptedStatus(table.mediator()), kindName(def.kind), def.title, "",
+                    List.of(table.player(), def.opponentDisplayName()), table.player().equals(player.getName()),
+                    false, false, null, table.startedAt(), false);
+        }
+    }
+
+    private static String kindName(ScenarioDefinition.Kind kind) {
+        return switch (kind) {
+            case TUTORIAL -> "Tutorial";
+            case PUZZLE -> "Puzzle";
+            case SANDBOX -> "Sandbox";
+        };
+    }
+
+    private static String scriptedStatus(LotroGameMediator mediator) {
+        LiveScenario scenario = mediator.getScenario();
+        if (scenario.Holding())
+            return "Choosing cards";
+        if (scenario.Stopped())
+            return "Setting out the table";
+        return mediator.getGameStatus();
     }
 
     public boolean removeFinishedGames() {

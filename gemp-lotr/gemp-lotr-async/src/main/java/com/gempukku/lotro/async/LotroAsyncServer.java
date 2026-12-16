@@ -1,6 +1,7 @@
 package com.gempukku.lotro.async;
 
 import com.gempukku.lotro.async.handler.RootUriRequestHandler;
+import com.gempukku.lotro.builder.ServerBuilder;
 import com.gempukku.lotro.common.AppConfig;
 import com.gempukku.polling.LongPollingSystem;
 import io.netty.bootstrap.ServerBootstrap;
@@ -55,8 +56,10 @@ public class LotroAsyncServer {
                     .childOption(ChannelOption.SO_KEEPALIVE, true)
                     .childOption(ChannelOption.TCP_NODELAY, true);
 
-            ChannelFuture bind = b.bind(httpPort);
-            bind.sync().channel().closeFuture().sync();
+            ChannelFuture bind = b.bind(httpPort).sync();
+            //What can wait until the server is serving
+            ServerBuilder.StartBackgroundWork(gempukkuServer.getContext());
+            bind.channel().closeFuture().sync();
         } finally {
             workerGroup.shutdownGracefully();
             bossGroup.shutdownGracefully();

@@ -47,7 +47,7 @@ public class ScenarioAuthoringPuzzleTest {
         ScenarioLibrary library = new ScenarioLibrary(temp.newFolder("shipped"), users, ScenarioTesting.library(),
                 ScenarioAuthoringPuzzleTest::format, null, 0, System::currentTimeMillis);
         authoring = new ScenarioAuthoring(library, ScenarioTesting.library(), ScenarioAuthoringPuzzleTest::format, null, (who, live) -> {
-            LotroGameMediator mediator = new LotroGameMediator(String.valueOf(games.size() + 1), live, LotroServer.AUTHORING_TIMER, false);
+            LotroGameMediator mediator = new LotroGameMediator(String.valueOf(games.size() + 1), live, LotroServer.SCENARIO_TIMER, false);
             mediator.startGame();
             games.add(mediator);
             return mediator;
@@ -192,6 +192,9 @@ public class ScenarioAuthoringPuzzleTest {
                 additional.getJSONArray("choices").toJavaList(String.class));
         assertFalse(additional.getBooleanValue("said"));
         assertEquals("support", additional.getString("value"));
+        JSONObject open = puzzle.getJSONObject("openPiles");
+        assertEquals(List.of("self.deck", "opp.deck", "opp.hand", "opp.adventureDeck"), open.getJSONArray("choices").toJavaList(String.class));
+        assertEquals(List.of(), open.getJSONArray("value").toJavaList(String.class));
         JSONObject judge = puzzle.getJSONObject("judge");
         assertEquals("endOf(archery)", judge.getString("at"));
         assertEquals("endOf", judge.getString("moment"));
@@ -229,7 +232,7 @@ public class ScenarioAuthoringPuzzleTest {
         open(PUZZLE);
         authoring.edit(player, """
                 {"top": {
-                  "options": {"opponentDelayMs": 0, "autoPass": "true", "undo": "on", "additionalCards": "minions"},
+                  "options": {"opponentDelayMs": 0, "autoPass": "true", "undo": "on", "additionalCards": "minions", "openPiles": "opp.hand, self.deck"},
                   "pool": "set:1-2",
                   "slots": {"trick": {"zone": "hand", "filter": "cardtype:EVENT culture:GONDOR", "label": "a Gondor event"}},
                   "outcome": {"judge": {"at": "startOf(regroup)", "win": "{\\n type: canSpot\\n filter: alias(aragorn)\\n}"},
@@ -241,6 +244,7 @@ public class ScenarioAuthoringPuzzleTest {
         assertEquals("on", puzzle.getString("undoSaid"));
         assertTrue(puzzle.getJSONObject("additionalCards").getBooleanValue("said"));
         assertEquals("minions", puzzle.getJSONObject("additionalCards").getString("value"));
+        assertEquals(List.of("self.deck", "opp.hand"), puzzle.getJSONObject("openPiles").getJSONArray("value").toJavaList(String.class));
         assertEquals("startOf(regroup)", puzzle.getJSONObject("judge").getString("at"));
         assertEquals("wounds:aragorn", puzzle.getJSONObject("score").getString("value"));
         assertEquals("lower", puzzle.getJSONObject("score").getString("better"));
@@ -249,6 +253,7 @@ public class ScenarioAuthoringPuzzleTest {
         String source = authoring.source(player);
         assertTrue(source, source.contains("undo: on"));
         assertTrue(source, source.contains("additionalCards: minions"));
+        assertTrue(source, source.contains("openPiles: self.deck, opp.hand"));
         assertTrue(source, source.contains("judge: {\n\t\t\tat: startOf(regroup)"));
         assertTrue(source, source.contains("fallback: eager"));
         //Saved, and opened again: the same
@@ -258,6 +263,7 @@ public class ScenarioAuthoringPuzzleTest {
         assertEquals("startOf(regroup)", puzzle().getJSONObject("judge").getString("at"));
         assertEquals("a Gondor event", puzzle().getJSONArray("slots").getJSONObject(0).getString("label"));
         assertEquals("minions", puzzle().getJSONObject("additionalCards").getString("value"));
+        assertEquals(List.of("self.deck", "opp.hand"), puzzle().getJSONObject("openPiles").getJSONArray("value").toJavaList(String.class));
         //A mistake is said, and nothing changes
         try {
             authoring.edit(player, "{\"top\": {\"slots\": {\"trick\": {\"zone\": \"table\"}}}}", null);
@@ -272,6 +278,13 @@ public class ScenarioAuthoringPuzzleTest {
             assertTrue(exp.getMessage(), exp.getMessage().contains("'deck' is not a row of the table"));
         }
         assertEquals("minions", puzzle().getJSONObject("additionalCards").getString("value"));
+        try {
+            authoring.edit(player, "{\"top\": {\"options\": {\"openPiles\": \"opp.discard\"}}}", null);
+            fail("A pile that is not hidden is refused");
+        } catch (ScenarioAuthoring.AuthoringException exp) {
+            assertTrue(exp.getMessage(), exp.getMessage().contains("'opp.discard' is not a pile the person can be let look in"));
+        }
+        assertEquals(List.of("self.deck", "opp.hand"), puzzle().getJSONObject("openPiles").getJSONArray("value").toJavaList(String.class));
     }
 
     @Test

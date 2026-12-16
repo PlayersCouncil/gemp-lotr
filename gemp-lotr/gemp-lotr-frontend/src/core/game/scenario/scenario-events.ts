@@ -10,6 +10,7 @@ import { listOf, parseJson, stringsOf } from '../../api/json';
 import { legacyRelativeImages } from '../../platform/app-paths';
 import { editLevel, EditLevel, editMode, EditMode, editTools } from '../table-edit/edit-board';
 import { EditTool } from '../table-edit/edit-ops';
+import { OpenPile, readOpenPiles } from '../table-edit/edit-piles';
 import { PuzzleSlot, readPuzzleSlots, readStripRow, SlotRow } from '../table-edit/puzzle-slots';
 import { readScenarioScore, ScenarioScore } from './scenario-score';
 import { OtherSeat, readOtherSeat, readOtherSeats, readSeat } from '../table-edit/table-seat';
@@ -83,6 +84,8 @@ export interface ScenarioInfo {
   additionalCards?: SlotRow;
   /** Whether the game can be taken back (the scenario's `options.undo`); null where the server does not say. */
   undo?: boolean | null;
+  /** The hidden piles the person may look in (the scenario's `options.openPiles`); none where the server does not say. */
+  openPiles?: readonly OpenPile[];
   // (flip table, ef-notes Part 2 E: always filled by the parser; optional so other specs' literals stay valid)
   /** The person's name as the server knows them (the logged-in player), whichever seat the page looks from. */
   human?: string | null;
@@ -235,6 +238,16 @@ export interface ScenarioEnd {
 
 export type ScenarioEvent = ScenarioInfo | ScenarioStep | ScenarioBriefing | ScenarioOffScript | ScenarioEnd;
 
+/**
+ * The scripted opponent's name, which everybody at a scripted game is sent, spectators too (and nothing else of the
+ * scenario): the account it plays under and the name the game shows it by, as the info has them.
+ */
+export interface ScenarioNames {
+  type: 'names';
+  opponent: string;
+  opponentName: string;
+}
+
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json =>
@@ -378,6 +391,7 @@ function info(value: Json): ScenarioInfo | null {
     slots: readPuzzleSlots(value['slots']),
     additionalCards: readStripRow(value['additionalCards']),
     undo: boolean(value['undo']),
+    openPiles: readOpenPiles(value['openPiles']),
     human: string(value['human']),
     seat: readSeat(value['seat']) ?? oneOf<ScenarioSeat>(value['humanSeat'], ['freeps', 'shadow'], 'freeps'),
     otherSeat: readOtherSeat(value['otherSeat']),
@@ -466,7 +480,7 @@ export function messagePlace(messages: readonly ScenarioMessage[], message: Scen
 }
 
 /** A scenario event from its JSON; null for anything that isn't one (unreadable, or of a kind the page doesn't know). */
-export function parseScenarioEvent(json: string): ScenarioEvent | null {
+export function parseScenarioEvent(json: string): ScenarioEvent | ScenarioNames | null {
   let value: unknown;
   try {
     value = parseJson(json);
@@ -485,6 +499,11 @@ export function parseScenarioEvent(json: string): ScenarioEvent | null {
       return { type: 'offscript', message: html(value['message']) };
     case 'end':
       return end(value);
+    case 'names': {
+      const opponent = string(value['opponent']);
+      const opponentName = string(value['opponentName']);
+      return opponent && opponentName ? { type: 'names', opponent, opponentName } : null;
+    }
     default:
       return null;
   }

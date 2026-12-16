@@ -281,6 +281,7 @@ plays as a player's game: no authoring panel, and "Back to checkpoint" starts it
   the page's own dialog (Cancel changes nothing), and OK opens a new game at the checkpoint's message.
 - **left-out**: a step whose middle message's condition fails says the other two, counted "1 / 2" and "2 / 2", each
   once in the chat; the one left out never shows.
+- **watch**: another player watches (`watching.mjs`, see "Watching a scripted game").
 - **play** (only by name, with `--scenario <id>`): any scenario the player can start played through the same way, to
   whatever end panel it shows.
 
@@ -308,6 +309,20 @@ The report is `report-tutorial/` (`--out`): a screenshot of every step worth see
 something, a card shown large, a choice, the page's dialogs, the end), a text file per check with what it found and
 every move it made, and `summary.txt`. `--page angular` (the default) is the only page in `PAGES`: game.html's
 overlay would need an entry of its own.
+
+## Watching a scripted game
+
+The tutorial and puzzle checks' **watch** (`watching.mjs`, shared by both): while the player plays, the watcher of
+`players.mjs` (`GameWatcher0`) opens the Angular hall, where the game is a row of Playing Tables
+(`tr[data-key="table:scripted-<gameId>"]`: its kind where the format goes, its title, the player first among the
+players, Spectate leading to its game). Spectate's page is a spectator's (`gemp-game[data-spectator]`) with the table
+on it and nothing that is the player's (no bubble, scenario menu, outline, panel, puzzle bar or slot, sandbox bar, or
+decision button), the scripted opponent under the name the game shows it by (never "~Scenario"), and no field to
+talk in once the chat has answered; a message the watcher sends anyway is refused
+by the server (403). The player's chat names the watcher nowhere (no "joined the room"), and the player's bubble is
+as it was. When the player moves on to another game at the table (Start again, Submit), the spectator's page follows
+(the game's notice `moved`). The watcher is an admin, as every player of the game check is: the server's tests cover
+a spectator who is not.
 
 ## The sandbox checks
 
@@ -407,14 +422,21 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
 
 - **held**: puzzle 10 opened without picks: the page in edit mode, the bar says Choosing with Submit off (its title
   names both empty slots), both slots in the support row labelled as the file calls them, no sandbox open spots, no
-  slots strip, no decision text or buttons, no card offered, no bubble, no Start again; no Undo button and no Revert;
+  slots strip, no decision text or buttons, no card offered, no bubble (the parked note is "Click Submit to check your
+  answer." alone, pointing at Submit, over nothing), no Start again; no Undo button and no Revert;
   right-click on a card is its details (no card menu); the server's info says `mode: edit`, `level: puzzle`, 2 slots.
 - **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
   Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
   `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
-  Continue; then Choosing with no bubble, and Briefing in the scenario's menu reads it again from the first; a reload
-  shows it again; filled and Submitted, the game built with the picks shows no bubble by itself and still has
-  Briefing, which reads it; played on to the end, Change cards opens the held puzzle without it.
+  Continue; then Choosing with no bubble, the last message parked (`section.gd-scenario-parked`, headed "The
+  objective", over no card, slot, button or counter, its footer "Click Submit to check your answer.", which the last
+  bubble said under its words too, and pointing at Submit); put over the condition slot, the slot is what lies under its
+  words and a click there opens the slot's chooser, to which the note gives way, coming back out of the way once it
+  closes; Briefing in the scenario's menu reads it again from the first (no parked note meanwhile); folded to a tab
+  (over nothing either, pointing at nothing), it stays folded after a reload, which shows the opening again; filled and Submitted, the
+  game built with the picks shows no bubble by itself, still has the objective parked (with no Submit line and no
+  pointer), and still has Briefing, which
+  reads it; played on to the end, Change cards opens the held puzzle without it.
 - **bound**: the condition slot's search window: its bound labelled "a Rohan condition", its title a line each for
   the pool (`set:1-6`), the bound (`culture:ROHAN cardtype:CONDITION`) and the place's kinds; no Card Type field
   (the bound fixes it), the Set and Block fields offered (the server searches inside the pool and the bound, each by
@@ -459,6 +481,15 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   minions' row after the Cave Troll, then in the opponent's support row (empty, and the table's top row), and in no
   other row, measured as in **strip** (in the top row, whose border has only the page's edge above it, the heading
   comes down into the row and the slots are 4px smaller than the row's cards would be).
+- **piles**: a copy of puzzle 10 with `openPiles: opp.hand, self.deck`, `forbid: shuffle, reveal`, a card in the
+  opponent's hand, two in the solver's draw deck and a slot of the deck's 2nd place: held, the opponent's hand's counter
+  and the solver's deck's are links and open windows from the server's list (`data-source=board`, no open spots), the
+  hand showing its card and the deck its two cards with the slot between them; the opponent's deck does not open.
+  Filled and Submitted, both open again in the game built with the picks, the deck with the chosen card 2nd, and
+  looking has ended nothing.
+- **watch**: another player watches puzzle 10 held for its cards (`watching.mjs`, see "Watching a scripted game"):
+  its status in the hall says "Choosing cards"; the player fills both slots and submits, and the spectator is taken
+  along to the game built with them (Parapet and Aldor on its table).
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
@@ -731,8 +762,8 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
 - **opponent-assign**: the opponent's assignment, made in the tab (a minion to a character), is written as `assign(…)`.
 - **picking**: Pick on the table from a message's anchor fields: the crosshair, the notice, the box and label round
   what the pointer is on; a click takes it (and a part of the card); Escape and a click in the panel take nothing;
-  `+ Pick` adds a card under another, a site, a row, a pile, the twilight pool and a button to the outlines, each then
-  drawn round where it was picked.
+  `+ Pick` adds a card under another, a site, a row, a pile, the twilight pool, a decision's button and the menu's
+  Start again (`ui:menu:startAgain`) to the outlines, each then drawn round where it was picked.
 - **start-late**: where the story starts set in the Board tab (site 3, the maneuver phase, twilight 4): a fresh game
   with three sites on the table's path, both markers, the pool and the phase; `startAt` in the file's text; the same
   once the page loads again.
@@ -795,8 +826,10 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
   and its × taking it out again.
 - **puzzle-rules** (`author/puzzles.mjs`, Decipher's puzzle 10 as the draft): "no revealing" ticked (`rules.forbid`)
   and a pool typed, with its count beside it; "Additional cards" (`options.additionalCards`) the support area until
-  the minions are chosen, then in the server's draft and the file's text; a pool the server refuses: its words beside
-  the field, what was typed kept, the draft as it was; after a reload.
+  the minions are chosen, then in the server's draft and the file's text; "Player sees" (`options.openPiles`) nothing
+  ticked until the opponent's hand and then the draw deck are, then `self.deck, opp.hand` in the server's draft and the
+  file's text; a pool the server refuses: its words beside the field, what was typed kept, the draft as it was; after a
+  reload, each as it was left.
 - **puzzle-slots**: a slot's label, bound (its count) and tokens changed in the Board tab; a slot added with the
   solution's card for it found by name, the file's text with all of it, the same after a reload; the slot taken out
   of the slots and the solution after the page's question.

@@ -2,6 +2,7 @@ import { ScenarioEnd, ScenarioInfo, ScenarioOffScript, ScenarioStep } from './sc
 import {
   applyScenarioEvent,
   displayName,
+  namingOf,
   noticeRead,
   renameOpponent,
   ScenarioState,
@@ -146,21 +147,29 @@ describe('scenario state', () => {
 
   it('shows the scripted opponent under the name the scenario gives it, and everyone else as they are', () => {
     const state = withInfo({});
-    expect(displayName(state, '~Scenario')).toBe('Basic <Shadow> & "Co"');
-    expect(displayName(state, 'asdf')).toBe('asdf');
+    expect(displayName(namingOf({ scenario: state }), '~Scenario')).toBe('Basic <Shadow> & "Co"');
+    expect(displayName(namingOf({ scenario: state }), 'asdf')).toBe('asdf');
     expect(displayName(null, '~Scenario')).toBe('~Scenario');
-    expect(displayName(applyScenarioEvent(null, step()), '~Scenario')).toBe('~Scenario');
-    expect(displayName(withInfo({ opponent: '' }), '')).toBe('');
+    expect(displayName(namingOf({ scenario: applyScenarioEvent(null, step()) }), '~Scenario')).toBe('~Scenario');
+    expect(displayName(withInfo({ opponent: '' }).info, '')).toBe('');
   });
 
   it("renames the opponent in the server's HTML, its shown name escaped", () => {
     const state = withInfo({});
-    expect(renameOpponent(state, '<b>~Scenario</b> plays; ~Scenario passes')).toBe(
+    expect(renameOpponent(state.info, '<b>~Scenario</b> plays; ~Scenario passes')).toBe(
       '<b>Basic &lt;Shadow&gt; &amp; &quot;Co&quot;</b> plays; Basic &lt;Shadow&gt; &amp; &quot;Co&quot; passes',
     );
     // Nothing to rename: an ordinary game, a scenario without an opponent, or one under its own name
     expect(renameOpponent(null, '~Scenario')).toBe('~Scenario');
-    expect(renameOpponent(withInfo({ opponent: '' }), 'a b')).toBe('a b');
-    expect(renameOpponent(withInfo({ opponentName: '~Scenario' }), '~Scenario')).toBe('~Scenario');
+    expect(renameOpponent(withInfo({ opponent: '' }).info, 'a b')).toBe('a b');
+    expect(renameOpponent(withInfo({ opponentName: '~Scenario' }).info, '~Scenario')).toBe('~Scenario');
+  });
+
+  it('names the opponent as the info says for the player, and as the names everybody is sent say for a spectator', () => {
+    const names = { type: 'names' as const, opponent: '~Scenario', opponentName: 'The Shadow' };
+    expect(displayName(namingOf({ scenario: null, named: names }), '~Scenario')).toBe('The Shadow');
+    // (the player's info goes first)
+    expect(displayName(namingOf({ scenario: withInfo({}), named: names }), '~Scenario')).toBe('Basic <Shadow> & "Co"');
+    expect(namingOf({ scenario: null })).toBeNull();
   });
 });

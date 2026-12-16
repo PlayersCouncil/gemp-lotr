@@ -268,6 +268,7 @@ export function puzzleState(extra: Partial<PuzzleState> = {}): PuzzleState {
       said: false,
       value: 'support',
     },
+    openPiles: { choices: ['self.deck', 'opp.deck', 'opp.hand', 'opp.adventureDeck'], value: [] },
     judge: null,
     moments: {
       moments: ['startOf', 'endOf', 'endOfTurn', 'skirmishResolution'],

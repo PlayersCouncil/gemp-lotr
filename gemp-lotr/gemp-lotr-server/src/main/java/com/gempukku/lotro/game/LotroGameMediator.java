@@ -388,6 +388,17 @@ public class LotroGameMediator {
     }
 
     /**
+     * A scripted game whose player has moved on to another game at the same table (a puzzle submitted, Start again,
+     * the next scenario): everybody watching it, and nobody playing it, is told the game that took its place, so that
+     * their pages can follow.  The player's own page goes there by itself.
+     */
+    public void replacedBy(String gameId) {
+        for (String person : _notices.people())
+            if (!_playersPlaying.contains(person))
+                _notices.send(person, GameNotices.MOVED, Map.of("gameId", gameId));
+    }
+
+    /**
      * For a scenario's game that is not going to be used after all: stops it doing anything further.  Nobody has
      * been told about the game, so there is nobody to tell that it is over.
      */
@@ -1605,6 +1616,21 @@ public class LotroGameMediator {
             //(the seats: looked from, who plays the other, whose decision it waits on)
             state.putAll(_scenario.SeatState());
             return state;
+        } finally {
+            _writeLock.unlock();
+        }
+    }
+
+    /**
+     * @return The cards of the hidden piles a scripted game lets the person playing it look in (LiveScenario.OpenPiles),
+     * for that person only; null if they are not playing it (a spectator, the opponent, nobody) or it opens none.
+     */
+    public Map<String, Object> scenarioPiles(String player) {
+        _writeLock.lock();
+        try {
+            if (_scenario == null || !_scenario.HumanPlayer().equals(player))
+                return null;
+            return _scenario.OpenPiles();
         } finally {
             _writeLock.unlock();
         }

@@ -36,18 +36,21 @@ import java.util.Map;
  * may write scenarios, {@code mayAuthor: true}, {@code mayPublish} (whether they may put one among the game's own) and
  * {@code authoring: {gameId, id, title, over, test}|null}, the draft they have open):
  * {@code {scenarios:[{id, kind, title, summary, author, tags, version, canonical, verified, path, owner, mine,
- * campaign:{id, title, position, count, next:{id, title}|null}|null,
+ * checked, campaign:{id, title, order, position, count, next:{id, title}|null}|null,
  * progress:{status, attempts, version, firstCompleted, lastPlayed, bestScore}|null}], current:{gameId, id}|null}}.
  * {@code campaign} is the campaign the scenario is part of: a game of it ends by offering {@code next}.
  * {@code progress.status} is "started" or "complete" ("visited" for a sandbox, which is never complete).
  * {@code verified} is false for a scenario that does not play through headless; only its owner and the admins are
- * offered one of those.  {@code current} is the scenario game the player is in the middle of, if any.<br>
+ * offered one of those.  {@code checked} is false for one the server has read and not yet played through (it does so
+ * in the background, after it starts and when a file changes): listed, and not yet to be started; {@code checking}
+ * (beside {@code scenarios}) is true while there is any such work left, files not yet read included, and the list
+ * may still change.  {@code current} is the scenario game the player is in the middle of, if any.<br>
  * POST /scenarios/start (form: id, optionally from=checkpoint, picks={slot: blueprint} or picks=same) - starts a game of the scenario against its scripted
  * opponent and answers {@code {gameId, resumedAt}}; the client then opens game.html?gameId=...  A scenario the player
  * was already in the middle of is given up.  With from=checkpoint, and if that scenario was this same one and had
  * reached a checkpoint, the new game picks up there and resumedAt is the checkpoint step's number; otherwise the game
  * starts at the beginning and resumedAt is null.  An unknown id, or one the player is not offered, is a 404 with an
- * {@code {error}} body.  A puzzle with slots started without picks is held, waiting for them (mode "edit" in the answer and
+ * {@code {error}} body; one not yet checked, a 409.  A puzzle with slots started without picks is held, waiting for them (mode "edit" in the answer and
  * in its info); with picks that do not all fit, it is a 400 {@code {error, refused: {slot: why}}}.  briefed=true says the
  * page asking has shown the scenario's opening already (it starts the scenario again), so the new game's page does
  * not show it by itself.<br>
@@ -56,14 +59,19 @@ import java.util.Map;
  * for an admin) with picks none of its solutions lists: {@code {runs: [{run, player, version, started, ended, picks, score,
  * recordingId, replayId}]}}.<br>
  * GET /scenarios/errors - admins only: every scenario file, with what is wrong with it and the report of its
- * headless run: {@code {files:[{path, owner, id, playable, verified, errors, warnings, report}]}}.
+ * headless run: {@code {files:[{path, owner, id, playable, verified, checked, errors, warnings, report}]}}.
  * <p>
  * My Scenarios (see {@link ScenarioShelf}), for any player who may write scenarios:<br>
- * GET /scenarios/mine - {@code {scenarios:[...], limit, authoring}}: the player's own, as ScenarioShelf.mine gives
- * them, how many they may keep, and the draft they have open in the authoring tool (as in GET /scenarios).<br>
+ * GET /scenarios/mine - {@code {scenarios:[...], campaigns:[...], limit, authoring}}: the player's own, as
+ * ScenarioShelf.mine gives them, their campaigns (ScenarioShelf.campaigns), how many scenarios they may keep, and the
+ * draft they have open in the authoring tool (as in GET /scenarios).<br>
  * GET /scenarios/public - {@code {scenarios:[...]}}: the public scenarios they may take a copy of.<br>
  * POST /scenarios/mine/copy (path), mine/copyPublic (id), mine/delete (path), mine/submit (path).  Copies answer
- * {@code {ok, id, path}}: the copy's id (to open it by) and file.
+ * {@code {ok, id, path}}: the copy's id (to open it by) and file.<br>
+ * POST /scenarios/mine/campaign (op, campaign: the campaign's own id, id: a scenario's full id, title) - the player's
+ * own campaigns: op=create (title), rename (campaign, title), delete (campaign), add (campaign, id: put at its end,
+ * and out of any other of theirs), remove (campaign, id), up / down (campaign, and id to move a scenario within it;
+ * without id, the campaign among theirs).  {@code {ok}}.
  * <p>
  * Scenario Admin, for admins:<br>
  * GET /scenarios/admin - {@code {public, conflicts, submissions, archive, archived, hasArchive, authoring}}
@@ -90,6 +98,9 @@ import java.util.Map;
  * check; test (step);
  * resume; close.
  * <p>
+ * GET /scenarios/piles?gameId= - for the person playing a scripted game that lets them look in some of its hidden
+ * piles (options.openPiles), and for nobody else (a 404): {cards: [...]}, the cards in those piles as the sandbox's
+ * state gives a card (LiveScenario.OpenPiles).  Reading them changes nothing in the game.<br>
  * A sandbox (kind: sandbox; see ScenarioSandbox), for the person playing it, in their own game (gameId):<br>
  * GET /scenarios/sandbox/state?gameId= - what they may see of the table: {mode, level, tools, canStop, canStart,
  * over, cards, piles, hiddenPilesOpen, twilight, burdens, threats, markers, currentSite, moves, path, skirmishes,
@@ -147,6 +158,8 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             mine(uri.substring(1), request, responseWriter);
         } else if (uri.equals("/admin") || uri.startsWith("/admin/")) {
             admin(uri.substring(1), request, responseWriter);
+        } else if (uri.equals("/piles") && request.method() == HttpMethod.GET) {
+            piles(request, responseWriter);
         } else if (uri.startsWith("/sandbox/")) {
             sandbox(uri.substring("/sandbox/".length()), request, responseWriter);
         } else if (uri.equals("/search") && request.method() == HttpMethod.GET) {
@@ -173,12 +186,15 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             json.put("version", def.version);
             json.put("canonical", entry.canonical());
             json.put("verified", entry.verified());
+            //False while it waits to be played through, which the server does in the background after it starts and
+            // after a file changes: it cannot be started until then, and 'verified' says nothing yet
+            json.put("checked", entry.checked());
             //Where the file is within its folder ("tutorials/basics/01-into-the-wild.hjson", "users/<name>/..."), and
             // whose it is: the picker shows scenarios in the folders they are kept in
             json.put("path", entry.path());
             json.put("owner", entry.owner());
             json.put("mine", entry.owner() != null && entry.owner().equals(player.getName()));
-            //The campaign it is part of, if any: {id, title, position, count, next}
+            //The campaign it is part of, if any: {id, title, order, position, count, next}
             json.put("campaign", _scenarios.campaignInfo(entry.id(), player.getName(), player.hasType(Player.Type.ADMIN)));
             DBDefs.ScenarioProgress played = progress.get(entry.id());
             if (played == null) {
@@ -225,6 +241,9 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("scenarios", scenarios);
         result.put("unreadable", unreadable);
+        //Whether the server is still reading or playing through scenarios: there may be more to come, and some of
+        // these may change (the page asks again in a moment)
+        result.put("checking", !_scenarios.settled());
         //Whether the player may write scenarios, and the draft they have open (if they have one): {gameId, id, title,
         // over, test}
         result.put("mayAuthor", mayAuthor(player));
@@ -252,6 +271,10 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             String id = getFormParameterSafely(postDecoder, "id");
 
             ScenarioLibrary.Entry entry = _scenarios.get(id);
+            if (entry != null && entry.playable() && !entry.checked()) {
+                writeError(responseWriter, 409, "'" + entry.def().title + "' is still being checked: it can be played in a moment.");
+                return;
+            }
             if (entry == null || !_scenarios.startableBy(entry, player.getName(), player.hasType(Player.Type.ADMIN))) {
                 writeError(responseWriter, 404, "There is no scenario called '" + id + "'.");
                 return;
@@ -376,6 +399,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             json.put("id", entry.id());
             json.put("playable", entry.playable());
             json.put("verified", entry.verified());
+            json.put("checked", entry.checked());
             json.put("openable", entry.openable());
             json.put("errors", entry.errors());
             json.put("warnings", entry.warnings());
@@ -392,6 +416,28 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
         return !player.hasType(Player.Type.BOT);
     }
 
+    /** POST /scenarios/mine/campaign: one change to one of the player's own campaigns (see the class's description). */
+    private void campaign(String name, HttpPostRequestDecoder form) throws Exception {
+        String campaign = getFormParameterSafely(form, "campaign");
+        String scenario = getFormParameterSafely(form, "id");
+        String op = getFormParameterSafely(form, "op");
+        switch (op == null ? "" : op) {
+            case "create" -> _shelf.createCampaign(name, getFormParameterSafely(form, "title"));
+            case "rename" -> _shelf.renameCampaign(name, campaign, getFormParameterSafely(form, "title"));
+            case "delete" -> _shelf.deleteCampaign(name, campaign);
+            case "add" -> _shelf.addToCampaign(name, campaign, scenario);
+            case "remove" -> _shelf.removeFromCampaign(name, campaign, scenario);
+            case "up", "down" -> {
+                int by = op.equals("up") ? -1 : 1;
+                if (scenario == null)
+                    _shelf.moveCampaign(name, campaign, by);
+                else
+                    _shelf.moveInCampaign(name, campaign, scenario, by);
+            }
+            default -> throw new HttpProcessingException(400);
+        }
+    }
+
     private void mine(String what, HttpRequest request, ResponseWriter responseWriter) throws Exception {
         //Not on behalf of anybody else: a player's scenarios are their own
         Player player = getResourceOwnerSafely(request);
@@ -405,6 +451,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
                 switch (what) {
                     case "mine" -> {
                         result.put("scenarios", _shelf.mine(name));
+                        result.put("campaigns", _shelf.campaigns(name));
                         result.put("limit", ScenarioLibrary.MAX_OWN);
                         result.put("ownFolder", _scenarios.hasUserFolder());
                         result.put("authoring", _authoring.currentForHall(player));
@@ -432,6 +479,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
                     case "mine/copy" -> copied(result, _shelf.copy(name, path));
                     case "mine/copyPublic" -> copied(result, _shelf.copyPublic(name, getFormParameterSafely(form, "id"), admin));
                     case "mine/delete" -> _shelf.delete(name, path);
+                    case "mine/campaign" -> campaign(name, form);
                     case "mine/submit" -> {
                         //(submitting closes a draft of it that is open in the authoring tool: not one with changes in it)
                         if (path != null && _authoring.unsavedOn(name, path))
@@ -645,6 +693,22 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             _log.error("The authoring tool could not " + what + " for " + player.getName(), exp);
             writeError(responseWriter, 500, "That went wrong on the server: " + exp);
         }
+    }
+
+    /**
+     * The hidden piles a scripted game lets the person playing it look in (see the class's description); the caller has
+     * to be that person.
+     */
+    private void piles(HttpRequest request, ResponseWriter responseWriter) throws Exception {
+        //Not on behalf of anybody else: what the piles hold is the person's alone to see
+        Player player = getResourceOwnerSafely(request);
+        LotroGameMediator mediator = _lotroServer.getGameById(getQueryParameterSafely(new QueryStringDecoder(request.uri()), "gameId"));
+        Map<String, Object> piles = mediator == null ? null : mediator.scenarioPiles(player.getName());
+        if (piles == null) {
+            writeError(responseWriter, 404, "This is not a game you are playing that lets you look in its hidden piles.");
+            return;
+        }
+        responseWriter.writeJsonResponse(JsonUtils.SerializeWithNulls(piles));
     }
 
     /** A sandbox's calls (see the class's description).  The caller has to be the person playing it. */

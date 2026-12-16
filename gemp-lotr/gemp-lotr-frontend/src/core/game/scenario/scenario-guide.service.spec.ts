@@ -23,7 +23,10 @@ import {
   ScenarioAuthorHooks,
   ScenarioGuide,
   CHANGE_QUESTION,
+  PARKED_FOLDED_KEY,
+  PARKED_HEADER,
   STOCK_NOT_NOW,
+  SUBMIT_LINE,
   STOCK_OFF_SCRIPT,
 } from './scenario-guide.service';
 
@@ -811,6 +814,104 @@ describe('ScenarioGuide', () => {
       TestBed.resetTestingModule();
       setUp('?replayId=abc');
       expect(guide.briefingUp()).toBe(false);
+    });
+  });
+
+  describe("a puzzle's parked objective", () => {
+    const PUZZLE = { ...INFO, id: 'decipher-06', kind: 'puzzle', campaign: null, level: 'puzzle', mode: 'edit' };
+    const PLAYING = { ...PUZZLE, mode: 'play' };
+    const opening = (shows: boolean, messages: unknown[] = [message('Title'), message('Objective')]) => ({
+      type: 'briefing',
+      shows,
+      messages,
+      cards: {},
+      parts: {},
+    });
+
+    it('is the last message, with the Submit line while choosing, once the opening is read; the briefing ends with it', () => {
+      open(S(PUZZLE) + S(opening(true)));
+      expect(guide.parked()).toBeNull();
+      expect(guide.briefingFoot()).toBeNull();
+      guide.next();
+      expect(guide.briefingFoot()).toBe(SUBMIT_LINE);
+      guide.next();
+      expect(guide.message()).toBeNull();
+      expect(guide.parked()).toEqual({ header: 'Objective', html: '<p>Objective</p>', submit: SUBMIT_LINE });
+      // (Briefing reads it all again from the first, the parked one giving way meanwhile)
+      guide.openBriefing();
+      expect(header()).toBe('Title');
+      expect(guide.parked()).toBeNull();
+      guide.next();
+      guide.next();
+      expect(guide.parked()?.header).toBe('Objective');
+    });
+
+    it('stays in the game built with the picks, without the Submit line, and gives way to a step and to the end', () => {
+      open(S(PLAYING) + S(opening(false)));
+      expect(guide.parked()).toEqual({ header: 'Objective', html: '<p>Objective</p>', submit: null });
+      expect(guide.briefingFoot()).toBeNull();
+      vi.advanceTimersByTime(POLL_DELAY_MS);
+      news(S(step({ messages: [message('Now', { advance: 'decision' })], allow: allow(['12']) })) + CARD_ACTIONS);
+      expect(header()).toBe('Now');
+      expect(guide.parked()).toBeNull();
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(PLAYING) + S(opening(false)) + S({ type: 'end', result: 'complete', messages: [] }));
+      expect(guide.parked()).toBeNull();
+    });
+
+    it('is the Submit line alone for a puzzle with slots and no opening; headed Objective where its message is not', () => {
+      open(S(PUZZLE));
+      expect(guide.parked()).toEqual({ header: null, html: '', submit: SUBMIT_LINE });
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(PLAYING));
+      expect(guide.parked()).toBeNull();
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(PLAYING) + S(opening(false, [{ ...message('x'), header: null }])));
+      expect(guide.parked()?.header).toBe(PARKED_HEADER);
+    });
+
+    it('is not kept by a tutorial, a sandbox or a draft being written; a draft tested as a player would is', () => {
+      open(S(INFO) + S(opening(false)));
+      expect(guide.parked()).toBeNull();
+      for (const info of [
+        { ...PUZZLE, kind: 'sandbox' },
+        { ...PUZZLE, author: true },
+      ]) {
+        TestBed.resetTestingModule();
+        setUp();
+        open(S(info) + S(opening(false)));
+        expect(guide.parked()).toBeNull();
+      }
+      TestBed.resetTestingModule();
+      setUp();
+      open(S({ ...PUZZLE, draftTest: true }) + S(opening(false)));
+      expect(guide.parked()?.submit).toBe(SUBMIT_LINE);
+    });
+
+    it('is folded and unfolded, and stays so for the sitting (the next game of the same puzzle, after a reload)', () => {
+      open(S(PUZZLE) + S(opening(false)));
+      expect(guide.parkedFolded()).toBe(false);
+      guide.foldParked(true);
+      expect(guide.parkedFolded()).toBe(true);
+      expect(JSON.parse(sessionStorage.getItem(PARKED_FOLDED_KEY) ?? '[]') as unknown).toEqual(['decipher-06']);
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(PLAYING) + S(opening(false)));
+      expect(guide.parkedFolded()).toBe(true);
+      guide.foldParked(false);
+      expect(guide.parkedFolded()).toBe(false);
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S({ ...PUZZLE, id: 'another' }) + S(opening(false)));
+      expect(guide.parkedFolded()).toBe(false);
     });
   });
 

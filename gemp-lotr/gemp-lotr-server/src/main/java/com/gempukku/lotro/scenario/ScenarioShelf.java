@@ -68,7 +68,7 @@ public class ScenarioShelf {
 
     /**
      * @return A player's scenarios, by kind, then campaign, then title: {path, id, fullId, title, kind, summary,
-     * campaign:{id, title, position}|null, status, submittedAt, feedback, reviewedAt, reviewedBy, locked,
+     * campaign:{id, title, order, position}|null, status, submittedAt, feedback, reviewedAt, reviewedBy, locked,
      * origin:{id, title, exists}|null, published: "current"|"changed"|null, playable, verified, openable, errors,
      * modified}.  'campaign' is the campaign of the scenario itself, or else of the public scenario it is linked to.
      * 'published' is for an approved scenario that is still linked to its public one: whether it is as it was
@@ -230,6 +230,8 @@ public class ScenarioShelf {
                 throw new ShelfException("It has been submitted already.");
             if (!entry.playable())
                 throw new ShelfException("It cannot be played as it is, and so cannot be submitted:\n" + String.join("\n", entry.errors()));
+            if (!entry.checked())
+                throw new ShelfException("It is still being checked: try again in a moment.");
             if (!entry.verified())
                 throw new ShelfException("It does not play through as it says it should, and so cannot be submitted"
                         + (entry.report() == null ? "." : ":\n" + entry.report()));
@@ -349,6 +351,8 @@ public class ScenarioShelf {
      */
     public synchronized ScenarioLibrary.Entry approve(String owner, String path, String admin) throws ShelfException {
         ScenarioLibrary.Entry entry = submission(owner, path);
+        if (!entry.checked())
+            throw new ShelfException("It is still being checked: try again in a moment.");
         if (!entry.verified())
             throw new ShelfException("It does not play through as it says it should (the cards or the server may have changed since it was "
                     + "submitted), and players are not offered a public scenario that does not.  Reject it, saying so.");
@@ -455,6 +459,191 @@ public class ScenarioShelf {
         }
     }
 
+    /* ------------------------------------------------------------------ a player's own campaigns */
+
+    /** How many campaigns a player may keep. */
+    public static final int MAX_CAMPAIGNS = 50;
+    /** How long a campaign's title may be. */
+    public static final int MAX_CAMPAIGN_TITLE = 80;
+
+    /**
+     * @return A player's campaigns, in their order: {id, title, order, kind, scenarios: [{id, title, kind}]}.  'id' is
+     * the campaign's own (without the player's name); each scenario's is its full id, and its title and kind are null
+     * if the player has no such scenario now.  'kind' is that of its scenarios (the first's), null while it has none.
+     */
+    public synchronized List<Map<String, Object>> campaigns(String player) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (ScenarioCampaign campaign : own(player)) {
+            Map<String, Object> json = new LinkedHashMap<>();
+            json.put("id", campaign.fileId());
+            json.put("title", campaign.title());
+            json.put("order", campaign.order());
+            json.put("kind", kindOf(campaign));
+            List<Map<String, Object>> scenarios = new ArrayList<>();
+            for (String id : campaign.scenarios()) {
+                ScenarioLibrary.Entry entry = _scenarios.get(id);
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("id", id);
+                one.put("title", entry == null || entry.def() == null ? null : entry.def().title);
+                one.put("kind", entry == null ? null : kindName(entry));
+                scenarios.add(one);
+            }
+            json.put("scenarios", scenarios);
+            result.add(json);
+        }
+        return result;
+    }
+
+    /** A new campaign of the player's own, empty, after their others. */
+    public synchronized void createCampaign(String player, String title) throws ShelfException {
+        title = campaignTitle(title);
+        List<ScenarioCampaign> campaigns = own(player);
+        if (campaigns.size() >= MAX_CAMPAIGNS)
+            throw new ShelfException("You have " + MAX_CAMPAIGNS + " campaigns, which is as many as a player can keep.");
+        Set<String> taken = new HashSet<>();
+        int order = 0;
+        for (ScenarioCampaign campaign : campaigns) {
+            taken.add(campaign.fileId());
+            if (campaign.file() != null)
+                taken.add(campaign.file().replaceAll("\\.hjson$", ""));
+            order = Math.max(order, campaign.order());
+        }
+        String base = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        base = base.isEmpty() ? "campaign" : base.length() > 40 ? base.substring(0, 40).replaceAll("-+$", "") : base;
+        String id = base;
+        for (int n = 2; taken.contains(id); n++)
+            id = base + "-" + n;
+        writeCampaign(new ScenarioCampaign(player + "/" + id, title, order + 10, player, List.of(), null, null, null));
+    }
+
+    public synchronized void renameCampaign(String player, String id, String title) throws ShelfException {
+        writeCampaign(ownCampaign(player, id).withTitle(campaignTitle(title)));
+    }
+
+    public synchronized void deleteCampaign(String player, String id) throws ShelfException {
+        ScenarioCampaign campaign = ownCampaign(player, id);
+        try {
+            _scenarios.deleteCampaign(campaign);
+        } catch (IOException exp) {
+            throw new ShelfException("It could not be deleted: " + exp.getMessage());
+        }
+    }
+
+    /**
+     * Puts one of the player's own scenarios at the end of one of their campaigns, taking it out of any other of
+     * theirs (a scenario is in one campaign).  A campaign holds scenarios of one kind.
+     * @param scenario The scenario's full id.
+     */
+    public synchronized void addToCampaign(String player, String id, String scenario) throws ShelfException {
+        ScenarioCampaign campaign = ownCampaign(player, id);
+        ScenarioLibrary.Entry entry = scenario == null ? null : _scenarios.get(scenario);
+        if (entry == null || !player.equals(entry.owner()))
+            throw new ShelfException("You have no scenario called '" + scenario + "'.");
+        if (campaign.scenarios().contains(entry.id()))
+            return;
+        String kind = kindOf(campaign);
+        if (kind != null && !kind.equals(kindName(entry)))
+            throw new ShelfException("'" + campaign.title() + "' is a campaign of " + kind + "s, and '" + entry.def().title + "' is a "
+                    + kindName(entry) + ".  A campaign holds scenarios of one kind.");
+        for (ScenarioCampaign other : own(player))
+            if (!other.id().equals(campaign.id()) && other.scenarios().contains(entry.id())) {
+                List<String> left = new ArrayList<>(other.scenarios());
+                left.remove(entry.id());
+                writeCampaign(other.withScenarios(left));
+            }
+        List<String> scenarios = new ArrayList<>(campaign.scenarios());
+        scenarios.add(entry.id());
+        writeCampaign(campaign.withScenarios(scenarios));
+    }
+
+    /** Takes a scenario out of one of the player's campaigns (the scenario itself stays). */
+    public synchronized void removeFromCampaign(String player, String id, String scenario) throws ShelfException {
+        ScenarioCampaign campaign = ownCampaign(player, id);
+        List<String> scenarios = new ArrayList<>(campaign.scenarios());
+        if (!scenarios.remove(scenario))
+            throw new ShelfException("'" + scenario + "' is not in '" + campaign.title() + "'.");
+        writeCampaign(campaign.withScenarios(scenarios));
+    }
+
+    /** Moves a scenario one place earlier (by -1) or later (by 1) in one of the player's campaigns. */
+    public synchronized void moveInCampaign(String player, String id, String scenario, int by) throws ShelfException {
+        ScenarioCampaign campaign = ownCampaign(player, id);
+        List<String> scenarios = new ArrayList<>(campaign.scenarios());
+        int at = scenarios.indexOf(scenario);
+        if (at < 0)
+            throw new ShelfException("'" + scenario + "' is not in '" + campaign.title() + "'.");
+        int to = at + Integer.signum(by);
+        if (to < 0 || to >= scenarios.size())
+            return;
+        scenarios.set(at, scenarios.get(to));
+        scenarios.set(to, scenario);
+        writeCampaign(campaign.withScenarios(scenarios));
+    }
+
+    /**
+     * Moves one of the player's campaigns one place earlier (by -1) or later (by 1) among theirs: their orders are
+     * written as 10, 20, 30 ... in the new order.
+     */
+    public synchronized void moveCampaign(String player, String id, int by) throws ShelfException {
+        List<ScenarioCampaign> campaigns = new ArrayList<>(own(player));
+        ScenarioCampaign campaign = ownCampaign(player, id);
+        int at = campaigns.indexOf(campaign);
+        int to = at + Integer.signum(by);
+        if (to < 0 || to >= campaigns.size())
+            return;
+        campaigns.set(at, campaigns.get(to));
+        campaigns.set(to, campaign);
+        for (int i = 0; i < campaigns.size(); i++)
+            if (campaigns.get(i).order() != (i + 1) * 10)
+                writeCampaign(campaigns.get(i).withOrder((i + 1) * 10));
+    }
+
+    private List<ScenarioCampaign> own(String player) {
+        List<ScenarioCampaign> campaigns = new ArrayList<>();
+        for (ScenarioCampaign campaign : _scenarios.getCampaigns())
+            if (player.equals(campaign.owner()))
+                campaigns.add(campaign);
+        return campaigns;
+    }
+
+    private ScenarioCampaign ownCampaign(String player, String id) throws ShelfException {
+        for (ScenarioCampaign campaign : own(player))
+            if (campaign.fileId().equals(id))
+                return campaign;
+        throw new ShelfException("You have no campaign called '" + id + "'.");
+    }
+
+    private static String campaignTitle(String title) throws ShelfException {
+        title = title == null ? "" : title.strip();
+        if (title.isEmpty())
+            throw new ShelfException("A campaign needs a title.");
+        if (title.length() > MAX_CAMPAIGN_TITLE)
+            throw new ShelfException("That is too long a title for a campaign: " + MAX_CAMPAIGN_TITLE + " characters at most.");
+        return title;
+    }
+
+    /** The kind of a campaign's scenarios (the first the player has); null while it has none. */
+    private String kindOf(ScenarioCampaign campaign) {
+        for (String id : campaign.scenarios()) {
+            ScenarioLibrary.Entry entry = _scenarios.get(id);
+            if (entry != null && kindName(entry) != null)
+                return kindName(entry);
+        }
+        return null;
+    }
+
+    private static String kindName(ScenarioLibrary.Entry entry) {
+        return entry.def() == null || entry.def().kind == null ? null : entry.def().kind.name().toLowerCase(Locale.ROOT);
+    }
+
+    private void writeCampaign(ScenarioCampaign campaign) throws ShelfException {
+        try {
+            _scenarios.saveCampaign(campaign);
+        } catch (IOException exp) {
+            throw new ShelfException("The campaign could not be written: " + exp.getMessage());
+        }
+    }
+
     /* ------------------------------------------------------------------ the rest */
 
     private static final List<String> KINDS = List.of("tutorial", "puzzle", "sandbox");
@@ -465,13 +654,18 @@ public class ScenarioShelf {
                 int kind = KINDS.indexOf((String) json.get("kind"));
                 return kind < 0 ? KINDS.size() : kind;
             })
+            //(campaigns by their order, as the Play list has them, then by title; scenarios in none after them)
+            .thenComparing(json -> json.get("campaign") == null ? Integer.MAX_VALUE : (Integer) ((Map<String, Object>) json.get("campaign")).get("order"))
             .thenComparing(json -> json.get("campaign") == null ? "￿" : String.valueOf(((Map<String, Object>) json.get("campaign")).get("title")),
                     String.CASE_INSENSITIVE_ORDER)
             .thenComparing(json -> json.get("campaign") == null ? 0 : (Integer) ((Map<String, Object>) json.get("campaign")).get("position"))
             .thenComparing(json -> json.get("title") == null ? "" : (String) json.get("title"), String.CASE_INSENSITIVE_ORDER)
             .thenComparing(json -> (String) json.get("path"));
 
-    /** {path, id, fullId, title, kind, summary, campaign, playable, verified, openable, errors, modified} */
+    /**
+     * {path, id, fullId, title, kind, summary, campaign, playable, verified, checked, openable, errors, modified}:
+     * 'checked' false while the server has yet to play it through (and 'verified' says nothing yet).
+     */
     private Map<String, Object> describe(ScenarioLibrary.Entry entry) {
         ScenarioDefinition def = entry.def();
         Map<String, Object> json = new LinkedHashMap<>();
@@ -484,6 +678,7 @@ public class ScenarioShelf {
         json.put("campaign", entry.id() == null ? null : campaign(entry.id()));
         json.put("playable", entry.playable());
         json.put("verified", entry.verified());
+        json.put("checked", entry.checked());
         json.put("openable", entry.openable());
         json.put("errors", entry.errors());
         File file = fileOf(entry.owner(), entry.path());
@@ -498,6 +693,7 @@ public class ScenarioShelf {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("id", campaign.id());
         json.put("title", campaign.title());
+        json.put("order", campaign.order());
         json.put("position", campaign.scenarios().indexOf(id) + 1);
         return json;
     }

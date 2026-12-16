@@ -4,7 +4,13 @@ import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { ScenarioInfo, ScenarioMessage, ScenarioZoom } from '../../../core/game/scenario/scenario-events';
-import { GuideHint, NextClicks, ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
+import {
+  GuideHint,
+  NextClicks,
+  ParkedNote,
+  ScenarioGuide,
+  SUBMIT_LINE,
+} from '../../../core/game/scenario/scenario-guide.service';
 import { ScenarioRoom } from '../../../core/game/scenario/scenario-room';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameCardViews } from '../../../core/game/table/game-card-views';
@@ -53,7 +59,11 @@ const PAGE = `
 `;
 
 /** How big the layer's own boxes are (jsdom lays nothing out). */
-const SIZES: Record<string, [number, number]> = { 'gd-scenario-bubble': [300, 120], 'gd-scenario-hint': [200, 40] };
+const SIZES: Record<string, [number, number]> = {
+  'gd-scenario-bubble': [300, 120],
+  'gd-scenario-hint': [200, 40],
+  'gd-scenario-parked': [270, 100],
+};
 
 describe('ScenarioLayerComponent', () => {
   let fixture: ComponentFixture<ScenarioLayerComponent>;
@@ -83,6 +93,10 @@ describe('ScenarioLayerComponent', () => {
     next: vi.fn(),
     choose: vi.fn(),
     briefing: signal<{ messages: ScenarioMessage[] } | null>(null),
+    briefingFoot: signal<string | null>(null),
+    parked: signal<ParkedNote | null>(null),
+    parkedFolded: signal(false),
+    foldParked: vi.fn((folded: boolean) => guide.parkedFolded.set(folded)),
     // (the step's, as the guide has them while no briefing is up)
     cards: () => guide.step()?.cards ?? {},
     parts: () => guide.step()?.parts ?? {},
@@ -137,6 +151,10 @@ describe('ScenarioLayerComponent', () => {
     guide.playing.set(true);
     guide.next.mockClear();
     guide.choose.mockClear();
+    guide.briefingFoot.set(null);
+    guide.parked.set(null);
+    guide.parkedFolded.set(false);
+    guide.foldParked.mockClear();
     model.set({
       ...emptyGame(),
       participantId: 'asdf',
@@ -796,6 +814,147 @@ describe('ScenarioLayerComponent', () => {
       frame();
       expect(el.querySelector('.gd-scenario-zoom')).toBeNull();
       expect(bubble()).not.toBeNull();
+    });
+  });
+
+  describe("a puzzle's parked objective", () => {
+    const NOTE: ParkedNote = { header: 'Objective', html: '<p>Win <a href="x">this</a>.</p>', submit: SUBMIT_LINE };
+    const parked = () => el.querySelector<HTMLElement>('section.gd-scenario-parked');
+    const card = (box: string) => {
+      const added = document.createElement('button');
+      added.setAttribute('data-card-id', '11');
+      added.setAttribute('data-box', box);
+      page.append(added);
+      return added;
+    };
+
+    beforeEach(() => {
+      const menu = document.createElement('nav');
+      menu.className = 'gd-scenario-menu';
+      menu.setAttribute('data-box', '1100,8,170,24');
+      page.append(menu);
+    });
+
+    it('is drawn under the menu at the right, over no card, and measured again as the table changes', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const moving = card('1150,50,60,80');
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario')).not.toBeNull();
+      expect(parked()?.hasAttribute('data-placed')).toBe(true);
+      expect(el.querySelector('.gd-scenario-parked__title')?.textContent).toBe('Objective');
+      expect(el.querySelector('.gd-scenario-parked__body')?.innerHTML).toBe('<p>Win <a href="x">this</a>.</p>');
+      expect(el.querySelector('.gd-scenario-parked__foot')?.textContent?.trim()).toBe(SUBMIT_LINE);
+      // (its top right under the menu's right end would lie over card 11: left of it, as near as clears it)
+      expect(placed(parked()!)).toEqual([880, 42]);
+      // Nothing of the frame loop: it is measured every so often, not every frame
+      expect(frames.size).toBe(0);
+      moving.setAttribute('data-box', '700,600,60,80');
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(placed(parked()!)).toEqual([1000, 42]);
+      vi.useRealTimers();
+    });
+
+    it('folds to its head and unfolds by its button', () => {
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      const fold = el.querySelector<HTMLButtonElement>('button.gd-scenario-parked__fold')!;
+      expect(fold.getAttribute('aria-expanded')).toBe('true');
+      fold.click();
+      fixture.detectChanges();
+      expect(guide.foldParked).toHaveBeenCalledWith(true);
+      expect(parked()?.hasAttribute('data-folded')).toBe(true);
+      expect(el.querySelector('.gd-scenario-parked__body')).toBeNull();
+      expect(el.querySelector('.gd-scenario-parked__foot')).toBeNull();
+      fold.click();
+      fixture.detectChanges();
+      expect(guide.foldParked).toHaveBeenLastCalledWith(false);
+      expect(el.querySelector('.gd-scenario-parked__body')).not.toBeNull();
+    });
+
+    it("gives way to the slot's chooser while it is open, and comes back after", () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(false);
+      const chooser = document.createElement('div');
+      chooser.className = 'gd-edit-chooser';
+      page.append(chooser);
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(true);
+      chooser.remove();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it('points at Submit while it says to press it: right under it with an arrow, else by a line', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      // (no window open to begin with)
+      page.querySelector('dialog')?.remove();
+      const bar = document.createElement('gd-puzzle-bar');
+      bar.innerHTML = '<button data-puzzle-bar="submit" data-box="1150,10,50,20"></button>';
+      page.querySelector('.gd-scenario-menu')?.append(bar);
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      // (as near under its middle as the window lets it be, its arrow up at Submit's middle)
+      expect(placed(parked()!)).toEqual([1002, 44]);
+      const arrow = () => el.querySelector<HTMLElement>('.gd-scenario-parked__arrow');
+      expect(arrow()?.dataset['edge']).toBe('top');
+      expect(arrow()?.style.getPropertyValue('--gd-along')).toBe('173px');
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      // Under Submit is taken: elsewhere, with a line to it
+      card('960,40,320,60');
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(arrow()).toBeNull();
+      expect(el.querySelectorAll('svg.gd-scenario-parked__pointer line')).toHaveLength(1);
+      // (not across a window that is open)
+      const open = document.createElement('dialog');
+      open.setAttribute('open', '');
+      page.append(open);
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      open.remove();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(el.querySelectorAll('svg.gd-scenario-parked__pointer line')).toHaveLength(1);
+      // Folded, it points at nothing
+      guide.parkedFolded.set(true);
+      fixture.detectChanges();
+      expect(arrow()).toBeNull();
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      // In play there is no Submit line, and nothing to point at
+      guide.parkedFolded.set(false);
+      guide.parked.set({ ...NOTE, submit: null });
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-parked__foot')).toBeNull();
+      expect(arrow()).toBeNull();
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      vi.useRealTimers();
+    });
+
+    it("says the Submit line under the opening's last message while the slots are being filled", () => {
+      guide.message.set(message({ anchors: [] }));
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-bubble__submit')).toBeNull();
+      guide.briefingFoot.set(SUBMIT_LINE);
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-bubble__submit')?.textContent?.trim()).toBe(SUBMIT_LINE);
+    });
+
+    it('is the Submit line alone where the puzzle has no opening, and gone when the guide has nothing parked', () => {
+      guide.parked.set({ header: null, html: '', submit: SUBMIT_LINE });
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-parked__body')).toBeNull();
+      expect(el.querySelector('.gd-scenario-parked__foot')?.textContent?.trim()).toBe(SUBMIT_LINE);
+      guide.parked.set(null);
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario')).toBeNull();
     });
   });
 

@@ -6,6 +6,7 @@ import {
   GameHistoryFilterOptions,
   GameHistoryPage,
   MyScenariosAnswer,
+  OwnCampaign,
   OwnScenario,
   PlayerStatEntry,
   PlayerStats,
@@ -165,6 +166,7 @@ function shelfScenario(json: Json): ShelfScenario {
     campaign: campaign(json['campaign']),
     playable: json['playable'] === true,
     verified: json['verified'] === true,
+    checked: json['checked'] !== false,
     openable: json['openable'] === true,
     errors: texts(json['errors']),
   };
@@ -209,10 +211,25 @@ export function parseAuthoringDraft(value: unknown): AuthoringDraft | null {
 }
 
 /** GET /scenarios/mine: {scenarios, limit, ownFolder, authoring}; `ownFolder` counts as true unless it is false. */
+function ownCampaign(value: unknown): OwnCampaign {
+  const json = object(value);
+  return {
+    id: text(json['id']) ?? '',
+    title: text(json['title']) ?? '',
+    order: number(json['order']) ?? 0,
+    kind: text(json['kind']),
+    scenarios: array(json['scenarios']).map((one) => {
+      const scenario = object(one);
+      return { id: text(scenario['id']) ?? '', title: text(scenario['title']), kind: text(scenario['kind']) };
+    }),
+  };
+}
+
 export function parseMyScenarios(json: unknown): MyScenariosAnswer {
   const answer = object(json);
   return {
     scenarios: array(answer['scenarios']).map(ownScenario),
+    campaigns: array(answer['campaigns']).map(ownCampaign),
     limit: number(answer['limit']) ?? 0,
     ownFolder: answer['ownFolder'] !== false,
     authoring: parseAuthoringDraft(answer['authoring']),

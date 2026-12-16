@@ -18,9 +18,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
-import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
+import { gameCheckServer, SCENARIOS_DIR, startScenario } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
+import {
+  expectQuietChat,
+  expectRow,
+  expectSpectator,
+  followed,
+  hallRow,
+  pageFor,
+  watcherSession,
+} from './watching.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
@@ -45,6 +54,8 @@ const PUZZLES = {
   8: '08-ambush-of-the-southrons.hjson',
   3: '03-like-this-would-happen-2b.hjson',
 };
+/** What the page says under a puzzle's objective while its slots are filled (ScenarioGuide's SUBMIT_LINE). */
+const SUBMIT_LINE = 'Click Submit to check your answer.';
 const PARAPET = '5_87';
 const ARMORY = '5_79';
 const ALDOR = '4_262';
@@ -110,6 +121,9 @@ const ui = {
   bubbleCount: 'section.gd-scenario-bubble .gd-scenario-bubble__count',
   bubbleNext: 'section.gd-scenario-bubble button[data-scenario="next"]',
   briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
+  parked: 'section.gd-scenario-parked',
+  parkedFold: 'section.gd-scenario-parked button.gd-scenario-parked__fold',
+  bubbleSubmit: 'section.gd-scenario-bubble .gd-scenario-bubble__submit',
   author: 'gd-game-author',
   authorTab: (name) => `gd-game-author [data-tab="${name}"]`,
   authorSlot: (id) => `gd-game-author .gd-author-slot[data-slot="${id}"]`,
@@ -313,9 +327,7 @@ class Seat {
 
   /** Starts a game of the puzzle (with picks: played; without: held) and opens the page on it. */
   async open(id, picks = null) {
-    const started = await (
-      await this.who.post('/scenarios/start', { id, ...(picks ? { picks: JSON.stringify(picks) } : {}) })
-    ).json();
+    const started = await startScenario(this.who, { id, ...(picks ? { picks: JSON.stringify(picks) } : {}) });
     if (!started.gameId) throw new Error(`scenarios/start ${id} answered ${JSON.stringify(started)}`);
     this.log(`started ${id}: game ${started.gameId} (${started.mode})`);
     await this.page.goto(`${server}${ui.path}?gameId=${started.gameId}`);
@@ -533,6 +545,127 @@ async function bubbleSays(page) {
   return `${title}${count ? ` (${count.replace(/\s+/g, ' ')})` : ''}`;
 }
 
+/**
+ * The parked note as the page shows it: null when it is not in the page; else whether it is hidden, folded and
+ * placed, its heading and words, and every card, slot, button or counter of the page it lies over.
+ */
+async function parkedNote(page) {
+  return page.evaluate((selector) => {
+    const note = document.querySelector(selector);
+    if (!note) return null;
+    const box = note.getBoundingClientRect();
+    const over = [
+      ...document.querySelectorAll(
+        'gemp-game [data-card-id], gd-puzzle-slot, .gd-puzzle-strip, button, a[href], [data-stat], gd-game-alert',
+      ),
+    ]
+      .filter((element) => !note.contains(element))
+      .filter((element) => {
+        const its = element.getBoundingClientRect();
+        return (
+          its.width > 0 &&
+          its.height > 0 &&
+          its.left < box.right &&
+          its.right > box.left &&
+          its.top < box.bottom &&
+          its.bottom > box.top
+        );
+      })
+      .map((element) => element.getAttribute('data-card-id') ?? element.getAttribute('data-slot') ?? element.tagName);
+    // (what it points at: under its arrow's tip, or at the far end of its line)
+    const arrow = note.querySelector('.gd-scenario-parked__arrow')?.getBoundingClientRect();
+    const line = document.querySelector('svg.gd-scenario-parked__pointer line');
+    const tip = arrow
+      ? { x: arrow.left + arrow.width / 2, y: arrow.top + 2 }
+      : line
+        ? { x: Number(line.getAttribute('x2')), y: Number(line.getAttribute('y2')) }
+        : null;
+    const submit = document.querySelector('gd-puzzle-bar button[data-puzzle-bar="submit"]')?.getBoundingClientRect();
+    const near = (rect, point) =>
+      !!rect &&
+      !!point &&
+      point.x >= rect.left - 2 &&
+      point.x <= rect.right + 2 &&
+      point.y >= rect.top - 16 &&
+      point.y <= rect.bottom + 16;
+    return {
+      pointer: arrow ? 'arrow' : line ? 'line' : null,
+      atSubmit: near(submit, tip),
+      hidden: note.hidden,
+      folded: note.hasAttribute('data-folded'),
+      placed: note.hasAttribute('data-placed'),
+      title: note.querySelector('.gd-scenario-parked__title')?.textContent?.trim() ?? '',
+      body: note.querySelector('.gd-scenario-parked__body')?.textContent?.trim() ?? null,
+      foot: note.querySelector('.gd-scenario-parked__foot')?.textContent?.trim() ?? null,
+      box: { left: box.left, top: box.top, width: box.width, height: box.height },
+      over,
+    };
+  }, ui.parked);
+}
+
+/**
+ * The parked note is up, placed, and lies over nothing; where `title` is given, headed so. Answers what parkedNote
+ * read, or null.
+ */
+async function expectParked(page, problems, where, title = null) {
+  const note = await until(async () => {
+    const read = await parkedNote(page);
+    return read?.placed && !read.hidden ? read : null;
+  }, `the parked note ${where}`).catch(() => null);
+  if (!note) {
+    problems.push(`no parked note ${where}`);
+    return null;
+  }
+  if (title !== null && note.title !== title) problems.push(`the parked note ${where} is headed "${note.title}"`);
+  if (note.over.length > 0) problems.push(`the parked note ${where} lies over ${note.over.join(', ')}`);
+  return note;
+}
+
+/**
+ * Nothing under the parked note is out of reach: put over a slot of the table, the slot is what is at the middle of
+ * its words (the note lets the pointer through), and a click there opens the slot's chooser; the note gives way to
+ * the chooser and is back, out of the way again, once it closes.
+ */
+async function clickThroughParked(page, problems, slot) {
+  const at = await page.evaluate(
+    ({ note, slot }) => {
+      const parked = document.querySelector(note);
+      const target = document.querySelector(slot)?.getBoundingClientRect();
+      const body = parked?.querySelector('.gd-scenario-parked__body');
+      if (!parked || !target || !body) return null;
+      // (its words over the slot's middle)
+      const words = body.getBoundingClientRect();
+      const left =
+        parked.getBoundingClientRect().left + (target.left + target.width / 2 - (words.left + words.width / 2));
+      const top =
+        parked.getBoundingClientRect().top + (target.top + target.height / 2 - (words.top + words.height / 2));
+      parked.style.setProperty('--gd-left', `${left}px`);
+      parked.style.setProperty('--gd-top', `${top}px`);
+      const x = target.left + target.width / 2;
+      const y = target.top + target.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, onNote: !!hit?.closest('section.gd-scenario-parked'), onSlot: !!hit?.closest('gd-puzzle-slot') };
+    },
+    { note: ui.parked, slot: `${ui.slot(slot)} > .gd-puzzle-slot__face` },
+  );
+  if (!at) {
+    problems.push('the parked note could not be put over a slot');
+    return;
+  }
+  if (at.onNote || !at.onSlot) problems.push(`a slot under the parked note's words is not what is clicked there`);
+  await page.mouse.click(at.x, at.y);
+  await page
+    .locator(ui.chooser)
+    .waitFor({ timeout: 5000 })
+    .catch(() => problems.push("a click through the parked note opened no slot's chooser"));
+  await sleep(400);
+  const during = await parkedNote(page);
+  if (during && !during.hidden) problems.push("the parked note did not give way to the slot's chooser");
+  await page.keyboard.press('Escape');
+  await until(async () => (await page.locator(ui.chooser).count()) === 0, 'the chooser closed');
+  await expectParked(page, problems, 'after the chooser closed');
+}
+
 const CHECKS = {
   /**
    * Puzzle 10 with an opening: read over the held board by itself (the slots held off meanwhile), Next then Continue,
@@ -584,19 +717,49 @@ const CHECKS = {
     }, 'the objective');
     if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Continue')
       problems.push(`the last bubble's button is not Continue (${last})`);
+    // (the page says to Submit under the last message: no author writes it)
+    const said = (
+      await page
+        .locator(ui.bubbleSubmit)
+        .textContent()
+        .catch(() => null)
+    )?.trim();
+    if (said !== SUBMIT_LINE) problems.push(`the last bubble says "${said}" under its words, not the Submit line`);
     await seat.shot('briefing-last');
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone');
     if ((await page.locator(ui.barMode).textContent()).trim() !== 'Choosing') problems.push('not Choosing after it');
-    // Again from the menu
+    // The last message stays parked, out of the way, holding nothing
+    const parked = await expectParked(page, problems, 'after the opening', 'The objective');
+    if (parked && !parked.body?.startsWith('Choose the condition and the ally'))
+      problems.push(`the parked note says "${parked.body}"`);
+    if (parked && parked.foot !== SUBMIT_LINE) problems.push(`the parked note's footer is "${parked.foot}"`);
+    if (parked && (!parked.pointer || !parked.atSubmit))
+      problems.push(`the parked note points ${parked.pointer ? 'elsewhere' : 'nowhere'}, not at Submit`);
+    await seat.shot('briefing-parked');
+    await clickThroughParked(page, problems, 'condition');
+    // Again from the menu (the parked note giving way while it is read)
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while choosing');
     await seat.shot('briefing-menu');
     await page.locator(ui.briefing).click();
     const again = await until(() => bubbleSays(page), 'the opening from Briefing');
     if (!again.startsWith('Defending the Keep')) problems.push(`Briefing opened "${again}"`);
+    const underBriefing = await parkedNote(page);
+    if (underBriefing) problems.push('the parked note stayed up while Briefing was read');
     await page.locator(ui.bubbleNext).click();
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone again');
+    // Folded to a tab, and so it stays for the sitting (a reload)
+    await expectParked(page, problems, 'after Briefing');
+    await page.locator(ui.parkedFold).click();
+    const folded = await until(async () => {
+      const read = await parkedNote(page);
+      return read?.folded && read.placed ? read : null;
+    }, 'the parked note folded');
+    if (folded.body !== null || folded.foot !== null) problems.push('the folded parked note still shows its words');
+    if (folded.pointer) problems.push('the folded parked note still points at Submit');
+    if (folded.over.length > 0) problems.push(`the folded parked note lies over ${folded.over.join(', ')}`);
+    await seat.shot('briefing-parked-folded');
     // A reload is another arrival at the held puzzle
     await page.reload();
     await seat.mode('edit');
@@ -605,6 +768,10 @@ const CHECKS = {
     await page.locator(ui.bubbleNext).click();
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone after the reload');
+    const kept = await expectParked(page, problems, 'after the reload');
+    if (kept && !kept.folded) problems.push('the parked note is not folded after a reload');
+    await page.locator(ui.parkedFold).click();
+    await until(async () => (await parkedNote(page))?.body?.startsWith('Choose the condition'), 'the note unfolded');
     // Submit: the game built with the picks does not show it by itself; Briefing still reads it
     await seat.fill('condition', 'parapet', PARAPET);
     await seat.fill('ally', 'aldor', ALDOR);
@@ -614,6 +781,10 @@ const CHECKS = {
     if (after?.startsWith('Defending the Keep') || after?.startsWith('The objective'))
       problems.push(`the opening was shown again after Submit ("${after}")`);
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while playing');
+    // (the objective is still parked in the game built with the picks)
+    const inPlay = await expectParked(page, problems, 'in play', 'The objective');
+    if (inPlay && (inPlay.foot !== null || inPlay.pointer))
+      problems.push(`in play the parked note says "${inPlay.foot}" and points ${inPlay.pointer ?? 'nowhere'}`);
     await seat.shot('briefing-after-submit');
     await page.locator(ui.briefing).click();
     const playing = await until(() => bubbleSays(page), 'the opening from Briefing in play');
@@ -668,6 +839,12 @@ const CHECKS = {
     if ((await page.locator('.gd-game__table [data-mark]').count()) > 0)
       problems.push('cards are offered to be played');
     if ((await page.locator('.gd-scenario-bubble').count()) > 0) problems.push('a bubble is up');
+    // (no opening: the parked note is the Submit line alone, pointing at Submit)
+    const hint = await expectParked(page, problems, 'with no opening');
+    if (hint && (hint.body !== null || hint.foot !== SUBMIT_LINE || !hint.atSubmit))
+      problems.push(
+        `with no opening the parked note says "${hint.body}" / "${hint.foot}", at Submit: ${hint.atSubmit}`,
+      );
     // Undo is off in a puzzle (as the file leaves it)
     if ((await page.locator(ui.undoButton).count()) > 0) problems.push('the Undo button shows');
     await page.locator(ui.tab('options')).click();
@@ -786,6 +963,49 @@ const CHECKS = {
   },
 
   /** Fill from the search, from Recent; replace; empty; Submit only once all are filled; Submit plays with the picks. */
+  /**
+   * Another player watches the puzzle held for its cards (watching.mjs): a table being played in the hall ("Puzzle",
+   * its title, "Choosing cards"), Spectate opens it; the spectator sees the board and none of the player's own (no
+   * slot, no bar), has no field to talk in (and the server refuses their message), and their coming says nothing in
+   * the player's chat. The player fills the slots and submits: the spectator is taken along to the game built with
+   * them.
+   */
+  async watch(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    await seat.open(await bring(table, 10, 'watch'));
+    const held = seat.gameId();
+    const watcher = await watcherSession(server, password);
+    const stands = await pageFor(browser, server, watcher.who, DEVICES.pc, table.theme);
+    table.cleanup.push(() => stands.context().close());
+    stands.on('pageerror', (error) => problems.push(`spectator's page error: ${error.message.split('\n')[0]}`));
+    const shot = (step) => stands.screenshot({ path: path.join(OUT, `${seat.check}-spectator-${step}.png`) });
+
+    const row = await hallRow(stands, server, held);
+    await shot('hall');
+    expectRow(row, { kind: 'Puzzle', title: 'Defending the Keep', player: PLAYER, gameId: held }, problems);
+    if (row && row.cells[2] !== 'Choosing cards') problems.push(`the held puzzle's status says "${row.cells[2]}"`);
+    if (!row?.href) return;
+    await expectSpectator(stands, server, watcher.who, held, row.href, problems);
+    await shot('watching');
+    await expectQuietChat(page, watcher.name, problems);
+
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.shot('watched');
+    await seat.submit();
+    const there = await followed(stands, held);
+    if (there !== seat.gameId()) problems.push(`after Submit the spectator is at game ${there}, not ${seat.gameId()}`);
+    else await stands.locator('gemp-game[data-spectator]').waitFor({ timeout: 15000 });
+    await sleep(1500);
+    for (const blueprint of [PARAPET, ALDOR]) {
+      if ((await stands.locator(ui.card(blueprint)).count()) === 0)
+        problems.push(`the spectator does not see ${blueprint} after Submit`);
+    }
+    await shot('followed');
+    table.note = `watched game ${held}, followed to ${there}`;
+  },
+
   async fill(table, problems) {
     const { seat } = table;
     const { page } = seat;
@@ -1127,6 +1347,97 @@ const CHECKS = {
         problems.push(`the opponent's support row has ${cards.length} cards`);
       table.note = `${table.note ?? ''} ${row}: slots ${Math.round(slots[0]?.height ?? 0)}px`.trim();
     }
+  },
+
+  /**
+   * A copy of puzzle 10 that lets the solver look in the opponent's hand and their own draw deck (`openPiles`), with a
+   * slot of a place in that deck and `forbid: shuffle, reveal`: both open from their counters while it is held (the
+   * deck with the slot where its card will go) and again in the game built with the picks, which looking ends neither
+   * by a shuffle nor by a reveal; the opponent's draw deck stays shut.
+   */
+  async piles(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const id = await bring(table, 10, 'piles', (text) =>
+      text
+        .replace(/^\toptions: \{\n/m, '\toptions: {\n\t\topenPiles: opp.hand, self.deck\n')
+        .replace(/^\t\tforbid: shuffle$/m, '\t\tforbid: shuffle, reveal')
+        .replace(/^(\t\t\tengine: 5_60\n)/m, '$1\t\t\tscout: 1_191\n')
+        .replace(/^(\t\t\tpahs2: 1_308\n)/m, '$1\t\t\tdeckTop: 1_311\n\t\t\tdeckLast: 1_314\n')
+        .replace(/^(\t\t\thand: pahs1, pahs2, lemenya, twilightWorld\n)/m, '$1\t\t\tdeck: deckTop, deckLast\n')
+        .replace(/^(\t\t\tminions: troop1, troop2, troop3\n)/m, '$1\t\t\thand: scout\n')
+        .replace(
+          /^\tslots: \{\n/m,
+          '\tslots: {\n\t\tdeep: {\n\t\t\tzone: deck\n\t\t\tposition: 2\n\t\t\tlabel: a card for the deck\n\t\t}\n',
+        )
+        // (the published solution fills it too: a solution names a card for every slot)
+        .replace(/^(\t\t\t\tally: 4_262\n)/m, '$1\t\t\t\tdeep: 1_308\n'),
+    );
+    await seat.open(id);
+    const opponentsHand = '[data-stat^="hand"][data-pile="hand"]';
+    const ownDeck = '[data-stat^="deck"][data-pile="deck"]';
+    const pileWindow = (pile) => `dialog[open][data-dialog="pile"] .gd-game-pile[data-pile="${pile}"]`;
+    /** The pile's window opened from its counter: what it shows, in order (a card's blueprint, a slot's id). */
+    const look = async (counter, pile) => {
+      if ((await page.locator(counter).count()) !== 1) {
+        problems.push(`no counter opens ${pile} (${counter})`);
+        return null;
+      }
+      if ((await page.locator(counter).getAttribute('data-link')) === null)
+        problems.push(`the counter of ${pile} is not a link`);
+      await page.locator(counter).click();
+      await page.locator(pileWindow(pile)).waitFor({ timeout: 5000 });
+      const shown = await until(async () => {
+        const items = await page
+          .locator(`${pileWindow(pile)} > *`)
+          .evaluateAll((all) =>
+            all.map(
+              (item) =>
+                item.getAttribute('data-blueprint-id') ??
+                item.querySelector('.gd-puzzle-slot')?.getAttribute('data-slot') ??
+                item.tagName.toLowerCase(),
+            ),
+          );
+        return items.length > 0 ? items : null;
+      }, `the cards of ${pile}`);
+      if ((await page.locator(`${pileWindow(pile)}`).getAttribute('data-source')) !== 'board')
+        problems.push(`${pile} is not shown from the server's list`);
+      if ((await page.locator(`${pileWindow(pile)} gd-open-spot`).count()) > 0)
+        problems.push(`${pile} can be added to`);
+      return shown;
+    };
+    const close = async () => {
+      // (the last opened is in front)
+      for (const button of (await page.locator('dialog[open][data-dialog="pile"] .gd-dialog__close').all()).reverse())
+        await button.click();
+      await until(
+        async () => (await page.locator('dialog[open][data-dialog="pile"]').count()) === 0,
+        'the windows shut',
+      );
+    };
+    // Held: the opponent's hand, and the deck with its slot where its card will go
+    const held = await look(opponentsHand, 'hand');
+    if (held && held.join() !== '1_191') problems.push(`held, the opponent's hand shows ${held.join()}`);
+    const deck = await look(ownDeck, 'deck');
+    if (deck && deck.join() !== '1_311,deep,1_314') problems.push(`held, the draw deck shows ${deck.join()}`);
+    await seat.shot('piles-held');
+    await close();
+    if ((await page.locator('[data-stat^="deck"][data-pile]').count()) !== 1)
+      problems.push("the opponent's draw deck opens too");
+    // In play, the same piles, the deck's card in its place; nothing forbidden has happened
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.fill('deep', 'power according', '1_308');
+    await seat.submit();
+    const playing = await look(opponentsHand, 'hand');
+    if (playing && playing.join() !== '1_191') problems.push(`in play, the opponent's hand shows ${playing.join()}`);
+    const played = await look(ownDeck, 'deck');
+    if (played && played.join() !== '1_311,1_308,1_314') problems.push(`in play, the draw deck shows ${played.join()}`);
+    await seat.shot('piles-play');
+    await close();
+    await sleep(1000);
+    if ((await page.locator(ui.panel).count()) > 0) problems.push('looking ended the game');
+    if ((await page.locator(ui.bar).getAttribute('data-mode')) !== 'play') problems.push('the game is not in play');
   },
 
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */

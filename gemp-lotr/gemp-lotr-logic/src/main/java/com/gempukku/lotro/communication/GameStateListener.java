@@ -85,6 +85,13 @@ public interface GameStateListener {
     default void scenarioEvent(String playerId, String json) { }
 
     /**
+     * Something a scenario wants shown to everybody at the game, spectators included: only what the table itself
+     * shows anyway (the name the scripted opponent goes by).  See GameState.showSharedScenarioEvent.
+     * @param json What to show, as the scenario wrote it for the client.
+     */
+    default void sharedScenarioEvent(String json) { }
+
+    /**
      * The game has been taken back to an earlier point, and this listener has just been sent the whole table as it
      * now stands.
      * @param requester Who asked for it; empty if nobody did.

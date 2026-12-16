@@ -11,7 +11,9 @@ import { errorDetail, tableCallFailure } from '../../tables/hall-call';
 import { RESULT_READY } from '../../tables/hall-tables-messages';
 import { TableResult } from '../../tables/hall-table-models';
 import {
+  BEING_CHECKED,
   byAuthor,
+  CHECKING,
   DIRTY_DRAFT_QUESTION,
   NOT_OFFICIAL,
   NOT_VERIFIED,
@@ -46,6 +48,8 @@ import { asText } from '../../json-values';
 
 /** The folder last looked at (PlayScenario). */
 export const SCENARIO_FOLDER_COOKIE = 'scenario-folder';
+/** How soon the list is asked for again while the server is still checking scenarios (ScenarioListing.checking). */
+export const CHECKING_POLL_MS = 2000;
 /** Where scenarios are written (My Account > My Scenarios). */
 export const MY_SCENARIOS_ROUTE = 'account/scenarios';
 
@@ -74,14 +78,21 @@ export interface ScenarioRow {
   readonly status: ReturnType<typeof statusOf>;
   /** "By x" / "Not an official scenario", "Not verified: …", "Played N times", joined with " · " by the view. */
   readonly notes: readonly string[];
-  /** "Play", "Play Again" or "Start Over" (the one in progress: starting gives it up). */
+  /**
+   * "Play", "Play Again" or "Start Over" (the one in progress: starting gives it up); "Checking…" while the server has
+   * yet to play it through.
+   */
   readonly button: string;
+  /** It can be started: the server has played it through (ScenarioEntry.checked). */
+  readonly ready: boolean;
 }
 
 /**
  * Play ▸ Scenarios & Tutorials (PlayScenario): the scenarios in their folders, the player's progress on each, the game
  * in progress to carry on with, the authors' link to My Scenarios and the files with mistakes. Starting one opens its
- * game in a tab reserved on the click (a tab opened from the answer would be blocked), or offers it.
+ * game in a tab reserved on the click (a tab opened from the answer would be blocked), or offers it. While the server
+ * is still checking scenarios (just after it started, or after a file changed), the list is shown as it stands and
+ * asked for again every CHECKING_POLL_MS until it is settled, for as long as the panel is shown (`stopFollowing`).
  */
 @Injectable()
 export class PlayScenario {
@@ -100,6 +111,10 @@ export class PlayScenario {
   private readonly wantedFolder = signal<string | null>(this.cookies.read(SCENARIO_FOLDER_COOKIE));
   /** What the result box was last made to say about the unreadable files. */
   private unreadableSaid: string | null = null;
+  /** The list asked for again in a moment, while the server is still checking scenarios. */
+  private followUp: ReturnType<typeof setTimeout> | null = null;
+  /** The panel is shown: the list is to be kept up to date while the server is still checking. */
+  private following = false;
 
   private readonly tree = computed(() => buildScenarioTree(this.listing()?.scenarios ?? []));
 
@@ -138,7 +153,9 @@ export class PlayScenario {
     if (!scenario.canonical) {
       notes.push(scenario.author ? byAuthor(scenario.author) : NOT_OFFICIAL);
     }
-    if (!scenario.verified) {
+    if (!scenario.checked) {
+      notes.push(BEING_CHECKED);
+    } else if (!scenario.verified) {
       notes.push(NOT_VERIFIED);
     }
     if (scenario.progress !== null && scenario.progress.attempts > 1) {
@@ -149,7 +166,8 @@ export class PlayScenario {
       scenario,
       status: statusOf(scenario, listing?.current ?? null, this.next()),
       notes,
-      button: inProgress ? START_OVER : scenario.progress !== null ? PLAY_AGAIN : PLAY,
+      button: !scenario.checked ? CHECKING : inProgress ? START_OVER : scenario.progress !== null ? PLAY_AGAIN : PLAY,
+      ready: scenario.checked,
     };
   }
 
@@ -164,15 +182,44 @@ export class PlayScenario {
     this.unreadableSaid = null;
   }
 
-  /** The form is shown: the list fetched again. */
+  /** The form is shown: the list fetched again, and kept up to date while the server is still checking scenarios. */
   async refresh(): Promise<void> {
+    this.following = true;
+    this.cancelFollowUp();
     try {
-      this.listing.set(parseScenarioListing(await firstValueFrom(this.api.list())));
+      const listing = parseScenarioListing(await firstValueFrom(this.api.list()));
+      this.listing.set(listing);
       this.listFailed.set(false);
       this.sayUnreadable();
+      this.followIfChecking(listing);
     } catch (error) {
       this.listFailed.set(true);
       this.result.set({ kind: 'error', message: tableCallFailure(ApiError.from(error)).message });
+    }
+  }
+
+  /** While the server is still checking scenarios and the panel is shown, the list is asked for again in a moment. */
+  private followIfChecking(listing: ScenarioListing): void {
+    if (this.following && (listing.checking || listing.scenarios.some((scenario) => !scenario.checked))) {
+      this.followUp = setTimeout(() => {
+        this.followUp = null;
+        if (this.following) {
+          void this.refresh();
+        }
+      }, CHECKING_POLL_MS);
+    }
+  }
+
+  /** The panel is no longer shown: the list is not asked for again until it is. */
+  stopFollowing(): void {
+    this.following = false;
+    this.cancelFollowUp();
+  }
+
+  private cancelFollowUp(): void {
+    if (this.followUp !== null) {
+      clearTimeout(this.followUp);
+      this.followUp = null;
     }
   }
 

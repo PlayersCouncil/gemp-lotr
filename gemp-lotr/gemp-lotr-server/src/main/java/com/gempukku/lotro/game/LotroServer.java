@@ -53,13 +53,17 @@ public class LotroServer extends AbstractServer {
     private final ReadWriteLock _lock = new ReentrantReadWriteLock();
 
     /**
-     * A scenario's player is given a day to finish and half an hour over any one decision.  The clock is only there
-     * to notice that somebody has gone, never to hurry anybody who is still reading.
+     * Every scripted game (a tutorial, a puzzle, a sandbox, a draft at its author's table) runs on the hall's Glacial
+     * timer: a day over any one decision.  The clock is only there to notice that somebody has gone, never to hurry
+     * anybody who is reading, choosing a puzzle's cards or setting a sandbox out.  (A scripted game does not keep a
+     * time bank: see LotroGameMediator.cleanup.)
      */
-    public static final GameTimer SCENARIO_TIMER = new GameTimer(false, "Scenario", 60 * 60 * 24, 60 * 30);
+    public static final GameTimer SCENARIO_TIMER = GameTimer.GLACIAL_TIMER;
 
     /** The scenario each player is in the middle of, by player name.  A player has one at a time. */
     private final Map<String, String> _scenarioGames = new HashMap<>();
+    /** When each scripted game that is shown in the hall was started (epoch ms), by game id. */
+    private final Map<String, Long> _scriptedStarted = new HashMap<>();
     private final Map<String, Object> _scenarioStartLocks = new ConcurrentHashMap<>();
     /** Gives the scenarios' scripted opponents their answers, each after its pause. */
     private final ScheduledExecutorService _scenarioTimer;
@@ -112,6 +116,7 @@ public class LotroServer extends AbstractServer {
                     _runningGames.get(gameId).destroy();
                     _gameDeathWarningsSent.remove(gameId);
                     _runningGames.remove(gameId);
+                    _scriptedStarted.remove(gameId);
                     _chatServer.destroyChatRoom(getChatRoomName(gameId));
                     _finishedGamesTime.remove(gameId);
                 } else {
@@ -366,21 +371,21 @@ public class LotroServer extends AbstractServer {
 
             _lock.writeLock().lock();
             try {
-                _chatServer.createPrivateChatRoom(getChatRoomName(gameId), false, new HashSet<>(Set.of(playerName)), 30);
+                //Anybody may watch: the player talks in the game's room, whoever watches only reads it, and nobody's
+                // coming or going is said there
+                _chatServer.createWatchedChatRoom(getChatRoomName(gameId), Set.of(playerName), 30);
                 _runningGames.put(gameId, started.mediator);
                 _scenarioGames.put(playerName, gameId);
+                _scriptedStarted.put(gameId, System.currentTimeMillis());
             } finally {
                 _lock.writeLock().unlock();
             }
+            //Whoever was watching the game this one takes the place of follows the player to it
+            if (previous != null)
+                previous.replacedBy(gameId);
             return started.mediator;
         }
     }
-
-    /**
-     * Somebody writing a scenario sits over a decision for as long as it takes to write what is said about it.  The
-     * clock is still only there to notice that they have gone.
-     */
-    public static final GameTimer AUTHORING_TIMER = new GameTimer(false, "Authoring", 60 * 60 * 24 * 3, 60 * 60 * 12);
 
     /**
      * Seats somebody at a game of a scenario they are writing (see ScenarioAuthoring, which builds the game).  It
@@ -406,7 +411,7 @@ public class LotroServer extends AbstractServer {
 
             if (_botService != null)
                 live.SetBot(_botService.scenarioBot());
-            LotroGameMediator mediator = new LotroGameMediator(gameId, live, AUTHORING_TIMER, false);
+            LotroGameMediator mediator = new LotroGameMediator(gameId, live, SCENARIO_TIMER, false);
             mediator.addGameResultListener(
                 new GameResultListener() {
                     @Override
@@ -456,7 +461,8 @@ public class LotroServer extends AbstractServer {
             var progress = _scenarioRunLog.progressOf(player).get(scenario.id);
             live.SetPreviousBest(progress == null ? null : progress.best_score);
         }
-        LotroGameMediator mediator = new LotroGameMediator(gameId, live, SCENARIO_TIMER, false);
+        //(watched from the hall like any table being played: see scriptedTables)
+        LotroGameMediator mediator = new LotroGameMediator(gameId, live, SCENARIO_TIMER, true);
         //A puzzle waiting for its picks is not a game anybody plays: it is not recorded, and it is no attempt
         boolean held = live.Holding();
         GameRecorder.ScenarioRecording recording = held ? null : _gameRecorder.recordScenarioGame(mediator, format, player.getName(), scenario.id, scenario.version);
@@ -475,6 +481,30 @@ public class LotroServer extends AbstractServer {
             });
         mediator.startGame();
         return new StartedScenario(mediator, watch);
+    }
+
+    /** A scripted game being played, as the hall lists it: whose it is and when it began. */
+    public record ScriptedTable(String gameId, String player, long startedAt, LotroGameMediator mediator) { }
+
+    /**
+     * @return The scripted games (tutorials, puzzles, sandboxes) being played now, oldest first: each player's game
+     * that is not over.  An author's draft is not among them: it is not a play of anything, and nobody watches it.
+     */
+    public List<ScriptedTable> scriptedTables() {
+        _lock.readLock().lock();
+        try {
+            List<ScriptedTable> tables = new ArrayList<>();
+            for (Map.Entry<String, String> entry : _scenarioGames.entrySet()) {
+                LotroGameMediator mediator = _runningGames.get(entry.getValue());
+                Long started = _scriptedStarted.get(entry.getValue());
+                if (mediator != null && started != null && !mediator.isFinished())
+                    tables.add(new ScriptedTable(entry.getValue(), entry.getKey(), started, mediator));
+            }
+            tables.sort(Comparator.comparingLong(ScriptedTable::startedAt));
+            return tables;
+        } finally {
+            _lock.readLock().unlock();
+        }
     }
 
     /**

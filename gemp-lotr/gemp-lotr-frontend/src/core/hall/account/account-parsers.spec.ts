@@ -89,8 +89,19 @@ describe('account parsers', () => {
       kind: null,
       errors: ['Line 3: a } is missing', 'No steps'],
     });
+    expect(mine.campaigns[0]).toEqual({
+      id: 'basics',
+      title: 'Basics',
+      order: 10,
+      kind: 'tutorial',
+      scenarios: [
+        { id: 'alice/tutorial-1', title: 'First steps', kind: 'tutorial' },
+        { id: 'alice/gone', title: null, kind: null },
+      ],
+    });
     expect(parseMyScenarios({ ownFolder: false, authoring: null })).toEqual({
       scenarios: [],
+      campaigns: [],
       limit: 0,
       ownFolder: false,
       authoring: null,

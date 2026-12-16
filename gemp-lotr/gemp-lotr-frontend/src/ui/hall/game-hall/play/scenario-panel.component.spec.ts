@@ -133,4 +133,18 @@ describe('ScenarioPanelComponent (Play ▸ Play Scenario or Tutorial, PlayScenar
     expect(navigate).toHaveBeenCalledWith(['/account/scenarios'], { queryParams: {} });
     expect(TestBed.inject(PlayOverlay).isOpen()).toBe(false);
   });
+
+  it('shows a scenario the server has yet to play through, without a way to start it', async () => {
+    const json = SCENARIOS as { scenarios: Record<string, unknown>[] };
+    const play = await openScenarios({
+      ...json,
+      scenarios: json.scenarios.map((s) => (s['id'] === 't2' ? { ...s, checked: false } : s)),
+    });
+    const button = play.el.querySelector<HTMLButtonElement>('[data-scenario=t2] [data-action=play]')!;
+    expect(button.disabled).toBe(true);
+    expect(button.hasAttribute('data-checking')).toBe(true);
+    expect(button.textContent?.trim()).toBe(w.CHECKING);
+    expect(play.text('[data-scenario=t2] .gd-scenario__notes')).toBe(w.BEING_CHECKED);
+    expect(play.el.querySelector<HTMLButtonElement>('[data-scenario=t1] [data-action=play]')!.disabled).toBe(false);
+  });
 });

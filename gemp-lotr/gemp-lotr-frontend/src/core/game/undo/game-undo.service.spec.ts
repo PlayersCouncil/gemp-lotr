@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@a
 import { TestBed } from '@angular/core/testing';
 import { sentForm } from '../../../testing/sent-form';
 import { provideGempHttp } from '../../api/gemp-interceptors';
+import { PageCues } from '../../platform/page-cues';
 import { PAGE_QUERY_STRING } from '../../platform/page-location';
 import { provideGameState } from '../game-state';
 import { GameSession } from '../session/game-session.service';
@@ -292,6 +293,20 @@ describe('GameUndo', () => {
     // ...and what can be taken back is asked again
     TestBed.tick();
     points().flush(answer([]));
+  });
+
+  it("a spectator follows a scripted game's table to its next game; the player's own page is left to go by itself", () => {
+    const go = vi.spyOn(TestBed.inject(PageCues), 'go').mockImplementation(() => undefined);
+    const poll = start('carol', []);
+    expect(session.model().spectator).toBe(true);
+    poll.flush(notice(4, 'moved', { gameId: '12' }));
+    expect(go).toHaveBeenCalledWith('/gemp-lotr/ng/game?gameId=12');
+  });
+
+  it("a player's page does not follow a notice of the table's next game", () => {
+    const go = vi.spyOn(TestBed.inject(PageCues), 'go').mockImplementation(() => undefined);
+    start().flush(notice(4, 'moved', { gameId: '12' }));
+    expect(go).not.toHaveBeenCalled();
   });
 
   it("a flipped page: the person's request is still theirs, and the flip reads the game again with no banner", () => {

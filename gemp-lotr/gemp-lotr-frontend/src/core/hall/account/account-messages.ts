@@ -200,12 +200,52 @@ export const TAG_CANNOT_BE_PLAYED = 'Cannot be played';
 export const TAG_DOES_NOT_PLAY_THROUGH = 'Does not play through yet';
 export const DOES_NOT_PLAY_THROUGH_HINT =
   'The server plays it through and it does not finish as it says it should. It cannot be submitted until it does.';
+export const TAG_BEING_CHECKED = 'Being checked';
+export const BEING_CHECKED_HINT =
+  'The server is playing it through, to see whether it works. It can be played in a moment.';
 export const versionOf = (title: string) => `A version of the public “${title}”: approved, it replaces that one`;
 export const wasVersionOf = (id: string) => `Was a version of the public ${id}, which is no longer public`;
 /** Between a row's notes. */
 export const NOTES_SEPARATOR = ' · ';
 export const CHANGES_REQUESTED_LABEL = 'Changes requested: ';
 export const SENT_BACK_WITHOUT_NOTE = 'It was sent back without a note.';
+
+// the player's own campaigns (gd-account-campaigns)
+export const CAMPAIGNS_HEADING = 'Campaigns';
+export const CAMPAIGNS_HELP =
+  'A campaign is scenarios to be played one after another. Play > Scenarios lists them together under its title, ' +
+  'in the order given here, and each ends by offering the next. A campaign holds scenarios of one kind, and a ' +
+  'scenario is in one campaign at a time.';
+export const NEW_CAMPAIGN_LABEL = 'New campaign:';
+export const CAMPAIGN_TITLE_PLACEHOLDER = 'Title';
+export const CAMPAIGN_TITLE_LABEL = "The campaign's title";
+export const CAMPAIGN_TITLE_MAX = 80;
+export const CREATE_CAMPAIGN = 'Create';
+export const CREATE_CAMPAIGN_HINT = 'A new campaign, empty, after your others';
+export const CAMPAIGN_RENAME_HINT = 'Its title: change it and press Enter, or leave the field';
+export const campaignKind = (kind: string | null, count: number) =>
+  `${count === 1 ? '1 scenario' : `${count} scenarios`}${kind === null ? '' : ` · ${kind}s`}`;
+export const MOVE_UP = '↑';
+export const MOVE_DOWN = '↓';
+export const CAMPAIGN_UP_HINT = 'Earlier among your campaigns';
+export const CAMPAIGN_DOWN_HINT = 'Later among your campaigns';
+export const SCENARIO_UP_HINT = 'Earlier in the campaign';
+export const SCENARIO_DOWN_HINT = 'Later in the campaign';
+export const REMOVE_FROM_CAMPAIGN = 'Remove';
+export const REMOVE_FROM_CAMPAIGN_HINT = 'Take it out of the campaign (the scenario itself stays)';
+export const NO_SUCH_SCENARIO = '(a scenario you no longer have)';
+export const CAMPAIGN_EMPTY = 'No scenarios in it yet.';
+export const ADD_TO_CAMPAIGN = 'Add';
+export const ADD_TO_CAMPAIGN_LABEL = 'A scenario to add to the campaign';
+export const ADD_TO_CAMPAIGN_HINT = 'Put it at the end of the campaign (out of any other campaign of yours)';
+export const ADD_CHOOSE = 'Add a scenario…';
+export const NONE_TO_ADD = 'None of your scenarios can be added';
+export const DELETE_CAMPAIGN_HINT = 'Delete the campaign: its scenarios stay, in no campaign';
+export const deleteCampaignTitle = (title: string) => `Delete “${title}”?`;
+export const deleteCampaignText = (title: string) =>
+  `The campaign “${title}” is deleted. Its scenarios stay as they are, in no campaign.`;
+export const CAMPAIGN_DONE = 'Done.';
+export const CAMPAIGN_TITLE_MISSING = 'Give the campaign a title first.';
 
 // a row's buttons (text, hints)
 export const EDIT = 'Edit';
@@ -219,6 +259,7 @@ export const SUBMIT = 'Submit...';
 export const SUBMIT_LOCKED_HINT = 'It has been submitted';
 export const SUBMIT_CURRENT_HINT = 'It is the public version as it stands: change it to submit it again';
 export const SUBMIT_UNVERIFIED_HINT = 'It has to play through before it can be submitted';
+export const SUBMIT_CHECKING_HINT = 'It is still being checked: it can be submitted once it is known to play through';
 export const SUBMIT_HINT = 'Submit it for review, to become a public scenario';
 export const DELETE = 'Delete';
 export const DELETE_LOCKED_HINT = 'It is in review, and cannot be deleted';

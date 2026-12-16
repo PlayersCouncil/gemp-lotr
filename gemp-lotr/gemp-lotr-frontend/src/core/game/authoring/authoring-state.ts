@@ -157,6 +157,11 @@ export interface DraftOptions {
    * opponentCharacters (absent: support, the solver's own support area).
    */
   additionalCards?: string;
+  /**
+   * The hidden piles the person may look in: self.deck, opp.deck, opp.hand, opp.adventureDeck, as one text
+   * ("self.deck, opp.hand") or a list (absent: none).
+   */
+  openPiles?: string | readonly string[];
 }
 
 /** Where the story starts (setup.startAt), each part left out at its default. */
