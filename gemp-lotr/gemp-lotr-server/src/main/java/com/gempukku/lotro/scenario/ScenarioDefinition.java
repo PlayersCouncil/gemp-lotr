@@ -129,6 +129,15 @@ public final class ScenarioDefinition {
 
     public final Setup setup = new Setup();
     public final List<RngEntry> rng = new ArrayList<>();
+    /**
+     * What the scenario is, read before anything is asked (the file's top-level 'opening'): its title, the situation
+     * and the objective, as messages written as a step's are.  It is shown over the board as it is laid out (a puzzle
+     * held for its picks, or the game as it begins) and can be read again at any time; it answers nothing and
+     * nothing in the script depends on it, so a message here cannot wait for anything in the game or offer a choice
+     * (see ScenarioParser).  Empty for none.  (Not the opening of the game itself, setup.opening, nor a step that
+     * waits for it, 'when: opening'.)
+     */
+    public final List<Message> opening = new ArrayList<>();
     public final List<Step> steps = new ArrayList<>();
     public final Outcome outcome = new Outcome();
     /** What the opponent does with a decision no step covers, before it falls back on its fallback. */

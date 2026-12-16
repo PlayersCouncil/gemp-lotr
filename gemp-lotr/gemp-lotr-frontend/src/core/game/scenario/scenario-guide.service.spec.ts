@@ -714,8 +714,119 @@ describe('ScenarioGuide', () => {
     });
   });
 
+  describe("the scenario's opening (its briefing)", () => {
+    const briefing = (shows: boolean, extra: Record<string, unknown> = {}) => ({
+      type: 'briefing',
+      shows,
+      messages: [message('Title'), message('Objective')],
+      cards: { sam: 8 },
+      parts: {},
+      ...extra,
+    });
+
+    it('is read first by itself, over the first step, which is answered only once both are read', () => {
+      open(
+        S(INFO) +
+          S(briefing(true)) +
+          S(step({ messages: [message('Welcome', { advance: 'decision' })], allow: allow(['12']) })) +
+          CARD_ACTIONS,
+      );
+      expect(guide.briefingUp()).toBe(true);
+      expect(guide.phase()).toBe('reading');
+      expect(header()).toBe('Title');
+      expect(guide.count()).toEqual({ at: 1, of: 2 });
+      expect(guide.nextLabel()).toBe('Next');
+      expect(guide.cards()).toEqual({ sam: '8' });
+      expect(guide.allows({ kind: 'card', cardId: '7' })).toBe(false);
+      expect(guide.nudges()).toBe(1);
+      guide.next();
+      expect(header()).toBe('Objective');
+      expect(guide.nextLabel()).toBe('Continue');
+      guide.next();
+      expect(guide.briefingUp()).toBe(false);
+      // (the step's own messages, from its first)
+      expect(header()).toBe('Welcome');
+      expect(guide.cards()).toEqual({ frodo: '7', sam: '8', orc: '20', troll: '21' });
+      expect(guide.phase()).toBe('answering');
+    });
+
+    it('is not shown by itself where the server says it is not, nor again when it is sent again', () => {
+      open(S(INFO) + S(briefing(false)) + CARD_ACTIONS);
+      expect(guide.briefing()?.messages.length).toBe(2);
+      expect(guide.briefingUp()).toBe(false);
+      expect(guide.phase()).toBe('idle');
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(INFO) + S(briefing(true)));
+      guide.next();
+      guide.next();
+      expect(guide.briefingUp()).toBe(false);
+      vi.advanceTimersByTime(POLL_DELAY_MS);
+      news(S(briefing(true)));
+      expect(guide.briefingUp()).toBe(false);
+    });
+
+    it('is read again from the menu, and a slot is held off while it is up', () => {
+      open(S(INFO) + S(briefing(false)) + CARD_ACTIONS);
+      expect(guide.tableFree()).toBe(true);
+      guide.openBriefing();
+      expect(header()).toBe('Title');
+      expect(guide.tableFree()).toBe(false);
+      expect(guide.nudges()).toBe(1);
+      guide.next();
+      guide.next();
+      expect(guide.message()).toBeNull();
+      expect(guide.tableFree()).toBe(true);
+    });
+
+    it('has nothing to read where the scenario has no opening, and is gone under the ending', () => {
+      open(S(INFO) + S(briefing(true, { messages: [] })) + CARD_ACTIONS);
+      expect(guide.briefing()).toBeNull();
+      expect(guide.briefingUp()).toBe(false);
+      guide.openBriefing();
+      expect(guide.message()).toBeNull();
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(INFO) + S(briefing(true)) + S({ type: 'end', result: 'complete', messages: [] }));
+      expect(guide.briefingUp()).toBe(false);
+    });
+
+    it("puts one of its messages up for its author to look at (step 0), and goes back to the step's after it", () => {
+      open(
+        S(INFO) + S(briefing(false)) + S(step({ messages: [message('Welcome')], allow: allow(['12']) })) + CARD_ACTIONS,
+      );
+      expect(guide.preview(0, 0, 1)).toBe(true);
+      expect(header()).toBe('Objective');
+      expect(guide.nextLabel()).toBe('Continue');
+      expect(guide.tryPlace(1, { side: 'left' })).toBe(true);
+      expect(guide.message()?.side).toBe('left');
+      guide.next();
+      expect(header()).toBe('Welcome');
+      expect(guide.preview(0, 0, 5)).toBe(false);
+    });
+
+    it('is not shown by itself in a replay', () => {
+      TestBed.resetTestingModule();
+      setUp('?replayId=abc');
+      expect(guide.briefingUp()).toBe(false);
+    });
+  });
+
   describe('starting again, the next scenario, leaving', () => {
     const start = () => backend.expectOne((r) => r.url === START && r.method === 'POST');
+
+    it('says it has shown the opening when it starts the same scenario again, and not for the next one', () => {
+      open(S(INFO) + CARD_ACTIONS);
+      guide.restart();
+      expect(sentForm(start().request).get('briefed')).toBe('true');
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(INFO) + CARD_ACTIONS);
+      guide.startNext();
+      expect(sentForm(start().request).has('briefed')).toBe(false);
+    });
 
     it('starts the scenario again and goes to its new game; once, however often asked', () => {
       open(S(INFO) + CARD_ACTIONS);

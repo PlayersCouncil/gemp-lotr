@@ -154,6 +154,19 @@ import java.util.regex.Pattern;
  * anything until the picks are made (see LiveScenario).  The runner level 'solution' proves that every solution
  * reaches the scenario's win (or its scored end); a puzzle with solutions is required to reach it.
  *
+ * What the scenario is, said before anything is asked (any scenario can say it; a puzzle needs it most, to say its
+ * objective before the solver picks):
+ *     opening: [                      messages written as a step's are (header, text, anchor, highlight, avoid, side,
+ *         {                           gap, zoom, focus, magnify, note, advance: next, inspect or close), read one
+ *             header: Smeagol Slinks In     after another with Next over the board as it is laid out: a puzzle held
+ *             text: "The situation..."      for its picks, or the game as it begins, before the first step's messages
+ *         }                           and before the first decision can be answered.  The page shows it by itself
+ *         {                           once each time the person comes to the scenario (not again for the game built
+ *             text: "**The objective.**"    with their picks, nor on Start again), and the scenario's menu reads it
+ *         }                           again (Briefing).  It answers nothing and the script does not depend on it, so a
+ *     ]                               message in it cannot wait for a decision or a moment in one ('advance: decision',
+ *                                     'on'), offer 'choices', have a 'require' or be 'once: false'.
+ *
  * This checks the file's own shape only: that fields are known, values are of the right kind, and every card alias
  * that is used was declared.  Whether the blueprints and the format exist is for ScenarioValidator, and whether the
  * steps actually play out is for ScenarioRunner.
@@ -180,7 +193,7 @@ public final class ScenarioParser {
 
         checkFields(object, "scenario", "id", "version", "kind", "title", "summary", "author", "tags", "note", "format",
                 "human", "opponent", "coverage", "options", "cards", "ringBearer", "ring", "sites", "rules", "setup",
-                "rng", "steps", "outcome", "slots", "pool", "solutions");
+                "rng", "opening", "steps", "outcome", "slots", "pool", "solutions");
 
         ScenarioDefinition def = new ScenarioDefinition();
         def.id = requireString(object, "id", "scenario");
@@ -301,6 +314,9 @@ public final class ScenarioParser {
                 for (Terms.Term term : Terms.parse(line, "rng"))
                     def.rng.add(parseRng(def, term));
 
+        if (object.get("opening") != null)
+            def.opening.addAll(openingMessages(def, object.get("opening")));
+
         JsonValue steps = object.get("steps");
         if (steps != null) {
             if (!steps.isArray())
@@ -419,6 +435,34 @@ public final class ScenarioParser {
             end.result = parseEnum(scalar(value, context), EndResult.class, context);
         }
         return end;
+    }
+
+    /**
+     * The scenario's opening: messages read one after another with Next over the board as it is laid out, before
+     * anything is asked, and again whenever the person asks for them.  No decision is behind them and nothing in the
+     * script follows from them, so what a message can do only with a decision in front of the person is refused:
+     * waiting for its answer or for a moment in it ('advance: decision', 'on'), offering 'choices' (which later steps
+     * go by), a condition looked at when a step is put up ('require'), and being said every time its step applies
+     * ('once: false').  Waiting for a card's information to be opened or closed (advance: inspect, close) needs no
+     * decision, and is kept.
+     */
+    private static List<Message> openingMessages(ScenarioDefinition def, JsonValue value) throws ScenarioFormatException {
+        if (!value.isArray() && !value.isString() && !value.isObject())
+            throw new ScenarioFormatException("opening: has to be a [list] of messages, written as a step's messages are");
+        List<Message> messages = parseMessages(def, value, "opening");
+        for (int i = 0; i < messages.size(); i++) {
+            Message message = messages.get(i);
+            String where = "opening[" + (i + 1) + "]";
+            if (message.on != null || message.advance == Advance.DECISION)
+                throw new ScenarioFormatException(where + ": the opening is read before anything is asked, so a message in it cannot wait for a decision ('advance: decision') or for a moment in answering one ('on')");
+            if (!message.choices.isEmpty())
+                throw new ScenarioFormatException(where + ".choices: the opening is read again whenever the person asks, and nothing in the script follows from it, so it cannot offer a choice (a pause can)");
+            if (message.require != null)
+                throw new ScenarioFormatException(where + ".require: the opening says the same every time it is read, so a message in it has no 'require'");
+            if (!message.once)
+                throw new ScenarioFormatException(where + ".once: the opening has no step to apply again, so a message in it has no 'once'");
+        }
+        return messages;
     }
 
     /** Messages said on the panel that closes the scenario, all together: they wait for nothing and offer nothing. */

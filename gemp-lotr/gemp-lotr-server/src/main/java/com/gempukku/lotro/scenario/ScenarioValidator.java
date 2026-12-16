@@ -85,26 +85,24 @@ public final class ScenarioValidator {
             if (step.allow != null)
                 requirements(step.allow.passWhen, context + ".allow.passWhen", problems);
         }
-        for (Step step : def.allSteps())
-            for (int i = 0; i < step.messages.size(); i++) {
-                ScenarioDefinition.Message message = step.messages.get(i);
-                //(said as the parser says where a message is, so that whatever reads the two can find it)
-                String context = step.context() + ".messages[" + (i + 1) + "]";
-                if (message.zoom != null && !(message.zoom.card() != null && isCardSlot(def, message.zoom.card()))) {
-                    String problem = CardFaces.check(def, message.zoom, library);
-                    if (problem != null)
-                        problems.add(context + ".zoom: " + problem);
-                }
-                List<String> anchors = new ArrayList<>(message.highlight);
-                anchors.addAll(message.avoid);
-                anchors.addAll(message.anchor);
-                for (String anchor : anchors) {
-                    String part = Anchors.printedPart(anchor);
-                    String problem = part == null || isCardSlot(def, Anchors.cardAlias(anchor)) ? null : CardFaces.checkPart(def, Anchors.cardAlias(anchor), part, library);
-                    if (problem != null)
-                        problems.add(context + ": " + anchor + ": " + problem);
-                }
+        for (Map.Entry<String, ScenarioDefinition.Message> shown : shownMessages(def).entrySet()) {
+            ScenarioDefinition.Message message = shown.getValue();
+            String context = shown.getKey();
+            if (message.zoom != null && !(message.zoom.card() != null && isCardSlot(def, message.zoom.card()))) {
+                String problem = CardFaces.check(def, message.zoom, library);
+                if (problem != null)
+                    problems.add(context + ".zoom: " + problem);
             }
+            List<String> anchors = new ArrayList<>(message.highlight);
+            anchors.addAll(message.avoid);
+            anchors.addAll(message.anchor);
+            for (String anchor : anchors) {
+                String part = Anchors.printedPart(anchor);
+                String problem = part == null || isCardSlot(def, Anchors.cardAlias(anchor)) ? null : CardFaces.checkPart(def, Anchors.cardAlias(anchor), part, library);
+                if (problem != null)
+                    problems.add(context + ": " + anchor + ": " + problem);
+            }
+        }
         //(a message's condition, wherever messages are)
         for (Step step : def.allSteps()) {
             for (int i = 0; i < step.messages.size(); i++)
@@ -149,21 +147,34 @@ public final class ScenarioValidator {
         problems.addAll(SlotBounds.validate(def, library));
         if (def.slots.isEmpty())
             return;
+        for (Map.Entry<String, ScenarioDefinition.Message> shown : shownMessages(def).entrySet()) {
+            ScenarioDefinition.Message message = shown.getValue();
+            String context = shown.getKey();
+            if (message.zoom != null && message.zoom.card() != null && isCardSlot(def, message.zoom.card()))
+                problems.add(context + ".zoom: '" + message.zoom.card() + "' is a slot, whose card is not known until the solver picks it, so it "
+                        + "cannot be shown large; point at it on the table instead (anchor: card:" + message.zoom.card() + ")");
+            List<String> anchors = new ArrayList<>(message.highlight);
+            anchors.addAll(message.avoid);
+            anchors.addAll(message.anchor);
+            for (String anchor : anchors)
+                if (Anchors.printedPart(anchor) != null && isCardSlot(def, Anchors.cardAlias(anchor)))
+                    problems.add(context + ": " + anchor + ": '" + Anchors.cardAlias(anchor) + "' is a slot, and where a printed part is on its card "
+                            + "depends on what card is picked; point at the card itself (card:" + Anchors.cardAlias(anchor) + ")");
+        }
+    }
+
+    /**
+     * The messages shown over the table (the steps' and the opening's, not those of the closing panel), by where the
+     * file has each, said as the parser says it so that whatever reads the two can find it.
+     */
+    private static Map<String, ScenarioDefinition.Message> shownMessages(ScenarioDefinition def) {
+        Map<String, ScenarioDefinition.Message> shown = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < def.opening.size(); i++)
+            shown.put("opening[" + (i + 1) + "]", def.opening.get(i));
         for (Step step : def.allSteps())
-            for (int i = 0; i < step.messages.size(); i++) {
-                ScenarioDefinition.Message message = step.messages.get(i);
-                String context = step.context() + ".messages[" + (i + 1) + "]";
-                if (message.zoom != null && message.zoom.card() != null && isCardSlot(def, message.zoom.card()))
-                    problems.add(context + ".zoom: '" + message.zoom.card() + "' is a slot, whose card is not known until the solver picks it, so it "
-                            + "cannot be shown large; point at it on the table instead (anchor: card:" + message.zoom.card() + ")");
-                List<String> anchors = new ArrayList<>(message.highlight);
-                anchors.addAll(message.avoid);
-                anchors.addAll(message.anchor);
-                for (String anchor : anchors)
-                    if (Anchors.printedPart(anchor) != null && isCardSlot(def, Anchors.cardAlias(anchor)))
-                        problems.add(context + ": " + anchor + ": '" + Anchors.cardAlias(anchor) + "' is a slot, and where a printed part is on its card "
-                                + "depends on what card is picked; point at the card itself (card:" + Anchors.cardAlias(anchor) + ")");
-            }
+            for (int i = 0; i < step.messages.size(); i++)
+                shown.put(step.context() + ".messages[" + (i + 1) + "]", step.messages.get(i));
+        return shown;
     }
 
     /** Whether a name is a slot's card (not a slot for a site, which is one of the scenario's sites). */

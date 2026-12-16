@@ -15,14 +15,22 @@ import { LocalChoices } from '../state/game-model';
 import { GameCardRef } from '../table/game-card-views';
 import { isFlipped } from '../table-edit/table-seat';
 import { ScenarioApi } from './scenario-api.service';
-import { MessageSide, messagePlace, ScenarioMessage, ScenarioSettings, ScenarioStep } from './scenario-events';
+import {
+  MessageSide,
+  messagePlace,
+  PartRect,
+  ScenarioMessage,
+  ScenarioSettings,
+  ScenarioStep,
+} from './scenario-events';
 import { characterComplete, openingMessages, planAllows, PlanContext, scenarioPlan } from './scenario-plan';
 import { scenarioRole } from './scenario-state';
 
 /**
  * Where the player is with the step on the screen:
  * - `idle`: nothing of the script is up;
- * - `reading`: its opening messages are up, and the decision can't be answered until they have been read;
+ * - `reading`: its opening messages are up, or the scenario's own opening (the briefing), and the decision can't be
+ *   answered until they have been read;
  * - `answering`: the decision can be answered (by what the step allows);
  * - `waiting`: a step that is only read (the opponent's, or one put before the player's own decision): the server
  *   waits to be told it has been;
@@ -119,6 +127,11 @@ export class ScenarioGuide implements DecisionGate {
   readonly info = computed(() => this.scenario()?.info ?? null);
   readonly step = computed(() => this.scenario()?.step ?? null);
   readonly end = computed(() => this.scenario()?.end ?? null);
+  /** The scenario's opening (its briefing) as the server last sent it; null: it has none. */
+  readonly briefing = computed(() => {
+    const briefing = this.scenario()?.briefing ?? null;
+    return briefing && briefing.messages.length > 0 ? briefing : null;
+  });
   private readonly notice = computed(() => this.scenario()?.notice ?? null);
   /** Whether a scripted game is being played on this page (not: watched again in a replay). */
   readonly playing = computed(() => this.info() !== null && !this.session.replaying());
@@ -159,6 +172,31 @@ export class ScenarioGuide implements DecisionGate {
   readonly picking = computed(() => this.author()?.picking() ?? false);
   /** What the scenario is called: a draft's as its author has just named it, else the scenario info's. */
   readonly title = computed(() => this.author()?.title?.() ?? this.info()?.title ?? null);
+  /**
+   * The briefing on the screen: which of its messages is up (`at`), and the one after the last to be read (`to`: the
+   * last of them, or, put up by its author to look at one, the one after it). Null: it isn't up.
+   */
+  private readonly briefingRead = signal<{ at: number; to: number } | null>(null);
+  /** The briefing has been shown by itself on this page (it is, once: see BRIEFING in the constructor). */
+  private briefed = false;
+  /** The briefing message up, or null. Not over the panel the scenario ends with. */
+  private readonly briefingMessage = computed<ScenarioMessage | null>(() => {
+    const read = this.briefingRead();
+    if (!read || this.end()) return null;
+    return this.briefing()?.messages[read.at] ?? null;
+  });
+  /** The briefing is on the screen. */
+  readonly briefingUp = computed(() => this.briefingMessage() !== null);
+  /**
+   * The card ids and printed parts of what the message on the screen names: the briefing's while it is up, else the
+   * step's.
+   */
+  readonly cards = computed<Readonly<Record<string, string>>>(() =>
+    this.briefingUp() ? (this.briefing()?.cards ?? {}) : (this.step()?.cards ?? {}),
+  );
+  readonly parts = computed<Readonly<Record<string, PartRect>>>(() =>
+    this.briefingUp() ? (this.briefing()?.parts ?? {}) : (this.step()?.parts ?? {}),
+  );
   /** The author put this message up to look at (preview): the decision can be answered meanwhile. */
   private readonly previewing = signal<ScenarioMessage | null>(null);
   /** Where the author is trying the shown message's bubble (tryPlace): that message, and the place. */
@@ -166,6 +204,8 @@ export class ScenarioGuide implements DecisionGate {
 
   readonly phase = computed<GuidePhase>(() => {
     if (this.end()) return 'ended';
+    // (the briefing answers nothing: nothing is answered while it is up)
+    if (this.briefingUp()) return 'reading';
     const step = this.step();
     if (!step) return this.notice() ? 'notice' : 'idle';
     if (step.seat === 'opponent' || step.pause) return 'waiting';
@@ -177,6 +217,8 @@ export class ScenarioGuide implements DecisionGate {
 
   /** The message on the screen as the server sent it, or null. */
   private readonly shown = computed<ScenarioMessage | null>(() => {
+    const briefing = this.briefingMessage();
+    if (briefing) return briefing;
     const notice = this.notice();
     if (!this.step()) {
       return notice && !this.end() ? noticeMessage(notice.message ?? STOCK_OFF_SCRIPT) : null;
@@ -193,6 +235,11 @@ export class ScenarioGuide implements DecisionGate {
 
   /** Which of the opening messages is up and how many there are, when there are several; else null. */
   readonly count = computed(() => {
+    const read = this.briefingRead();
+    const briefing = this.briefing();
+    if (this.briefingUp() && read && briefing && briefing.messages.length > 1) {
+      return { at: read.at + 1, of: briefing.messages.length };
+    }
     const opening = this.opening();
     const at = this.moment() ? -1 : this.read();
     return opening.length > 1 && at >= 0 && at < opening.length ? { at: at + 1, of: opening.length } : null;
@@ -204,8 +251,9 @@ export class ScenarioGuide implements DecisionGate {
     if (!message || this.session.replaying() || message.choices.length > 0) return null;
     if (this.phase() === 'notice') return 'OK';
     // (also under a message that waits for a card's information: it can't be told again by opening the card)
-    if (this.acknowledgeFailed()) return 'Try again';
+    if (this.acknowledgeFailed() && !this.briefingUp()) return 'Try again';
     if (message.advance !== 'next') return null;
+    if (this.briefingUp()) return this.briefingRead()?.at === (this.briefingRead()?.to ?? 0) - 1 ? 'Continue' : 'Next';
     return this.phase() === 'waiting' && this.read() === this.opening().length - 1 ? 'Continue' : 'Next';
   });
 
@@ -267,11 +315,21 @@ export class ScenarioGuide implements DecisionGate {
         this.previewing.set(null);
         this.tried.set(null);
         const step = this.step();
-        // A step that only waits to be read and has nothing to read has been read
-        if (shown > 0 && step && this.phase() === 'waiting' && this.opening().length === 0 && this.playing()) {
-          this.acknowledge(null);
-        }
+        if (shown > 0) this.readByItself();
         if (shown > 0 && step) this.author()?.stepShown?.(step);
+      });
+    });
+
+    // BRIEFING: the scenario's opening, shown by itself once on this page where the server says it is shown on
+    // arriving (the person comes to the scenario here); sent again (a page that connects again, its author changing
+    // it) it is not shown again
+    effect(() => {
+      const briefing = this.briefing();
+      const playing = this.playing();
+      untracked(() => {
+        if (!briefing || !playing || this.briefed) return;
+        this.briefed = true;
+        if (briefing.shows) this.briefingRead.set({ at: 0, to: briefing.messages.length });
       });
     });
 
@@ -289,8 +347,13 @@ export class ScenarioGuide implements DecisionGate {
       const step = this.step();
       const info = this.info();
       if (!message || message.html === '') return;
+      const briefing = this.briefingUp() ? this.briefing() : null;
       // (by its place in the file: the same message is the same line, whatever else its step leaves out)
-      const at = step ? `${step.step}.${step.sub}:${messagePlace(step.messages, message)}` : 'notice';
+      const at = briefing
+        ? `opening:${messagePlace(briefing.messages, message)}`
+        : step
+          ? `${step.step}.${step.sub}:${messagePlace(step.messages, message)}`
+          : 'notice';
       untracked(() => this.log.say(`scenario ${at}`, info?.opponentName ?? 'Scenario', message.html));
     });
 
@@ -310,7 +373,7 @@ export class ScenarioGuide implements DecisionGate {
         const message = this.message();
         if (!message || !this.playing() || this.acknowledgeFailed()) return;
         if (message.advance === 'inspect' && card && !wasOpen) {
-          const wanted = message.advanceCard === null ? null : (this.step()?.cards[message.advanceCard] ?? null);
+          const wanted = message.advanceCard === null ? null : (this.cards()[message.advanceCard] ?? null);
           const shown = (card.ref as Partial<GameCardRef> | null)?.cardId ?? null;
           if (wanted === null || (shown !== null && realCard(shown) === wanted)) this.next();
         } else if (message.advance === 'close' && !card && wasOpen) {
@@ -322,6 +385,18 @@ export class ScenarioGuide implements DecisionGate {
 
   /** The message's button: on to the next message, or to the decision, or the step has been read. */
   next(): void {
+    const briefing = this.briefingRead();
+    if (briefing && this.briefingUp()) {
+      if (briefing.at + 1 < briefing.to) {
+        this.briefingRead.set({ ...briefing, at: briefing.at + 1 });
+      } else {
+        this.briefingRead.set(null);
+        this.tried.set(null);
+        // (the step under it is read as it would have been)
+        this.readByItself();
+      }
+      return;
+    }
     if (this.phase() === 'notice') {
       this.session.noticeRead();
       return;
@@ -337,6 +412,32 @@ export class ScenarioGuide implements DecisionGate {
       return;
     }
     this.read.update((read) => read + 1);
+  }
+
+  /** "Briefing" (the scenario's menu): the scenario's opening, from its first message. */
+  openBriefing(): void {
+    const briefing = this.briefing();
+    if (!briefing || this.end()) return;
+    this.moment.set(null);
+    this.hint.set(null);
+    this.tried.set(null);
+    this.briefingRead.set({ at: 0, to: briefing.messages.length });
+  }
+
+  /**
+   * Something on the table that isn't the decision was pressed (a puzzle's slot): false, with the button shaken, while
+   * the briefing is up, as a decision is held off while messages are read; true otherwise.
+   */
+  tableFree(): boolean {
+    if (!this.briefingUp()) return true;
+    this.nudges.update((count) => count + 1);
+    return false;
+  }
+
+  /** A step that only waits to be read and has nothing to read has been read (not while the briefing is up). */
+  private readByItself(): void {
+    const step = this.step();
+    if (step && this.phase() === 'waiting' && this.opening().length === 0 && this.playing()) this.acknowledge(null);
   }
 
   /** One of the buttons a step ends in. */
@@ -479,9 +580,18 @@ export class ScenarioGuide implements DecisionGate {
    * next step put up (or this one again) starts afresh.
    */
   preview(step: number, sub: number, index: number): boolean {
+    // (step 0: the scenario's opening, read from that message to the next)
+    if (step === 0) {
+      const briefing = this.briefing();
+      if (!briefing || index < 0 || index >= briefing.messages.length || this.end()) return false;
+      this.tried.set(null);
+      this.briefingRead.set({ at: index, to: index + 1 });
+      return true;
+    }
     const shown = this.step();
     const message = shown?.messages.find((candidate) => messagePlace(shown.messages, candidate) === index);
     if (!shown || !message || shown.step !== step || shown.sub !== sub) return false;
+    this.briefingRead.set(null);
     const at = this.opening().indexOf(message);
     if (at > -1) {
       this.moment.set(null);
@@ -501,7 +611,7 @@ export class ScenarioGuide implements DecisionGate {
    */
   tryPlace(index: number, place: TriedPlace): boolean {
     const shown = this.shown();
-    const messages = this.step()?.messages ?? [];
+    const messages = (this.briefingUp() ? this.briefing()?.messages : this.step()?.messages) ?? [];
     if (!shown || messagePlace(messages, shown) !== index) return false;
     const was = this.tried();
     this.tried.set({ message: shown, place: { ...(was?.message === shown ? was.place : {}), ...place } });
@@ -513,7 +623,7 @@ export class ScenarioGuide implements DecisionGate {
     if (this.author()?.restart(fromCheckpoint)) return;
     const info = this.info();
     // (a puzzle's game again keeps its cards: from a checkpoint the server keeps them by itself)
-    if (info) this.start(info.id, fromCheckpoint, info.level === 'puzzle' && !fromCheckpoint ? 'same' : null);
+    if (info) this.start(info.id, fromCheckpoint, info.level === 'puzzle' && !fromCheckpoint ? 'same' : null, true);
   }
 
   /** The scenario that follows this one in its campaign. */
@@ -522,10 +632,11 @@ export class ScenarioGuide implements DecisionGate {
     if (next) this.start(next.id, false);
   }
 
-  private start(id: string, fromCheckpoint: boolean, picks: 'same' | null = null): void {
+  /** `briefed`: the same scenario again, whose opening this page has shown (it isn't shown by itself again). */
+  private start(id: string, fromCheckpoint: boolean, picks: 'same' | null = null, briefed = false): void {
     if (this.leaving()) return;
     this.leaving.set(true);
-    this.lifetime.write(this.api.start(id, fromCheckpoint, picks), {
+    this.lifetime.write(this.api.start(id, fromCheckpoint, picks, briefed), {
       next: (started) => this.cues.go(gamePageUrl(started.gameId)),
       error: () => {
         this.leaving.set(false);
@@ -573,7 +684,7 @@ export class ScenarioGuide implements DecisionGate {
     const info = this.info();
     if (info?.level !== 'puzzle' || info.author || info.draftTest) return;
     const over = this.phase() === 'ended' || this.session.model().ended;
-    if (over || (await this.notifier.confirm(CHANGE_QUESTION, CHANGE_WORDS))) this.start(info.id, false);
+    if (over || (await this.notifier.confirm(CHANGE_QUESTION, CHANGE_WORDS))) this.start(info.id, false, null, true);
   }
 
   /** Back to the Game Hall (to `hash`, a place in it); an author with unsaved changes is asked about them first. */

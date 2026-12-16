@@ -6,16 +6,25 @@ import { provideTestCardInteractions } from '../../../testing/card-interactions'
 import { fakeTableEdit, FakeTableEdit, PUZZLE_SLOTS } from '../../../testing/table-edit';
 import { PuzzlePopups } from './puzzle-popups';
 import { PuzzleSlotComponent } from './puzzle-slot.component';
+import { ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
 
 describe('PuzzleSlotComponent', () => {
   let edit: FakeTableEdit;
   let popups: PuzzlePopups;
   const [condition] = readPuzzleSlots(PUZZLE_SLOTS);
 
+  let free = true;
+
   function render(filled: FilledSlot, place = false) {
     edit = fakeTableEdit({ level: 'puzzle', tools: [] });
+    free = true;
     TestBed.configureTestingModule({
-      providers: [...provideTestCardInteractions(), PuzzlePopups, { provide: TableEdit, useValue: edit }],
+      providers: [
+        ...provideTestCardInteractions(),
+        PuzzlePopups,
+        { provide: TableEdit, useValue: edit },
+        { provide: ScenarioGuide, useValue: { tableFree: () => free } },
+      ],
     });
     popups = TestBed.inject(PuzzlePopups);
     const fixture = TestBed.createComponent(PuzzleSlotComponent);
@@ -40,6 +49,13 @@ describe('PuzzleSlotComponent', () => {
     expect(popups.chooser()?.slot).toBe('condition');
     expect(button.getAttribute('aria-expanded')).toBe('true');
     button.click();
+    expect(popups.chooser()).toBeNull();
+  });
+
+  it("opens nothing while the scenario's briefing is read", () => {
+    const { el } = render({ slot: condition!, card: null });
+    free = false;
+    el.querySelector<HTMLButtonElement>('button.gd-open-spot')!.click();
     expect(popups.chooser()).toBeNull();
   });
 

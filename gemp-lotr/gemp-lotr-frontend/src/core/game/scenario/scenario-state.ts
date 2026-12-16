@@ -4,6 +4,7 @@
  * scenario events and by the player's answer. Pure.
  */
 import {
+  ScenarioBriefing,
   ScenarioEnd,
   ScenarioEvent,
   ScenarioInfo,
@@ -29,6 +30,8 @@ export interface ScenarioState {
   lastCheckpoint: number | null;
   /** The role the last step said the person plays (kept between steps); null: none said yet. */
   role: ScenarioSeat | null;
+  /** The scenario's opening, as last sent (null: none sent; a scenario without one sends none). */
+  briefing?: ScenarioBriefing | null;
 }
 
 const NOTHING: ScenarioState = {
@@ -39,6 +42,7 @@ const NOTHING: ScenarioState = {
   end: null,
   lastCheckpoint: null,
   role: null,
+  briefing: null,
 };
 
 /** A scenario event applied. */
@@ -56,6 +60,8 @@ export function applyScenarioEvent(state: ScenarioState | null, event: ScenarioE
         lastCheckpoint: event.lastCheckpoint ?? scenario.lastCheckpoint,
         role: event.role ?? scenario.role,
       };
+    case 'briefing':
+      return { ...scenario, briefing: event };
     case 'offscript':
       return { ...scenario, step: null, notice: event };
     case 'end':

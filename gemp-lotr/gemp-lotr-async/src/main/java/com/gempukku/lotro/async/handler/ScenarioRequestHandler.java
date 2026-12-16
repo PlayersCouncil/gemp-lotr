@@ -48,7 +48,9 @@ import java.util.Map;
  * reached a checkpoint, the new game picks up there and resumedAt is the checkpoint step's number; otherwise the game
  * starts at the beginning and resumedAt is null.  An unknown id, or one the player is not offered, is a 404 with an
  * {@code {error}} body.  A puzzle with slots started without picks is held, waiting for them (mode "edit" in the answer and
- * in its info); with picks that do not all fit, it is a 400 {@code {error, refused: {slot: why}}}.<br>
+ * in its info); with picks that do not all fit, it is a 400 {@code {error, refused: {slot: why}}}.  briefed=true says the
+ * page asking has shown the scenario's opening already (it starts the scenario again), so the new game's page does
+ * not show it by itself.<br>
  * POST /scenarios/picks (form: id, picks, all) - whether cards fit a puzzle's slots: {@code {ok, picks: {slot: {fits, why, name}}}}.<br>
  * GET /scenarios/mine/unlisted?id=, /scenarios/admin/unlisted?id= - the games that solved a puzzle (the player's own, or any
  * for an admin) with picks none of its solutions lists: {@code {runs: [{run, player, version, started, ended, picks, score,
@@ -285,7 +287,8 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             try {
                 mediator = _lotroServer.createScenarioGame(player, entry.def(), entry.format(), _scenarios.textFor(entry),
                         "checkpoint".equals(getFormParameterSafely(postDecoder, "from")),
-                        _scenarios.campaignInfo(entry.id(), player.getName(), player.hasType(Player.Type.ADMIN)), picks, samePicks);
+                        _scenarios.campaignInfo(entry.id(), player.getName(), player.hasType(Player.Type.ADMIN)), picks, samePicks,
+                        "true".equals(getFormParameterSafely(postDecoder, "briefed")));
             } catch (RuntimeException exp) {
                 _log.error("Scenario " + id + " could not be started for " + player.getName(), exp);
                 writeError(responseWriter, 500, "The scenario could not be started.");
@@ -722,8 +725,9 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
         }
         LotroGameMediator fresh;
         try {
+            //(Reset is the sandbox started again from its page, whose opening has been read there)
             fresh = _lotroServer.createScenarioGame(player, found.def(), found.format(), _scenarios.textFor(found), false,
-                    _scenarios.campaignInfo(found.id(), player.getName(), player.hasType(Player.Type.ADMIN)));
+                    _scenarios.campaignInfo(found.id(), player.getName(), player.hasType(Player.Type.ADMIN)), null, false, true);
         } catch (RuntimeException exp) {
             _log.error("Sandbox " + def.id + " could not be reset for " + player.getName(), exp);
             writeError(responseWriter, 500, "The sandbox could not be started again.");

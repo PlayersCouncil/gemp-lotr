@@ -12,12 +12,14 @@ describe('PuzzleBarComponent', () => {
   let puzzle: FakePuzzle;
   let popups: PuzzlePopups;
   const info = signal<{ author: boolean; draftTest: boolean } | null>(null);
-  const guide = { info, askRestart: vi.fn(), changeCards: vi.fn() };
+  const free = signal(true);
+  const guide = { info, askRestart: vi.fn(), changeCards: vi.fn(), tableFree: () => free() };
 
   function render() {
     edit = fakeTableEdit({ level: 'puzzle', tools: [] });
     puzzle = fakePuzzle();
     info.set({ author: false, draftTest: false });
+    free.set(true);
     TestBed.configureTestingModule({
       providers: [
         PuzzlePopups,
@@ -53,6 +55,21 @@ describe('PuzzleBarComponent', () => {
     fixture.detectChanges();
     expect(submit()!.disabled).toBe(true);
     expect(el.dataset['busy']).toBe('');
+  });
+
+  it("holds Submit off while the scenario's briefing is read", () => {
+    const { fixture, submit } = render();
+    puzzle.picks.set({
+      condition: { blueprintId: '5_87', name: 'Parapet' },
+      ally: { blueprintId: '4_262', name: 'Aldor' },
+    });
+    fixture.detectChanges();
+    free.set(false);
+    submit()!.click();
+    expect(edit.submit).not.toHaveBeenCalled();
+    free.set(true);
+    submit()!.click();
+    expect(edit.submit).toHaveBeenCalled();
   });
 
   it('says a refusal of Submit under it, not one the search window says', () => {

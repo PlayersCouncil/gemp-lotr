@@ -93,7 +93,7 @@ export function endBody(end: ScenarioEnd, info: ScenarioInfo | null): string {
 
 /**
  * A scripted game's own corner of the page and the panels that stop play: its menu (the scenario's name, Start
- * again, Back to checkpoint, Leave, Report a Bug), the panel it ends with, and the notices that it can't be played here (the phone
+ * again, Briefing, Back to checkpoint, Leave, Report a Bug), the panel it ends with, and the notices that it can't be played here (the phone
  * layout; a window too small for what a scenario points at) or that the Game Hall is open in another tab.
  *
  * A table changed by hand (a sandbox) has its edit bar (`gd-edit-bar`) in the menu in place of Start again; its
@@ -107,7 +107,8 @@ export function endBody(end: ScenarioEnd, info: ScenarioInfo | null): string {
  * and offers Change cards beside Start again.
  *
  * DOM contract: `gd-game-scenario-panels` holding `nav.gd-scenario-menu` (`.gd-scenario-menu__title`,
- * `button[data-scenario-menu]`: restart (not with an edit bar), checkpoint (only while there is one to go back to), leave; `a[data-scenario-menu=report]`; `gd-edit-bar`) and, when one is up,
+ * `button[data-scenario-menu]`: restart (not with an edit bar), briefing (only for a scenario with an opening, until it
+ * has ended), checkpoint (only while there is one to go back to), leave; `a[data-scenario-menu=report]`; `gd-edit-bar`) and, when one is up,
  * `.gd-scenario-shade` with `section.gd-scenario-panel` (`data-panel`: end, small, phone, hall; an ending's
  * `data-result`) holding `h2`, `.gd-scenario-panel__body`, `.gd-scenario-panel__buttons` with
  * `button.gd-scenario-button[data-panel-button]` and, at an ending with a replay, `.gd-scenario-panel__report`.
@@ -140,6 +141,17 @@ export function endBody(end: ScenarioEnd, info: ScenarioInfo | null): string {
             <gd-edit-bar />
           } @else {
             <button type="button" data-scenario-menu="restart" (click)="guide.askRestart()">Start again</button>
+          }
+          @if (guide.briefing() && !guide.end()) {
+            <!-- The scenario's opening, read again from its first message -->
+            <button
+              type="button"
+              data-scenario-menu="briefing"
+              title="What this scenario is, and what you are to do"
+              (click)="guide.openBriefing()"
+            >
+              Briefing
+            </button>
           }
           @if (guide.checkpoint(); as checkpoint) {
             <button

@@ -78,6 +78,8 @@ describe('ScenarioPanelsComponent', () => {
     startNext: ReturnType<typeof vi.fn>;
     backToHall: ReturnType<typeof vi.fn>;
     title: () => string | null;
+    briefing: ReturnType<typeof signal<object | null>>;
+    openBriefing: ReturnType<typeof vi.fn>;
   };
   let hall: { elsewhere: ReturnType<typeof signal<string | null>>; openHere: ReturnType<typeof vi.fn> };
   const phone = signal(false);
@@ -111,6 +113,8 @@ describe('ScenarioPanelsComponent', () => {
       startNext: vi.fn(),
       backToHall: vi.fn(),
       title: () => guide.info()?.title ?? null,
+      briefing: signal<object | null>(null),
+      openBriefing: vi.fn(),
     };
     hall = { elsewhere: signal<string | null>(null), openHere: vi.fn() };
     TestBed.configureTestingModule({
@@ -194,6 +198,26 @@ describe('ScenarioPanelsComponent', () => {
     ]);
     item()?.click();
     expect(guide.askCheckpoint).toHaveBeenCalled();
+  });
+
+  it("offers the scenario's opening again (Briefing) where it has one, while choosing and playing, not once ended", () => {
+    render();
+    const item = () => el.querySelector<HTMLButtonElement>('[data-scenario-menu="briefing"]');
+    expect(item()).toBeNull();
+    guide.briefing.set({ type: 'briefing' });
+    refresh();
+    expect(item()?.textContent.trim()).toBe('Briefing');
+    expect([...el.querySelectorAll('[data-scenario-menu]')].map((b) => b.getAttribute('data-scenario-menu'))).toEqual([
+      'restart',
+      'briefing',
+      'leave',
+      'report',
+    ]);
+    item()?.click();
+    expect(guide.openBriefing).toHaveBeenCalled();
+    guide.end.set(end('complete'));
+    refresh();
+    expect(item()).toBeNull();
   });
 
   it('says a window too small has no room for the scenario, and lets the player carry on anyway', () => {
@@ -429,6 +453,14 @@ describe('ScenarioPanelsComponent', () => {
       render();
       expect(el.querySelector('nav.gd-scenario-menu gd-puzzle-bar')).not.toBeNull();
       expect(el.querySelector('nav.gd-scenario-menu gd-edit-bar')).toBeNull();
+    });
+
+    it('menu has Briefing beside the puzzle bar, while its cards are chosen', () => {
+      guide.info.set({ ...PUZZLE, mode: 'edit' });
+      guide.briefing.set({ type: 'briefing' });
+      edit.mode.set('edit');
+      render();
+      expect(el.querySelector('nav.gd-scenario-menu gd-puzzle-bar + [data-scenario-menu="briefing"]')).not.toBeNull();
     });
 
     it('ending says its score, the best and a new best, an unlisted solution, and offers Change cards', () => {

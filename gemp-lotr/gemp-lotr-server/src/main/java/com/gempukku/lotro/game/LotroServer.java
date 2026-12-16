@@ -303,6 +303,17 @@ public class LotroServer extends AbstractServer {
     public LotroGameMediator createScenarioGame(Player player, ScenarioDefinition scenario, LotroFormat format,
                                                 LiveScenario.TextRenderer text, boolean fromCheckpoint, Map<String, Object> campaign,
                                                 Map<String, String> picks, boolean samePicks) {
+        return createScenarioGame(player, scenario, format, text, fromCheckpoint, campaign, picks, samePicks, false);
+    }
+
+    /**
+     * @param briefed Whether the person has already read the scenario's opening on the page that asks for this game
+     *                (it was started again from there), so that the new game's page does not show it again by itself
+     *                (see LiveScenario.SetBriefed).
+     */
+    public LotroGameMediator createScenarioGame(Player player, ScenarioDefinition scenario, LotroFormat format,
+                                                LiveScenario.TextRenderer text, boolean fromCheckpoint, Map<String, Object> campaign,
+                                                Map<String, String> picks, boolean samePicks, boolean briefed) {
         final String playerName = player.getName();
         //One at a time for each player.  A second request waits for the first to finish, and then gives up the game
         // the first one started, like any other request to start a scenario while in the middle of one.
@@ -339,7 +350,7 @@ public class LotroServer extends AbstractServer {
 
             StartedScenario started = null;
             if (checkpoint != null) {
-                started = startScenario(gameId, player, scenario, format, text, checkpoint, campaign, chosen);
+                started = startScenario(gameId, player, scenario, format, text, checkpoint, campaign, chosen, briefed);
                 String problem = started.mediator.getScenario().Table().FollowProblem();
                 if (problem != null) {
                     log.warn("Scenario " + scenario.id + " v" + scenario.version + " could not be picked up at its checkpoint for "
@@ -349,7 +360,7 @@ public class LotroServer extends AbstractServer {
                 }
             }
             if (started == null)
-                started = startScenario(gameId, player, scenario, format, text, null, campaign, chosen);
+                started = startScenario(gameId, player, scenario, format, text, null, campaign, chosen, briefed);
             if (started.watch != null)
                 started.watch.keep();
 
@@ -433,9 +444,10 @@ public class LotroServer extends AbstractServer {
      */
     private StartedScenario startScenario(String gameId, Player player, ScenarioDefinition scenario, LotroFormat format,
                                           LiveScenario.TextRenderer text, GameJournal checkpoint, Map<String, Object> campaign,
-                                          Map<String, String> picks) {
+                                          Map<String, String> picks, boolean briefed) {
         LiveScenario live = new LiveScenario(scenario, _lotroCardBlueprintLibrary, format, player.getName(), text, _scenarioTimer, checkpoint, picks);
         live.SetCampaign(campaign);
+        live.SetBriefed(briefed);
         //(for a scenario whose opponent falls back on the bot: opponent.fallback: bot)
         if (_botService != null)
             live.SetBot(_botService.scenarioBot());

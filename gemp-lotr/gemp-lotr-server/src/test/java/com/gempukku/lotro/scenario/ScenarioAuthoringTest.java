@@ -76,7 +76,7 @@ public class ScenarioAuthoringTest {
         int channel;
         GameEvent decision;
         final List<JSONObject> steps = new ArrayList<>();
-        JSONObject info;
+        JSONObject info, briefing;
 
         Client(LotroGameMediator mediator) throws Exception {
             this.mediator = mediator;
@@ -103,6 +103,8 @@ public class ScenarioAuthoringTest {
                 JSONObject json = JSON.parseObject(event.getScenario());
                 if (json.getString("type").equals("info"))
                     info = json;
+                else if (json.getString("type").equals("briefing"))
+                    briefing = json;
                 else if (json.getString("type").equals("step"))
                     steps.add(json);
             }
@@ -1223,6 +1225,47 @@ public class ScenarioAuthoringTest {
         authoring.test(player, 1);
         assertTrue(new Client(game()).info.getBooleanValue("draftTest"));
         assertTrue(json(authoring.current(player)).getBooleanValue("test"));
+    }
+
+    @Test
+    public void TheOpeningIsWrittenWhereTheGameStandsAndPutOnThePageAfresh() throws Exception {
+        openBlank();
+        Client client = new Client(game());
+        client.poll();
+        //(an author's game has the opening to read from the menu, empty or not; never shown by itself)
+        assertNotNull(client.briefing);
+        assertFalse(client.briefing.getBooleanValue("shows"));
+        assertEquals(0, client.briefing.getJSONArray("messages").size());
+
+        JSONObject result = json(authoring.edit(player, "{\"top\": {\"opening\": [{\"header\": \"Hello\", \"text\": \"What this is.\"}, {\"text\": \"**What to do.**\"}]}}", null));
+        assertFalse("The opening says nothing of how the game goes", result.getBooleanValue("rebuilt"));
+        JSONArray written = result.getJSONObject("state").getJSONObject("draft").getJSONArray("opening");
+        assertEquals(2, written.size());
+        assertEquals("Hello", written.getJSONObject(0).getString("header"));
+        assertEquals("**What to do.**", written.getString(1));
+        client.poll();
+        assertEquals(2, client.briefing.getJSONArray("messages").size());
+        assertFalse(client.briefing.getBooleanValue("shows"));
+        assertTrue(client.briefing.getJSONArray("messages").getJSONObject(1).getString("html").contains("<strong>What to do.</strong>"));
+
+        //Saved and read back as written
+        ScenarioDefinition again = ScenarioParser.parse(authoring.source(player));
+        assertEquals(2, again.opening.size());
+        assertEquals("What this is.", again.opening.getFirst().text);
+
+        //Taken out
+        result = json(authoring.edit(player, "{\"top\": {\"opening\": null}}", null));
+        assertNull(result.getJSONObject("state").getJSONObject("draft").get("opening"));
+        client.poll();
+        assertEquals(0, client.briefing.getJSONArray("messages").size());
+
+        //What an opening cannot say is refused, in the parser's words
+        try {
+            authoring.edit(player, "{\"top\": {\"opening\": [{\"text\": \"x\", \"advance\": \"decision\"}]}}", null);
+            fail("An opening that waits for a decision is refused");
+        } catch (ScenarioAuthoring.AuthoringException exp) {
+            assertTrue(exp.getMessage(), exp.getMessage().contains("opening[1]"));
+        }
     }
 
     @Test

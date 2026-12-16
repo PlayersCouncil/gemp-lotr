@@ -82,6 +82,10 @@ describe('ScenarioLayerComponent', () => {
     picking: signal(false),
     next: vi.fn(),
     choose: vi.fn(),
+    briefing: signal<{ messages: ScenarioMessage[] } | null>(null),
+    // (the step's, as the guide has them while no briefing is up)
+    cards: () => guide.step()?.cards ?? {},
+    parts: () => guide.step()?.parts ?? {},
   };
   const model = signal<GameModel>(emptyGame());
   let room: ScenarioRoom;

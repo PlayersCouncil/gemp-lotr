@@ -1,7 +1,8 @@
 // The puzzle player's page on the Angular game page: a puzzle opened held with its slots on the table, the slots
 // filled from the chooser and the bounded search window (each pick checked by the server), Submit, the game played
 // through to its end panel (solved, failed, scored, an unlisted solution), Start again and Change cards, Undo absent
-// or present as the file says, and the author's "Find… / Use as bound". A real browser plays copies of Decipher's
+// or present as the file says, the scenario's opening (read over the held board, again from Briefing, not again after
+// Submit or Change cards), and the author's "Find… / Use as bound". A real browser plays copies of Decipher's
 // puzzles 10, 08 and 03 (the engine's fixtures, gemp-lotr-server/src/test/resources/scenarios/puzzles/), put in the
 // player's own scenarios folder under an id starting `check-` and deleted afterwards. See "The puzzle checks" in
 // README.md.
@@ -102,6 +103,11 @@ const ui = {
   undoButton: 'button[data-undo="last"]',
   tab: (name) => `[data-tab="${name}"]`,
   revert: '[data-button="undoGame"]',
+  bubble: 'section.gd-scenario-bubble',
+  bubbleTitle: 'section.gd-scenario-bubble .gd-scenario-bubble__title',
+  bubbleCount: 'section.gd-scenario-bubble .gd-scenario-bubble__count',
+  bubbleNext: 'section.gd-scenario-bubble button[data-scenario="next"]',
+  briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
   author: 'gd-game-author',
   authorTab: (name) => `gd-game-author [data-tab="${name}"]`,
   authorSlot: (id) => `gd-game-author .gd-author-slot[data-slot="${id}"]`,
@@ -385,7 +391,143 @@ class Seat {
 const KEY_10 = ['use(condition)', 'option(Make the minion archery total -3)', 'choose(ally)', 'choose(ally)'];
 const CARDS_10 = { condition: PARAPET, ally: ALDOR };
 
+/** An opening for puzzle 10: the title and the scene, pointing at Éomer, and then the objective. */
+const OPENING_10 = `	opening: [
+		{
+			header: Defending the Keep
+			text: "*A Decipher Playmat Puzzle.* [Read the original](https://example.org/defending-the-keep). Your fellowship holds the Hornburg against three Uruk-hai troops."
+			anchor: card:eomer
+		}
+		{
+			header: The objective
+			text: "**Choose the condition and the ally that keep every companion alive through this archery phase.**"
+		}
+	]
+`;
+const withOpening = (text) => text.replace(/^\tsteps: \[/m, `${OPENING_10}\tsteps: [`);
+
+/** What the bubble says: its heading and its count ("1 / 2"), or null with none up. */
+async function bubbleSays(page) {
+  if ((await page.locator(ui.bubble).count()) === 0) return null;
+  const title =
+    (
+      await page
+        .locator(ui.bubbleTitle)
+        .textContent()
+        .catch(() => '')
+    )?.trim() ?? '';
+  const count =
+    (
+      await page
+        .locator(ui.bubbleCount)
+        .textContent()
+        .catch(() => '')
+    )?.trim() ?? '';
+  return `${title}${count ? ` (${count.replace(/\s+/g, ' ')})` : ''}`;
+}
+
 const CHECKS = {
+  /**
+   * Puzzle 10 with an opening: read over the held board by itself (the slots held off meanwhile), Next then Continue,
+   * then Choosing; again from Briefing in the menu, and again on a reload; not again after Submit, though Briefing is
+   * still there.
+   */
+  async briefing(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const id = await bring(table, 10, 'briefing', withOpening);
+    await seat.open(id);
+    const first = await until(() => bubbleSays(page), 'the opening on the held page');
+    if (!first.startsWith('Defending the Keep')) problems.push(`the first bubble says "${first}"`);
+    if (!/1\s*\/\s*2|1 of 2/.test(first)) problems.push(`the first bubble's count is "${first}"`);
+    await seat.shot('briefing-first');
+    // Its link is in the scenario's link colour (not the browser's dark blue) and opens in a new tab, the game staying
+    const link = page.locator(`${ui.bubble} .gd-scenario-bubble__body a`);
+    const drawn = await link.evaluate((a) => ({
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel') ?? '',
+      color: getComputedStyle(a).color,
+      wanted: getComputedStyle(document.documentElement).getPropertyValue('--theme-game-scenario-link').trim(),
+    }));
+    const hex = (rgb) =>
+      '#' +
+      (rgb.match(/\d+/g) ?? [])
+        .slice(0, 3)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('');
+    if (drawn.target !== '_blank' || !drawn.rel.includes('noopener'))
+      problems.push(`the bubble's link has target "${drawn.target}", rel "${drawn.rel}"`);
+    if (hex(drawn.color) !== drawn.wanted.toLowerCase())
+      problems.push(`the bubble's link is drawn ${drawn.color}, not the theme's ${drawn.wanted}`);
+    const here = page.url();
+    const [opened] = await Promise.all([page.context().waitForEvent('page', { timeout: 5000 }), link.click()]);
+    await opened.close().catch(() => undefined);
+    if (page.url() !== here) problems.push('the link took the page away from the game');
+    if (!(await bubbleSays(page))?.startsWith('Defending the Keep')) problems.push('the link took the bubble down');
+    // The slots are held off while it is read
+    await page.locator(ui.slotButton('condition')).click();
+    await sleep(300);
+    if ((await page.locator(ui.chooser).count()) > 0) problems.push("a slot's chooser opened under the opening");
+    if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Next')
+      problems.push('the first bubble has no Next');
+    await page.locator(ui.bubbleNext).click();
+    const last = await until(async () => {
+      const says = await bubbleSays(page);
+      return says?.startsWith('The objective') ? says : null;
+    }, 'the objective');
+    if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Continue')
+      problems.push(`the last bubble's button is not Continue (${last})`);
+    await seat.shot('briefing-last');
+    await page.locator(ui.bubbleNext).click();
+    await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone');
+    if ((await page.locator(ui.barMode).textContent()).trim() !== 'Choosing') problems.push('not Choosing after it');
+    // Again from the menu
+    if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while choosing');
+    await seat.shot('briefing-menu');
+    await page.locator(ui.briefing).click();
+    const again = await until(() => bubbleSays(page), 'the opening from Briefing');
+    if (!again.startsWith('Defending the Keep')) problems.push(`Briefing opened "${again}"`);
+    await page.locator(ui.bubbleNext).click();
+    await page.locator(ui.bubbleNext).click();
+    await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone again');
+    // A reload is another arrival at the held puzzle
+    await page.reload();
+    await seat.mode('edit');
+    const reloaded = await until(() => bubbleSays(page), 'the opening after a reload');
+    if (!reloaded.startsWith('Defending the Keep')) problems.push(`after a reload the bubble says "${reloaded}"`);
+    await page.locator(ui.bubbleNext).click();
+    await page.locator(ui.bubbleNext).click();
+    await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone after the reload');
+    // Submit: the game built with the picks does not show it by itself; Briefing still reads it
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.submit();
+    await sleep(1500);
+    const after = await bubbleSays(page);
+    if (after?.startsWith('Defending the Keep') || after?.startsWith('The objective'))
+      problems.push(`the opening was shown again after Submit ("${after}")`);
+    if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while playing');
+    await seat.shot('briefing-after-submit');
+    await page.locator(ui.briefing).click();
+    const playing = await until(() => bubbleSays(page), 'the opening from Briefing in play');
+    if (!playing.startsWith('Defending the Keep')) problems.push(`Briefing in play opened "${playing}"`);
+    await page.locator(ui.bubbleNext).click();
+    await page.locator(ui.bubbleNext).click();
+    // Change cards: the held puzzle again, its opening not shown by itself
+    await seat.playOn().catch(() => undefined);
+    if ((await page.locator(ui.panelButton('Change cards')).count()) > 0) {
+      const before = seat.gameId();
+      await page.locator(ui.panelButton('Change cards')).click();
+      await until(() => seat.gameId() !== before, 'the held puzzle after Change cards', 20000);
+      await seat.mode('edit');
+      await sleep(1500);
+      if ((await page.locator(ui.bubble).count()) > 0) problems.push('the opening was shown again after Change cards');
+      table.note = 'Change cards checked';
+    } else {
+      table.note = 'no Change cards on the ending';
+    }
+  },
+
   /** Puzzle 10 opened held: its slots on the table, the bar, no decision, Submit off, Undo absent, right-click info. */
   async held(table, problems) {
     const { seat } = table;

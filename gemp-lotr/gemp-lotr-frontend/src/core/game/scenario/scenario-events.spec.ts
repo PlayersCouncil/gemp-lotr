@@ -65,6 +65,27 @@ const STEP = {
 const parse = (value: unknown) => parseScenarioEvent(JSON.stringify(value));
 
 describe('parseScenarioEvent', () => {
+  it("reads the scenario's opening (its briefing): whether it shows by itself, its messages, the cards and parts they name", () => {
+    const briefing = parse({
+      type: 'briefing',
+      shows: true,
+      messages: [{ header: 'Title', html: '<p>Hi</p>', anchors: ['card:frodo'], advance: 'next', index: 0 }],
+      cards: { frodo: 7, nobody: null },
+      parts: { 'Frodo:strength': [5, 60, 12, 10], bad: [1] },
+    });
+    expect(briefing).toMatchObject({
+      type: 'briefing',
+      shows: true,
+      cards: { frodo: '7' },
+      parts: { 'frodo:strength': [5, 60, 12, 10] },
+    });
+    expect(
+      briefing?.type === 'briefing' && briefing.messages.map((one) => [one.header, one.anchors, one.index]),
+    ).toEqual([['Title', ['card:frodo'], 0]]);
+    // (what it does not say is none: not shown by itself, nothing to read)
+    expect(parse({ type: 'briefing' })).toEqual({ type: 'briefing', shows: false, messages: [], cards: {}, parts: {} });
+  });
+
   it('reads who the scenario is: its kind, the seats, the opponent and its shown name, the fixed settings, the campaign', () => {
     expect(parse(INFO)).toEqual<ScenarioInfo>({
       type: 'info',

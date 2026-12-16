@@ -75,7 +75,7 @@ public class ScenarioAuthoring {
     private static final Logger LOG = LogManager.getLogger(ScenarioAuthoring.class);
 
     /** Parts of a scenario file that say nothing about how its game goes. */
-    private static final Set<String> ABOUT_IT = Set.of("title", "summary", "author", "tags", "note", "version", "steps");
+    private static final Set<String> ABOUT_IT = Set.of("title", "summary", "author", "tags", "note", "version", "opening", "steps");
     /** Parts of a step that change what is shown and allowed, and nothing about which decisions it takes or how it answers. */
     private static final Set<String> SHOWN = Set.of("messages", "note", "id", "checkpoint", "allow");
     private static final Set<String> SHOWN_OR_UNDER = Set.of("messages", "note", "id", "checkpoint", "allow", "anyOrder");
@@ -926,6 +926,11 @@ public class ScenarioAuthoring {
             def.tags = fresh.tags;
             def.note = fresh.note;
             def.version = fresh.version;
+            boolean briefing = !String.valueOf(ScenarioWriter.toJson(def).get("opening")).equals(String.valueOf(ScenarioWriter.toJson(fresh).get("opening")));
+            def.opening.clear();
+            def.opening.addAll(fresh.opening);
+            if (briefing)
+                live.BriefingChanged();
             def.flags.clear();
             def.flags.addAll(fresh.flags);
             //(the steps after the ones in use are new copies of themselves, and so is any step new to a block)

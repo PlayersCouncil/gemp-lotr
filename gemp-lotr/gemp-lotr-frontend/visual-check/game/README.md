@@ -409,6 +409,12 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   names both empty slots), both slots in the support row labelled as the file calls them, no sandbox open spots, no
   slots strip, no decision text or buttons, no card offered, no bubble, no Start again; no Undo button and no Revert;
   right-click on a card is its details (no card menu); the server's info says `mode: edit`, `level: puzzle`, 2 slots.
+- **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
+  Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
+  `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
+  Continue; then Choosing with no bubble, and Briefing in the scenario's menu reads it again from the first; a reload
+  shows it again; filled and Submitted, the game built with the picks shows no bubble by itself and still has
+  Briefing, which reads it; played on to the end, Change cards opens the held puzzle without it.
 - **bound**: the condition slot's search window: its bound labelled "a Rohan condition", its title a line each for
   the pool (`set:1-6`), the bound (`culture:ROHAN cardtype:CONDITION`) and the place's kinds; no Card Type field
   (the bound fixes it), the Set and Block fields offered (the server searches inside the pool and the bound, each by
@@ -684,6 +690,10 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
 - **board-keep**: changes gathered are kept when the page loads again; Reset lets go of them.
 - **board-refused**: a submit refused part-way: to the setup, the card goes in, the board's changes stay gathered and
   the problem is said on the fresh game's page; to the board as it stands, the rest is let go of and the panel says so.
+- **scenario-opening**: the Scenario tab's Opening, in the Step tab's message editor: a message added and typed, a
+  second added and moved above it (into the draft, no fresh game; no Earlier, Later, Before… or once on its cards),
+  the message the author is in up on the table, Briefing in the scenario's menu reading both, the first taken out, and
+  the file with the opening before its steps.
 - **scenario-title**: a new title goes into the game in hand (no fresh game); the panel's head and the scenario's menu
   follow; a field half typed in is left alone.
 - **scenario-save**: a new draft saved from the Scenario tab (its file written, the saved notice, the star and the red
