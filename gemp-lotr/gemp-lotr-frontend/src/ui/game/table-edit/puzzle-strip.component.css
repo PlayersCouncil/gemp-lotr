@@ -5,7 +5,8 @@
  * top edge reaches up to the row's own top border and lies on it, and its heading sits on that line as a fieldset's
  * legend sits on its border, taking none of the row's height. In a later line (a crowded row wraps) there is no border
  * above it to reach, only the line of cards before: there the heading stands at the head of its line, on the box's
- * edge, and the slots under it are as much smaller.
+ * edge, and the slots under it are as much smaller. Nor is there room above the top row's border, only the page's
+ * edge: there the heading comes down into the row and the slots are smaller by what it covers of them.
  */
 
 :host {
@@ -27,8 +28,19 @@
     var(--gd-strip-first) * (var(--gd-card-offset, 0px) + var(--gd-card-snap, 0px) + var(--gd-row-edge, 0px)) +
       (1 - var(--gd-strip-first)) * 3px
   );
-  /* How far down the slots start: in a later line, under the heading, which stands at the line's head */
-  --gd-strip-drop: calc((1 - var(--gd-strip-first)) * (var(--gd-strip-heading) - 3px));
+  /* In a later line, the heading stands at the line's head and the slots start under it */
+  --gd-strip-later: calc((1 - var(--gd-strip-first)) * (var(--gd-strip-heading) - 3px));
+  /*
+   * Where the heading's head is, above the slots: its foot 3px below the box's top edge, unless that would take it
+   * further above the row than there is room for (--gd-row-room-above, the game page's: the top row has only the
+   * page's edge above it), where it comes down by as much...
+   */
+  --gd-strip-head: max(
+    calc(var(--gd-strip-later) - var(--gd-strip-reach) - var(--gd-strip-heading) + 3px),
+    calc(-1 * var(--gd-strip-reach) - var(--gd-row-room-above, 100px))
+  );
+  /* ...and how far down the slots start: under the heading, wherever its foot is below their head */
+  --gd-strip-drop: max(var(--gd-strip-later), calc(var(--gd-strip-head) + var(--gd-strip-heading)));
   display: block;
   /*
    * Exactly the room its row keeps for it (stripFit's span, --gd-strip-span, as fitCards works out an item's width),
@@ -53,7 +65,7 @@
   content: '';
   position: absolute;
   z-index: -1;
-  inset: calc(var(--gd-strip-drop) - var(--gd-strip-reach)) 0 -3px;
+  inset: calc(var(--gd-strip-later) - var(--gd-strip-reach)) 0 -3px;
   border: 1px solid var(--theme-game-edit-menu-edge);
   border-radius: 6px;
   background: var(--theme-game-edit-menu-bg);
@@ -68,7 +80,7 @@
 .gd-puzzle-strip__heading {
   position: absolute;
   z-index: 1;
-  top: calc(var(--gd-strip-drop) - var(--gd-strip-reach) - var(--gd-strip-heading) + 3px);
+  top: var(--gd-strip-head);
   left: 6px;
   box-sizing: border-box;
   max-width: calc(100% - 12px);
@@ -85,7 +97,7 @@
   white-space: nowrap;
 }
 
-/* The slots: as high as the row's cards (in a later line, less the heading over them) */
+/* The slots: as high as the row's cards (in a later line, or the top row, less the heading over them) */
 .gd-puzzle-strip__slots {
   --gd-card-height: calc(var(--gd-strip-h) - var(--gd-strip-drop));
   display: flex;

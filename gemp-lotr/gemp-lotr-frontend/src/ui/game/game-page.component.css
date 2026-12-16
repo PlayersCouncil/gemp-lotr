@@ -192,6 +192,11 @@
   --gd-row-edge: 3px;
 }
 
+/* The room above the top row's border, to the page's edge (its padding): what lies on that border reaches no higher */
+.gd-game__row[data-row='support-opponent'] > gd-game-cards {
+  --gd-row-room-above: 5px;
+}
+
 /*
  * The boxes whose place depends on the tab box's height are put where the legacy page computed them, each from the
  * window's height in one step: the grid's tracks add up to the same places, but each sum can end a 64th of a pixel
