@@ -50,6 +50,8 @@ public class LiveScenario implements ScenarioSession.Listener {
     public static final String INFO = "info";
     public static final String STEP = "step";
     public static final String END = "end";
+    /** The scenario's opening (see briefingEvent). */
+    public static final String BRIEFING = "briefing";
 
     public enum Result {
         /** The scenario ran to an end that counts as done. */
@@ -155,6 +157,10 @@ public class LiveScenario implements ScenarioSession.Listener {
     private Integer _resumedAt;
     /** Set for a game that took the place of another when that one was taken back (see Again). */
     private boolean _takenBack;
+    /** Set for a game that follows an earlier game's journal before anybody connects (a checkpoint, a take-back). */
+    private final boolean _followed;
+    /** The person has read the opening already, on the page that started this game (see SetBriefed). */
+    private boolean _briefed;
     private boolean _begun;
     /** Where the scenario stands in its campaign, as the client is to be told; null if it is in none. */
     private Map<String, Object> _campaign;
@@ -246,6 +252,7 @@ public class LiveScenario implements ScenarioSession.Listener {
             otherSeat(def.otherSeatInForce());
             _table.OnNote(this::followOtherSeat);
         }
+        _followed = earlier != null;
         if (earlier != null)
             _table.Follow(earlier);
         _table.Picks(_picks);
@@ -320,6 +327,7 @@ public class LiveScenario implements ScenarioSession.Listener {
         again._previousBest = _previousBest;
         again._resumedAt = _resumedAt;
         again._takenBack = true;
+        again._briefed = _briefed;
         again._whenSettled.addAll(_whenSettled);
         again._bot = _bot;
         //(a page looking from the other seat goes on looking from it: a take-back is not the page's doing.  Who
@@ -568,6 +576,9 @@ public class LiveScenario implements ScenarioSession.Listener {
         if (!_takenBack && _table.FollowedAnything() && _session.Director().currentStep() != null)
             _resumedAt = _session.Director().currentStep().number;
         showEvent(INFO, JsonUtils.SerializeWithNulls(infoEvent()));
+        //(the opening comes before anything the script says, so that the page has it before the first step)
+        if (!_def.opening.isEmpty() || _author != null)
+            show(BRIEFING, briefingEvent(BriefingShows()));
         _flipShown = flipKey();
         for (String player : List.of(_opponent, _human)) {
             Ruling ruling = _session.Ruling(player);
@@ -1234,6 +1245,82 @@ public class LiveScenario implements ScenarioSession.Listener {
             return;
         }
         cards.put(alias, card.getCardId());
+    }
+
+    /* ---- the opening ---- */
+
+    /**
+     * Says that the person has already read the scenario's opening on the page that started this game: they started
+     * it from there (Start again, Change cards), so it is not shown to them again by itself.  To be called before
+     * Begin.
+     */
+    public void SetBriefed(boolean briefed) {
+        _briefed = briefed;
+    }
+
+    /**
+     * Whether the page is to show the scenario's opening by itself when it arrives at this game: the person comes to
+     * the scenario here (from the Game Hall, or the campaign's previous scenario), a puzzle held for its picks among
+     * them.  Not where they have been here already: a game built with their picks, one picked up at a checkpoint or
+     * taken back, one started again from the page (SetBriefed).  Nor where an author is writing the draft at the
+     * table: they read it from the scenario's menu, and each of its messages is put up as they work on it.
+     */
+    public boolean BriefingShows() {
+        return !_def.opening.isEmpty() && !_briefed && _picks.isEmpty() && !_followed && _author == null && _runTo == null;
+    }
+
+    /**
+     * Authoring: the opening has been changed, and is put on the page again as it now is (not shown by itself).  To be
+     * called inside the game's lock.
+     */
+    public void BriefingChanged() {
+        if (_begun)
+            show(BRIEFING, briefingEvent(false));
+    }
+
+    /**
+     * The scenario's opening, for the page to show over the table and to read again from the scenario's menu: {type:
+     * "briefing", shows (whether the page shows it by itself on arriving, see BriefingShows), messages (as a step's
+     * are, each waiting for Next unless it waits for a card's information), cards (the card id of each name the
+     * messages point at that is on the table now), parts}.  It is kept as the last of its kind, so a page that
+     * connects again is sent it again.
+     */
+    private Map<String, Object> briefingEvent(boolean shows) {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("type", "briefing");
+        event.put("shows", shows);
+        Map<String, Integer> cards = new LinkedHashMap<>();
+        Map<String, double[]> parts = new LinkedHashMap<>();
+        List<Map<String, Object>> messages = new ArrayList<>();
+        for (int i = 0; i < _def.opening.size(); i++) {
+            Message message = _def.opening.get(i);
+            RenderedMessage rendered = new RenderedMessage(message,
+                    message.header == null ? null : Templates.render(_table, message.header), Templates.render(_table, message.text));
+            messages.add(messageJson(rendered, message.advance == null ? Advance.NEXT : message.advance));
+            messages.getLast().put("index", i);
+            //(a slot's card is not on a held puzzle's table, and the game's own opening deals its cards later: what is
+            // not there is not pointed at, and is no fault of the scenario's)
+            for (String alias : briefingCards(message))
+                if (_table.HasCard(alias))
+                    cards.put(alias, _table.Card(alias).getCardId());
+            noteParts(message, parts);
+        }
+        event.put("messages", messages);
+        event.put("cards", cards);
+        event.put("parts", parts);
+        return event;
+    }
+
+    /** The cards an opening message points at, outlines or keeps clear of, and the one whose information it waits for. */
+    private static List<String> briefingCards(Message message) {
+        List<String> aliases = new ArrayList<>();
+        for (List<String> anchors : List.of(message.anchor, message.highlight, message.avoid))
+            for (String target : anchors)
+                if (Anchors.cardAlias(target) != null)
+                    aliases.add(Anchors.cardAlias(target));
+        if (message.advanceCard != null)
+            aliases.add(message.advanceCard);
+        return aliases;
     }
 
     /* ---- puzzles: the picks, holding, the judging moment, the score, unlisted solutions ---- */

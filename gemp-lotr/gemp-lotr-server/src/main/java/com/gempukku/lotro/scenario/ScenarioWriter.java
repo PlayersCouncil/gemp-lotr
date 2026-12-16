@@ -187,6 +187,10 @@ public final class ScenarioWriter {
         if (!outcome.isEmpty())
             root.add("outcome", outcome);
 
+        //(read before anything else happens, so it comes before the steps)
+        if (!def.opening.isEmpty())
+            root.add("opening", messages(def.opening));
+
         JsonArray steps = new JsonArray();
         for (Step step : def.steps)
             steps.add(step(step));
