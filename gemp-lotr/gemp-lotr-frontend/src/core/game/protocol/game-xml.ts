@@ -35,8 +35,18 @@ function text(element: Element, name: string): string {
   return legacyRelativeImages(attr(element, name) ?? '');
 }
 
-function cardRef(element: Element): CardRef {
+/**
+ * How a card with a target card is placed on it. Replays recorded before the server said which have no targetType;
+ * a card stacked on another is then in the STACKED zone.
+ */
+function targetTypeOf(element: Element): CardRef['targetType'] {
   const targetType = attr(element, 'targetType');
+  if (targetType === 'attached' || targetType === 'stacked') return targetType;
+  if (targetType !== null || attr(element, 'targetCardId') === null) return null;
+  return attr(element, 'zone') === 'STACKED' ? 'stacked' : 'attached';
+}
+
+function cardRef(element: Element): CardRef {
   return {
     cardId: text(element, 'cardId'),
     blueprintId: text(element, 'blueprintId'),
@@ -46,7 +56,7 @@ function cardRef(element: Element): CardRef {
     hindered: attr(element, 'hindered') === 'true',
     index: number(element, 'index'),
     targetCardId: attr(element, 'targetCardId'),
-    targetType: targetType === 'attached' || targetType === 'stacked' ? targetType : null,
+    targetType: targetTypeOf(element),
     testingText: attr(element, 'testingText'),
     backSideTestingText: attr(element, 'backSideTestingText'),
   };

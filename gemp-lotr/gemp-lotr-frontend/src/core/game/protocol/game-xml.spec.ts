@@ -95,6 +95,20 @@ describe('game XML', () => {
     expect(parse('type="EP" cardId="5" index="x"')).toMatchObject({ type: 'EP', index: null });
   });
 
+  it('places a card of a replay recorded before targetType by its zone: STACKED is stacked, any other attached', () => {
+    expect(parse('type="PCIP" cardId="223" zone="STACKED" targetCardId="192"')).toMatchObject({
+      targetCardId: '192',
+      targetType: 'stacked',
+    });
+    expect(parse('type="PCIP" cardId="239" zone="ATTACHED" targetCardId="237"')).toMatchObject({
+      targetType: 'attached',
+    });
+    expect(parse('type="MCIP" cardId="198" zone="ATTACHED" targetCardId="179"')).toMatchObject({
+      targetType: 'attached',
+    });
+    expect(parse('type="PCIP" cardId="5" zone="SUPPORT"')).toMatchObject({ targetType: null });
+  });
+
   it('reads the events about cards and skirmishes', () => {
     expect(parse('type="FCIP" otherCardIds="1,2" hindered="true"')).toEqual({
       type: 'FCIP',
