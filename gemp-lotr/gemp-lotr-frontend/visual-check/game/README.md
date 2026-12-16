@@ -451,8 +451,8 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   (named so that nothing reads as a hand's slot: a slot in the person's own hand is always drawn in the hand's row):
   the slots strip is in the person's own support row after its fourteen cards (half a card's width off the last one
   where it shares its line), headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"). Its heading
-  lies on the row's top border (in a later line of a wrapped row, at the head of that line, the slots under it 9px
-  smaller) and over no card or slot of any row; its slots are as high as the row's cards (within 2px); it covers no card, nothing of it is covered, it stays
+  lies on the row's top border (where the row's cards are centred well below it, between the border and the slots; in
+  a later line of a wrapped row, at the head of that line, the slots under it 9px smaller) and over no card or slot of any row; its slots are as high as the row's cards (within 2px); it covers no card, nothing of it is covered, it stays
   inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's slot instead, it is
   headed "Additional Cards" and that slot says "Discard".
 - **strip-row**: the same copy with `options.additionalCards: minions`, then `opponentSupport`: the strip is in the

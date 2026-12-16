@@ -3,7 +3,8 @@
  * as the row's cards (--gd-card-height, the row's: the row keeps room for it, stripFit), its edge drawn around them in
  * the room the row leaves (below them, and between the row's cards and the next). In the row's first line of cards its
  * top edge reaches up to the row's own top border and lies on it, and its heading sits on that line as a fieldset's
- * legend sits on its border, taking none of the row's height. In a later line (a crowded row wraps) there is no border
+ * legend sits on its border, taking none of the row's height (where the row's cards are centred well below its border,
+ * the box keeps only a little room above its slots, its heading in the room there). In a later line (a crowded row wraps) there is no border
  * above it to reach, only the line of cards before: there the heading stands at the head of its line, on the box's
  * edge, and the slots under it are as much smaller. Nor is there room above the top row's border, only the page's
  * edge: there the heading comes down into the row and the slots are smaller by what it covers of them.
@@ -17,15 +18,20 @@
   /* Between the slots, and between them and the box's sides: STRIP_GAP of a card's width (stripFit counts it) */
   --gd-strip-gap: max(1px, round(down, calc(var(--gd-strip-w) * 0.08), 1px));
   --gd-strip-heading: 12px;
+  /* The most room the box keeps above its slots in the row's first line (see --gd-strip-reach) */
+  --gd-strip-air: 18px;
   /* 1 in the row's first line of cards, 0 in a later one (gdFitCards' --gd-card-line) */
   --gd-strip-first: clamp(0, calc(1 - var(--gd-card-line, 0)), 1);
   /*
    * How far above the slots the box's top edge is. In the first line, up to the row's top border, which it lies on:
    * above the cards (the space the rows are centred in, their snap to a whole pixel) and the row's own edge
-   * (--gd-row-edge, the game page's). In a later line, 3px, as a row's edge is.
+   * (--gd-row-edge, the game page's); but no further than --gd-strip-air: where the row's cards are centred far below
+   * its border (a short row of cards in a high row), the box stays around its slots and its heading stands in the room
+   * above them. In a later line, 3px, as a row's edge is.
    */
   --gd-strip-reach: calc(
-    var(--gd-strip-first) * (var(--gd-card-offset, 0px) + var(--gd-card-snap, 0px) + var(--gd-row-edge, 0px)) +
+    var(--gd-strip-first) *
+      min(var(--gd-card-offset, 0px) + var(--gd-card-snap, 0px) + var(--gd-row-edge, 0px), var(--gd-strip-air)) +
       (1 - var(--gd-strip-first)) * 3px
   );
   /* In a later line, the heading stands at the line's head and the slots start under it */
@@ -39,8 +45,11 @@
     calc(var(--gd-strip-later) - var(--gd-strip-reach) - var(--gd-strip-heading) + 3px),
     calc(-1 * var(--gd-strip-reach) - var(--gd-row-room-above, 100px))
   );
-  /* ...and how far down the slots start: under the heading, wherever its foot is below their head */
-  --gd-strip-drop: max(var(--gd-strip-later), calc(var(--gd-strip-head) + var(--gd-strip-heading)));
+  /*
+   * ...and how far down the slots start: under the heading, wherever its foot is below their head (by a whole pixel or
+   * more: the row's cards' snap to a whole pixel moves the heading by a fraction)
+   */
+  --gd-strip-drop: max(var(--gd-strip-later), round(down, calc(var(--gd-strip-head) + var(--gd-strip-heading)), 1px));
   display: block;
   /*
    * Exactly the room its row keeps for it (stripFit's span, --gd-strip-span, as fitCards works out an item's width),

@@ -177,7 +177,8 @@ const taleSlots = (last) => (text) => {
 
 /**
  * The slots strip in a row of the table (`data-row`), measured: its heading lies on the row's top border when the
- * strip is in the row's first line of cards (the border's line runs behind it), else at the head of
+ * strip is in the row's first line of cards (the border's line runs behind it; where the row's cards are centred well
+ * below the border, between the border and the slots), else at the head of
  * its line, below the cards before it; it covers no card and no slot (a point in each is the card's or the slot's own),
  * nor is covered; the strip is inside the row and the window and lies over none of the row's cards; its slots are as
  * high as the row's cards (a row with none: as its fit would have them), within 2px (in a later line, 9px less, under the heading; in the top row, which has only
@@ -207,6 +208,10 @@ async function stripInRow(page, rowName, problems) {
       fitted: parseFloat(
         getComputedStyle(row.querySelector('.gd-game-cards__box')).getPropertyValue('--gd-card-height'),
       ),
+      // (the space the row's cards are centred in, above them)
+      offset:
+        parseFloat(getComputedStyle(row.querySelector('.gd-game-cards__box')).getPropertyValue('--gd-card-offset')) ||
+        0,
       cards: cards.filter(own).map((card) => ({ ...box(card), reached: reached(card) })),
       // (the cards of every row, and the slots of the rows, for what the heading may cover)
       everyCard: cards.map(box),
@@ -218,7 +223,7 @@ async function stripInRow(page, rowName, problems) {
       })),
     };
   });
-  const { row, line, fitted, cards, everyCard, strip, heading, slots } = geometry;
+  const { row, line, fitted, offset, cards, everyCard, strip, heading, slots } = geometry;
   const overlaps = (a, b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
   const where = (one) => `${Math.round(one.x)},${Math.round(one.y)} ${Math.round(one.width)}x${Math.round(one.height)}`;
   if (cards.some((card) => overlaps(card, strip))) problems.push(`the strip in ${rowName} lies over one of its cards`);
@@ -232,7 +237,11 @@ async function stripInRow(page, rowName, problems) {
   if (heading.y < 0) problems.push(`the strip's heading in ${rowName} runs off the top of the window`);
   if ([...everyCard, ...slots].some((card) => overlaps(card, heading)))
     problems.push(`the strip's heading ${where(heading)} in ${rowName} lies over a card or a slot`);
-  if (line === 0) {
+  if (line === 0 && offset > 15) {
+    // (cards centred well below the row's border: the box stays around its slots, its heading in the room above them)
+    if (heading.y < row.y - 1 || heading.bottom > Math.min(...slots.map((slot) => slot.y)) + 1)
+      problems.push(`the strip's heading ${where(heading)} in ${rowName} is not between its top border and its slots`);
+  } else if (line === 0) {
     if (!(heading.y < row.y && heading.bottom > row.y + 1))
       problems.push(
         `the strip's heading ${where(heading)} is not on the top border of ${rowName} (at ${Math.round(row.y)})`,
