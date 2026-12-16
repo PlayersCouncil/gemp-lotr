@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
-import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
+import { gameCheckServer, SCENARIOS_DIR, startScenario } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
@@ -302,7 +302,7 @@ async function openSeat(check, who, player, theme, device = DEVICES.pc) {
 
 /** Starts a scripted game for the player; returns its id and what the server says of it (the info event). */
 async function startTutorial(who, id) {
-  const started = await (await who.post('/scenarios/start', { id })).json();
+  const started = await startScenario(who, { id });
   if (!started.gameId) throw new Error(`scenarios/start ${id} answered ${JSON.stringify(started)}`);
   return { gameId: String(started.gameId), info: await scenarioEvents(who, started.gameId).then((s) => s.info) };
 }

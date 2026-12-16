@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
-import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
+import { gameCheckServer, SCENARIOS_DIR, startScenario } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import {
@@ -327,9 +327,7 @@ class Seat {
 
   /** Starts a game of the puzzle (with picks: played; without: held) and opens the page on it. */
   async open(id, picks = null) {
-    const started = await (
-      await this.who.post('/scenarios/start', { id, ...(picks ? { picks: JSON.stringify(picks) } : {}) })
-    ).json();
+    const started = await startScenario(this.who, { id, ...(picks ? { picks: JSON.stringify(picks) } : {}) });
     if (!started.gameId) throw new Error(`scenarios/start ${id} answered ${JSON.stringify(started)}`);
     this.log(`started ${id}: game ${started.gameId} (${started.mode})`);
     await this.page.goto(`${server}${ui.path}?gameId=${started.gameId}`);

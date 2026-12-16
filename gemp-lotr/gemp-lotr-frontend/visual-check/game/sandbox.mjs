@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launchBrowser } from '../browser.mjs';
-import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
+import { gameCheckServer, SCENARIOS_DIR, startScenario } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
@@ -197,7 +197,7 @@ class Seat {
 
   /** Starts a game of the default sandbox and opens the page on it, in edit mode. */
   async open() {
-    const started = await (await this.who.post('/scenarios/start', { id: SANDBOX })).json();
+    const started = await startScenario(this.who, { id: SANDBOX });
     if (!started.gameId) throw new Error(`scenarios/start ${SANDBOX} answered ${JSON.stringify(started)}`);
     this.log(`started sandbox game ${started.gameId}`);
     await this.page.goto(`${server}${ui.path}?gameId=${started.gameId}`);

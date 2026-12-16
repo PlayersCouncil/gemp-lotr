@@ -30,3 +30,21 @@ export function gameCheckServer() {
   }
   return JSON.parse(fs.readFileSync(LOGIN_FILE, 'utf8'));
 }
+
+/**
+ * Starts a scripted game (`POST /scenarios/start` with `fields`) and answers what the server says of it. The server
+ * plays every scenario through in the background before it lets one be started (after it comes up, and again when a
+ * file changes), and answers 409 "still being checked" until then: a check that has just put a file in place, or
+ * that is the first to ask of a server just started, waits for that here instead of failing on it.
+ */
+export async function startScenario(who, fields, patience = 90000) {
+  const end = Date.now() + patience;
+  for (;;) {
+    try {
+      return await (await who.post('/scenarios/start', fields)).json();
+    } catch (error) {
+      if (!/still being checked/.test(String(error?.message)) || Date.now() > end) throw error;
+      await new Promise((done) => setTimeout(done, 500));
+    }
+  }
+}
