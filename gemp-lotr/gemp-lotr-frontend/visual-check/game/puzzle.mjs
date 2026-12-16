@@ -395,7 +395,7 @@ const CARDS_10 = { condition: PARAPET, ally: ALDOR };
 const OPENING_10 = `	opening: [
 		{
 			header: Defending the Keep
-			text: "*A Decipher Playmat Puzzle.* Your fellowship holds the Hornburg against three Uruk-hai troops."
+			text: "*A Decipher Playmat Puzzle.* [Read the original](https://example.org/defending-the-keep). Your fellowship holds the Hornburg against three Uruk-hai troops."
 			anchor: card:eomer
 		}
 		{
@@ -429,6 +429,25 @@ const CHECKS = {
     if (!first.startsWith('Defending the Keep')) problems.push(`the first bubble says "${first}"`);
     if (!/1\s*\/\s*2|1 of 2/.test(first)) problems.push(`the first bubble's count is "${first}"`);
     await seat.shot('briefing-first');
+    // Its link is in the scenario's link colour (not the browser's dark blue) and opens in a new tab, the game staying
+    const link = page.locator(`${ui.bubble} .gd-scenario-bubble__body a`);
+    const drawn = await link.evaluate((a) => ({
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel') ?? '',
+      color: getComputedStyle(a).color,
+      wanted: getComputedStyle(document.documentElement).getPropertyValue('--theme-game-scenario-link').trim(),
+    }));
+    const hex = (rgb) =>
+      '#' + (rgb.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+    if (drawn.target !== '_blank' || !drawn.rel.includes('noopener'))
+      problems.push(`the bubble's link has target "${drawn.target}", rel "${drawn.rel}"`);
+    if (hex(drawn.color) !== drawn.wanted.toLowerCase())
+      problems.push(`the bubble's link is drawn ${drawn.color}, not the theme's ${drawn.wanted}`);
+    const here = page.url();
+    const [opened] = await Promise.all([page.context().waitForEvent('page', { timeout: 5000 }), link.click()]);
+    await opened.close().catch(() => undefined);
+    if (page.url() !== here) problems.push('the link took the page away from the game');
+    if (!(await bubbleSays(page))?.startsWith('Defending the Keep')) problems.push('the link took the bubble down');
     // The slots are held off while it is read
     await page.locator(ui.slotButton('condition')).click();
     await sleep(300);

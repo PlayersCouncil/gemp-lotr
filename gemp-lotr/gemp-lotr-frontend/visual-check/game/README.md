@@ -410,7 +410,8 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   slots strip, no decision text or buttons, no card offered, no bubble, no Start again; no Undo button and no Revert;
   right-click on a card is its details (no card menu); the server's info says `mode: edit`, `level: puzzle`, 2 slots.
 - **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
-  Keep", 1 / 2) is up over the board and a slot pressed opens no chooser; Next, then the last ("The objective") with
+  Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
+  `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
   Continue; then Choosing with no bubble, and Briefing in the scenario's menu reads it again from the first; a reload
   shows it again; filled and Submitted, the game built with the picks shows no bubble by itself and still has
   Briefing, which reads it; played on to the end, Change cards opens the held puzzle without it.

@@ -127,6 +127,16 @@
   color: var(--theme-game-scenario-strong);
 }
 
+/* (a link the scenario's own words carry: as in a bubble) */
+.gd-scenario-panel__body a:is(:link, :visited) {
+  color: var(--theme-game-scenario-link);
+  text-decoration: underline;
+}
+
+.gd-scenario-panel__body a:is(:hover, :focus-visible) {
+  color: var(--theme-game-scenario-strong);
+}
+
 .gd-scenario-panel__body .cardHint {
   border-bottom: 1px dotted var(--theme-game-scenario-link);
   color: var(--theme-game-scenario-link);
