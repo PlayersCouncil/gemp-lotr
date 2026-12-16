@@ -51,6 +51,17 @@ public class ChatServer extends AbstractServer {
         return chatRoom;
     }
 
+    /**
+     * A room anybody may read and only the speakers may post in, where nobody's coming or going is said: the room of
+     * a game that is watched without being taken part in (a scripted game, whose spectators must not interrupt its
+     * player).
+     */
+    public ChatRoomMediator createWatchedChatRoom(String name, Set<String> speakers, int secondsTimeoutPeriod) {
+        ChatRoomMediator chatRoom = createChatRoom(name, true, secondsTimeoutPeriod, false, null, null);
+        chatRoom.setSpeakers(speakers);
+        return chatRoom;
+    }
+
     public void sendSystemMessageToAllChatRooms(String message) {
         try {
             for (ChatRoomMediator chatRoomMediator : _chatRooms.values()) {

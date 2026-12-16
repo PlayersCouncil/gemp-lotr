@@ -82,6 +82,20 @@ describe('ChatRoom', () => {
     expect(room.problem()).toBe('Chat room is closed.');
   });
 
+  it('says whether the player may post, as the room last said, and sends nothing where they may not', () => {
+    room.join('Game7', 60000);
+    expect(room.canPost()).toBe(true);
+    backend
+      .expectOne((r) => r.url === ROOM && r.method === 'GET')
+      .flush('<chat roomName="Game7" canPost="false"><user>carol</user></chat>');
+    expect(room.canPost()).toBe(false);
+    room.send('let me talk');
+    backend.expectNone((r) => r.url === ROOM && r.method === 'POST');
+    vi.advanceTimersByTime(60000);
+    backend.expectOne((r) => r.url === ROOM && r.method === 'POST').flush(chat(''));
+    expect(room.canPost()).toBe(true);
+  });
+
   it('sends in order, and a failed send stops the chat', () => {
     room.join('Game7', 60000);
     backend.expectOne((r) => r.url === ROOM && r.method === 'GET').flush(chat(''));

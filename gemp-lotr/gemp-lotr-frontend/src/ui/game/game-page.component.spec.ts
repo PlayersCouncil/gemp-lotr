@@ -309,6 +309,21 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('[data-clock][data-own]')).toBeNull();
   });
 
+  it('gives a spectator of a scripted game no field to talk in: the room says they only read it', async () => {
+    const { el, stable } = await open(
+      state('<ge type="P" participantId="carol" allParticipantIds="alice,~Scenario" discardPublic="true"/>' + STATS),
+    );
+    expect(el.querySelector('[data-chat-input]')).not.toBeNull();
+    backend
+      .expectOne((r) => r.url === CHAT && r.method === 'GET')
+      .flush(
+        '<chat roomName="Game7" canPost="false"><message from="alice" date="2">hi</message><user>alice</user></chat>',
+      );
+    await stable();
+    expect(el.querySelector('[data-chat-input]')).toBeNull();
+    expect(el.querySelector('.gd-game-chat__line[data-kind="chat"]')?.textContent).toContain('hi');
+  });
+
   it('lists the chat lines and game messages oldest first in the modern theme by default, and stays at the newest', async () => {
     const { el, stable, news } = await open(state(TABLE), '?gameId=7', true, 'modern');
     backend

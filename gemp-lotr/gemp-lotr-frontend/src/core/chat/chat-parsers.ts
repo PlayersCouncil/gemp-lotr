@@ -4,8 +4,8 @@ import { ChatMessage, ChatRole, ChatSnapshot, ChatUser, IgnoreResult } from './c
 
 /**
  * The one reader of the `<chat>` answer, for every page's chat (ChatService in the hall, ChatRoom on the game page):
- * <chat roomName><message from date>text</message>*<user [role] [self] [incognito]>name</user>*</chat>. Null for any
- * other root (the legacy chat ignored it).
+ * <chat roomName [canPost]><message from date>text</message>*<user [role] [self] [incognito]>name</user>*</chat>. Null
+ * for any other root (the legacy chat ignored it). canPost="false" says the viewer only reads the room.
  */
 export function parseChat(doc: Document): ChatSnapshot | null {
   const root = rootElement(doc, 'chat');
@@ -17,7 +17,12 @@ export function parseChat(doc: Document): ChatSnapshot | null {
     const date = Number(attr(message, 'date') ?? Number.NaN);
     return { from, html: message.textContent, date: Number.isFinite(date) ? date : null, system: from === 'System' };
   });
-  return { room: attr(root, 'roomName') ?? '', messages, users: childElements(root, 'user').map(readUser) };
+  const snapshot: ChatSnapshot = {
+    room: attr(root, 'roomName') ?? '',
+    messages,
+    users: childElements(root, 'user').map(readUser),
+  };
+  return attr(root, 'canPost') === 'false' ? { ...snapshot, canPost: false } : snapshot;
 }
 
 /** A <user>; older servers put the role in the name ("* name" admin, "+ name" league admin), which is understood too. */

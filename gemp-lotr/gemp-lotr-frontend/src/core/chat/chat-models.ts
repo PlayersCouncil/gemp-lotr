@@ -31,6 +31,8 @@ export interface ChatSnapshot {
   readonly room: string;
   readonly messages: readonly ChatMessage[];
   readonly users: readonly ChatUser[];
+  /** False: the viewer only reads the room (a scripted game's, for its spectators); absent, they may post. */
+  readonly canPost?: false;
 }
 
 /** How a line of the chat shows (the legacy message classes). */

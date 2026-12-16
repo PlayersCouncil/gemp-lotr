@@ -23,6 +23,8 @@ public class ChatRoomMediator {
 
     private final int _channelInactivityTimeoutPeriod;
     private final Set<String> _allowedPlayers;
+    /** Who may post in the room; null for everybody who may be in it.  The server's own lines are always posted. */
+    private volatile Set<String> _speakers;
 
     private final ReadWriteLock _lock = new ReentrantReadWriteLock();
 
@@ -42,6 +44,34 @@ public class ChatRoomMediator {
         _allowedPlayers = allowedPlayers;
         _channelInactivityTimeoutPeriod = 1000 * secondsTimeoutPeriod;
         _chatRoom = new ChatRoom(muteJoinPartMessages, allowIncognito);
+    }
+
+    /**
+     * From now on only these players may post in the room; anybody else who may be in it only reads it (a scripted
+     * game's room: its player talks, its spectators watch).  The server's own lines ("System", sent as admin) are
+     * still posted.
+     */
+    public void setSpeakers(Set<String> speakers) {
+        _speakers = Set.copyOf(speakers);
+    }
+
+    /** Whether a player may post in the room, if they may be in it at all. */
+    public boolean canPost(String playerId) {
+        return _speakers == null || _speakers.contains(playerId);
+    }
+
+    private void checkMayPost(String playerId, boolean admin) throws PrivateInformationException {
+        if (!admin && _allowedPlayers != null && !_allowedPlayers.contains(playerId))
+            throw new PrivateInformationException();
+        if (!speaks(playerId, admin))
+            throw new PrivateInformationException();
+    }
+
+    /** The server's own lines go anywhere: "System", sent as admin. */
+    private static final String SYSTEM = "System";
+
+    private boolean speaks(String playerId, boolean admin) {
+        return canPost(playerId) || (admin && SYSTEM.equals(playerId));
     }
 
     public void addChatCommandCallback(String command, ChatCommandCallback callback) {
@@ -91,6 +121,9 @@ public class ChatRoomMediator {
     }
 
     public void sendMessage(String playerId, String message, boolean admin) throws PrivateInformationException, ChatCommandErrorException {
+        //(a command is something said in the room too)
+        if (!speaks(playerId, admin))
+            throw new PrivateInformationException();
         if (message.trim().startsWith("/")) {
             processIfKnownCommand(playerId, message.trim().substring(1), admin);
             return;
@@ -98,8 +131,7 @@ public class ChatRoomMediator {
 
         _lock.writeLock().lock();
         try {
-            if (!admin && _allowedPlayers != null && !_allowedPlayers.contains(playerId))
-                throw new PrivateInformationException();
+            checkMayPost(playerId, admin);
 
             _logger.trace(playerId+": "+message);
             _chatRoom.postMessage(playerId, message, true, admin);
@@ -109,6 +141,8 @@ public class ChatRoomMediator {
     }
 
     public void sendMessageNoHistory(String playerId, String message, boolean admin) throws PrivateInformationException, ChatCommandErrorException {
+        if (!speaks(playerId, admin))
+            throw new PrivateInformationException();
         if (message.trim().startsWith("/")) {
             processIfKnownCommand(playerId, message.trim().substring(1), admin);
             return;
@@ -116,8 +150,7 @@ public class ChatRoomMediator {
 
         _lock.writeLock().lock();
         try {
-            if (!admin && _allowedPlayers != null && !_allowedPlayers.contains(playerId))
-                throw new PrivateInformationException();
+            checkMayPost(playerId, admin);
 
             _logger.trace(playerId+": "+message);
             _chatRoom.postMessage(playerId, message, false, admin);

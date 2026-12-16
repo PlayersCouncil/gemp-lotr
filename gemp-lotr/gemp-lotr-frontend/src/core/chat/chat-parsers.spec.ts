@@ -61,6 +61,12 @@ describe('chat parsers', () => {
     expect(parseChat(parseXml('<chat><message>no sender</message></chat>'))?.messages[0]?.from).toBe('');
   });
 
+  it('reads a room the viewer only reads (a scripted game watched); any other room is one to talk in', () => {
+    expect(parseChat(parseXml('<chat roomName="Game7" canPost="false"/>'))?.canPost).toBe(false);
+    expect(parseChat(parseXml('<chat roomName="Game7"/>'))?.canPost).toBeUndefined();
+    expect(parseChat(parseXml('<chat roomName="Game7" canPost="true"/>'))?.canPost).toBeUndefined();
+  });
+
   it('reads the ignore list and the answers of ignoring and going incognito', () => {
     expect(parseIgnored(parseJson(readServerResponse('ignores.json')))).toEqual(['Carol']);
     expect(parseIgnored(null)).toEqual([]);
