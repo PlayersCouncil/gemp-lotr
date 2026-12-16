@@ -133,6 +133,32 @@ out of its copies. On sp-m12 it thought 130 to 137 ms a decision, the longest 1.
 
 `scripts/council_notes_readable.py` writes the notes out with the cards' names (22,000 lines).
 
+**The second move was not it.** Until 15 December a bot with notes answered "another move?" with no. Goblin and
+Uruk never gave that answer at a table (the council's regroup check answers for both), so it stood only for a notes
+bot without a council and in a council's copies. Taken out, on Ketura's word that the point is to check whether
+moving again kills the fellowship and not never to move: the notes alone on sp-m12 against plain sp-m12 went from
+23.4% +- 6.2 to 30.5% +- 6.8; Goblin on sp-m12 played the same games, 34 to 94; Uruk on the shipped models against
+Snaga 59 to 5 before and 58 to 6 after. What costs sp-m12 is the notes' worth of cards and actions put in place of
+its own answers.
+
+**Seven bots against each other, Fellowship block** (16 held-out matchups, seed 1; 128 games a cell where neither
+bot is a council, 64 where one is; the row bot's wins, +- 6 to 12). Snaga, Goblin and Uruk on the shipped models;
+Goblin2 and Uruk2 the same profiles on sp-m12; plain sp-m12 is Snaga's profile on sp-m12; Uruk3 is Uruk on sp-m12
+without the notes and their assignment weights (`server@~Uruk-bot?models=<dir>&notes=0&assigns=0`: the council,
+the first site's action and the mulligan rule).
+
+| | Snaga | Goblin | Goblin2 | plain sp-m12 | Uruk | Uruk2 |
+|---|---|---|---|---|---|---|
+| Goblin | 68.8 | | | | | |
+| Goblin2 | 71.9 | 64.1 | | | | |
+| plain sp-m12 | 86.7 | 79.7 | 73.4 | | | |
+| Uruk | 90.6 | 76.6 | 73.4 | 48.4 | | |
+| Uruk2 | 90.6 | 89.1 | 76.6 | 48.4 | 54.7 | |
+| Uruk3 | 95.3 | 92.2 | 90.6 | 62.5 | 68.8 | 64.1 |
+
+Uruk, Uruk2 and plain sp-m12 are level; Uruk3 is above all three by 12 to 19 points; Goblin2 is sp-m12 made
+worse. No game ended in an error, no answer was cut short, and the longest decision of any council was 1.8 seconds.
+
 ## The three bots against each other (10 December)
 
 Snaga, Goblin and Uruk as `BotProfile` has them (in the harness: `heed[fotr]`; `mull[council@...?skip=<every
