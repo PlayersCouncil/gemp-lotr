@@ -14,6 +14,9 @@ export interface ScenarioProgress {
 export interface ScenarioCampaign {
   readonly id: string | null;
   readonly title: string | null;
+  /** Where it comes among the campaigns: lower first. */
+  readonly order: number;
+  /** Its place in the campaign, from 1. */
   readonly position: number;
 }
 
@@ -104,6 +107,7 @@ export function parseScenarioListing(json: unknown): ScenarioListing {
           : {
               id: asTextOrNull(campaign['id']),
               title: str(campaign['title']),
+              order: num(campaign['order']) ?? 0,
               position: num(campaign['position']) ?? 0,
             },
       progress:
@@ -160,7 +164,16 @@ export function prettyFolder(name: string): string {
   return text.length === 0 ? name : text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** The folder a scenario is shown in, from the top down: its kind, then the folders its file is in. */
+/** The campaign a scenario is listed under (its title), or null: it is in none, or one without a title. */
+function campaignTitle(scenario: ScenarioEntry): string | null {
+  const title = scenario.campaign?.title?.trim();
+  return title === undefined || title === '' ? null : title;
+}
+
+/**
+ * The folder a scenario is shown in, from the top down: its kind, then its campaign's title, or (in none) the folders
+ * its file is in.
+ */
 export function folderOf(scenario: ScenarioEntry): string[] {
   let dirs = scenario.path.split('/').slice(0, -1);
   const heading = SCENARIO_KINDS.find((known) => known.kind === scenario.kind)?.heading ?? scenario.kind;
@@ -169,7 +182,8 @@ export function folderOf(scenario: ScenarioEntry): string[] {
   if (first !== undefined && [scenario.kind, `${scenario.kind}s`, `${scenario.kind}es`].includes(first.toLowerCase())) {
     dirs = dirs.slice(1);
   }
-  const within = [prettyFolder(heading), ...dirs.map(prettyFolder)];
+  const campaign = campaignTitle(scenario);
+  const within = [prettyFolder(heading), ...(campaign === null ? dirs.map(prettyFolder) : [campaign])];
   if (scenario.owner === null) {
     return within;
   }
@@ -181,24 +195,36 @@ export interface ScenarioFolder {
   readonly name: string | null;
   /** Its names from the top joined with "/" ("" for the root). */
   readonly key: string;
+  /** A campaign's folder: the campaign's order (ScenarioCampaign.order); null for any other folder. */
+  readonly campaign: number | null;
   readonly children: ScenarioFolder[];
   readonly scenarios: ScenarioEntry[];
 }
 
-/** Every folder that has a scenario in or under it (buildTree): kinds first, then the player's own, then others'. */
+/**
+ * Every folder that has a scenario in or under it (buildTree): kinds first, then the player's own, then others'.
+ * Within a kind, a campaign's scenarios are a folder of their own, under its title, in the campaign's order; the
+ * campaigns come by their order, before the folders of the scenarios in none (in order of their files' paths). A
+ * campaign that holds more than one kind of scenario has a folder under each of those kinds.
+ */
 export function buildScenarioTree(scenarios: readonly ScenarioEntry[]): ScenarioFolder {
-  const root: ScenarioFolder = { name: null, key: '', children: [], scenarios: [] };
+  const root: ScenarioFolder = { name: null, key: '', campaign: null, children: [], scenarios: [] };
   const sorted = [...scenarios].sort((a, b) => a.path.localeCompare(b.path));
   for (const scenario of sorted) {
     let node = root;
-    for (const name of folderOf(scenario)) {
-      let child = node.children.find((candidate) => candidate.name === name);
+    const names = folderOf(scenario);
+    names.forEach((name, i) => {
+      const campaign =
+        i === names.length - 1 && campaignTitle(scenario) !== null ? (scenario.campaign?.order ?? 0) : null;
+      let child = node.children.find(
+        (candidate) => candidate.name === name && (candidate.campaign === null) === (campaign === null),
+      );
       if (child === undefined) {
-        child = { name, key: node.key === '' ? name : `${node.key}/${name}`, children: [], scenarios: [] };
+        child = { name, key: node.key === '' ? name : `${node.key}/${name}`, campaign, children: [], scenarios: [] };
         node.children.push(child);
       }
       node = child;
-    }
+    });
     node.scenarios.push(scenario);
   }
   const order = SCENARIO_KINDS.map((known) => known.heading);
@@ -207,10 +233,19 @@ export function buildScenarioTree(scenarios: readonly ScenarioEntry[]): Scenario
     if (index > -1) {
       return index;
     }
-    return node.name === MY_SCENARIOS ? 100 : node.name === OTHER_PLAYERS ? 101 : 50;
+    return node.name === MY_SCENARIOS ? 100 : node.name === OTHER_PLAYERS ? 101 : node.campaign !== null ? 40 : 50;
   };
   const sort = (node: ScenarioFolder) => {
-    node.children.sort((a, b) => rank(a) - rank(b));
+    node.children.sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (a.campaign !== null && b.campaign !== null
+          ? a.campaign - b.campaign || (a.name ?? '').localeCompare(b.name ?? '')
+          : 0),
+    );
+    if (node.campaign !== null) {
+      node.scenarios.sort((a, b) => (a.campaign?.position ?? 0) - (b.campaign?.position ?? 0));
+    }
     node.children.forEach(sort);
   };
   sort(root);

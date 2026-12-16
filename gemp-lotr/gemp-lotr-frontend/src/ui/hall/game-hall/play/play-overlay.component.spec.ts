@@ -135,7 +135,7 @@ describe('the Play overlay and the Join dialog', () => {
     expect(text(el.querySelector('.gd-scenario__current'))).toContain('You are in the middle of Ring Trouble.');
     expect(Array.from(el.querySelectorAll('.gd-scenario__folder-name')).map((e) => e.textContent)).toEqual([
       'Tutorials',
-      'Basics',
+      'The Basics',
       'Puzzles',
       'My scenarios',
       'Puzzles',
