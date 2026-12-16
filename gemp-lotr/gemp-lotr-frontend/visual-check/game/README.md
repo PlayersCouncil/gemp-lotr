@@ -790,8 +790,9 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
   force at once and carried by a step; Archer to the setup: `setup.modifiers` in the file, its chip after a reload,
   and its × taking it out again.
 - **puzzle-rules** (`author/puzzles.mjs`, Decipher's puzzle 10 as the draft): "no revealing" ticked (`rules.forbid`)
-  and a pool typed, with its count beside it; a pool the server refuses: its words beside the field, what was typed
-  kept, the draft as it was; after a reload.
+  and a pool typed, with its count beside it; "Additional cards" (`options.additionalCards`) the support area until
+  the minions are chosen, then in the server's draft and the file's text; a pool the server refuses: its words beside
+  the field, what was typed kept, the draft as it was; after a reload.
 - **puzzle-slots**: a slot's label, bound (its count) and tokens changed in the Board tab; a slot added with the
   solution's card for it found by name, the file's text with all of it, the same after a reload; the slot taken out
   of the slots and the solution after the page's question.

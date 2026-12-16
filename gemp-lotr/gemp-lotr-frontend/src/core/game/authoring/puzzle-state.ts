@@ -77,6 +77,11 @@ export interface PuzzleState {
   undo: boolean;
   /** ...and what the file says (null: as the kind has it). */
   undoSaid: 'on' | 'off' | null;
+  /**
+   * The row of the table that shows the slots with no place on it while the solver picks (`options.additionalCards`):
+   * the rows there are, whether the file says one, and the one in force. Absent from a server before it.
+   */
+  additionalCards?: { readonly choices: readonly string[]; readonly said: boolean; readonly value: string };
   judge: PuzzleJudge | null;
   moments: { readonly moments: readonly JudgeMomentKind[]; readonly phases: readonly string[] };
   score: PuzzleScore | null;

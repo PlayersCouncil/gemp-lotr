@@ -263,6 +263,11 @@ export function puzzleState(extra: Partial<PuzzleState> = {}): PuzzleState {
   return {
     undo: true,
     undoSaid: null,
+    additionalCards: {
+      choices: ['support', 'characters', 'minions', 'hand', 'opponentSupport', 'opponentCharacters'],
+      said: false,
+      value: 'support',
+    },
     judge: null,
     moments: {
       moments: ['startOf', 'endOf', 'endOfTurn', 'skirmishResolution'],
