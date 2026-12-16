@@ -388,6 +388,24 @@ public class LotroGameMediator {
     }
 
     /**
+     * The solver of a held puzzle has changed what is in its slots (LiveScenario.HoldPicks): the picks so far, which
+     * whoever watches is shown.
+     * @return Null if every pick was kept; otherwise why not.
+     */
+    public String scenarioHoldPicks(String player, Map<String, String> picks) {
+        _writeLock.lock();
+        try {
+            if (_scenario == null || !_scenario.HumanPlayer().equals(player))
+                return "This is not a puzzle you are choosing cards for";
+            if (_lotroGame.isFinished())
+                return "The game is over";
+            return _scenario.HoldPicks(picks);
+        } finally {
+            _writeLock.unlock();
+        }
+    }
+
+    /**
      * A scripted game whose player has moved on to another game at the same table (a puzzle submitted, Start again,
      * the next scenario): everybody watching it, and nobody playing it, is told the game that took its place, so that
      * their pages can follow.  The player's own page goes there by itself.

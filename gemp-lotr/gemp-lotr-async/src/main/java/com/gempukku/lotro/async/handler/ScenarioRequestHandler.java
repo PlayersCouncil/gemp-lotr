@@ -55,6 +55,8 @@ import java.util.Map;
  * page asking has shown the scenario's opening already (it starts the scenario again), so the new game's page does
  * not show it by itself.<br>
  * POST /scenarios/picks (form: id, picks, all) - whether cards fit a puzzle's slots: {@code {ok, picks: {slot: {fits, why, name}}}}.<br>
+ * POST /scenarios/held (form: gameId, picks) - the solver of a held puzzle says what is in its slots so far, for
+ * whoever watches: {@code {ok}}.<br>
  * GET /scenarios/mine/unlisted?id=, /scenarios/admin/unlisted?id= - the games that solved a puzzle (the player's own, or any
  * for an admin) with picks none of its solutions lists: {@code {runs: [{run, player, version, started, ended, picks, score,
  * recordingId, replayId}]}}.<br>
@@ -150,6 +152,8 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             start(request, responseWriter);
         } else if (uri.equals("/picks") && request.method() == HttpMethod.POST) {
             picks(request, responseWriter);
+        } else if (uri.equals("/held") && request.method() == HttpMethod.POST) {
+            held(request, responseWriter);
         } else if (uri.equals("/errors") && request.method() == HttpMethod.GET) {
             errors(request, responseWriter);
         } else if (uri.startsWith("/author/")) {
@@ -380,6 +384,34 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             result.put("ok", com.gempukku.lotro.scenario.SlotBounds.allFit(checked));
             result.put("picks", each);
             responseWriter.writeJsonResponse(JsonUtils.SerializeWithNulls(result));
+        } finally {
+            postDecoder.destroy();
+        }
+    }
+
+    /**
+     * The solver of a held puzzle, in their own game (form: gameId, picks: {slot: blueprint}, every card in a slot so
+     * far; a slot not named is empty): kept as the picks so far and shown to whoever watches the game
+     * (LiveScenario.HoldPicks).  {ok: true}, or a 400 {error} (not their held puzzle; a card that does not fit its
+     * slot, which is not kept).
+     */
+    private void held(HttpRequest request, ResponseWriter responseWriter) throws Exception {
+        HttpPostRequestDecoder postDecoder = new HttpPostRequestDecoder(request);
+        try {
+            Player player = getResourceOwnerSafely(request);
+            LotroGameMediator mediator = _lotroServer.getGameById(getFormParameterSafely(postDecoder, "gameId"));
+            Map<String, String> picks = picksOf(getFormParameterSafely(postDecoder, "picks"));
+            if (picks == null) {
+                writeError(responseWriter, 400, "The picks are written as {\"slot\": \"blueprint\"}.");
+                return;
+            }
+            String problem = mediator == null ? "This is not a puzzle you are choosing cards for"
+                    : mediator.scenarioHoldPicks(player.getName(), picks);
+            if (problem != null) {
+                writeError(responseWriter, 400, problem);
+                return;
+            }
+            responseWriter.writeJsonResponse(JsonUtils.SerializeWithNulls(Map.of("ok", true)));
         } finally {
             postDecoder.destroy();
         }

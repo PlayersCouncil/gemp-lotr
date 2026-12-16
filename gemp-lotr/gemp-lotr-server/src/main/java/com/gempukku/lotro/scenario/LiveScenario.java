@@ -50,6 +50,10 @@ public class LiveScenario implements ScenarioSession.Listener {
     public static final String INFO = "info";
     /** The scripted opponent's name, shown to everybody at the game (GameState.showSharedScenarioEvent). */
     public static final String NAMES = "names";
+    /** A held puzzle's slots and the solver's picks so far, shown to everybody at the game (see heldEvent). */
+    public static final String HELD = "held";
+    /** A puzzle's opening, shown to everybody at the game (see openingEvent). */
+    public static final String OPENING = "opening";
     public static final String STEP = "step";
     public static final String END = "end";
     /** The scenario's opening (see briefingEvent). */
@@ -580,6 +584,11 @@ public class LiveScenario implements ScenarioSession.Listener {
         showEvent(INFO, JsonUtils.SerializeWithNulls(infoEvent()));
         //Whoever watches is told the scripted opponent's name and nothing else of the scenario's (see namesEvent)
         _table.gameState().showSharedScenarioEvent(NAMES, JsonUtils.SerializeWithNulls(namesEvent()));
+        //...and, of a puzzle, its opening, and while it is held, its slots and what the solver has put in them so far
+        if (_def.kind == ScenarioDefinition.Kind.PUZZLE && !_def.opening.isEmpty() && _author == null)
+            _table.gameState().showSharedScenarioEvent(OPENING, JsonUtils.SerializeWithNulls(openingEvent()));
+        if (Holding())
+            _table.gameState().showSharedScenarioEvent(HELD, JsonUtils.SerializeWithNulls(heldEvent()));
         //(the opening comes before anything the script says, so that the page has it before the first step)
         if (!_def.opening.isEmpty() || _author != null)
             show(BRIEFING, briefingEvent(BriefingShows()));
@@ -1065,6 +1074,90 @@ public class LiveScenario implements ScenarioSession.Listener {
         event.put("opponentName", _def.opponentDisplayName());
         return event;
     }
+
+    /**
+     * A puzzle's opening as everybody at the game is shown it, spectators included: {type: "opening", messages:
+     * [{header, html}]}, each message's heading and text as the solver reads them, and nothing else of them (where
+     * they point, what they wait for) or of the scenario.  A spectator's page keeps the last one up, as the solver's
+     * does (the objective).
+     */
+    private Map<String, Object> openingEvent() {
+        List<Map<String, Object>> messages = new ArrayList<>();
+        for (Message message : _def.opening) {
+            Map<String, Object> json = new LinkedHashMap<>();
+            json.put("header", message.header == null ? null : Templates.render(_table, message.header));
+            json.put("html", _renderer.render(Templates.render(_table, message.text)));
+            messages.add(json);
+        }
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("type", OPENING);
+        event.put("messages", messages);
+        return event;
+    }
+
+    /**
+     * A held puzzle as everybody at the game is shown it, spectators included: {type: "held", additionalCards, slots:
+     * [{id, label, zone, seat, on, position, siteNumber, comes: {tokens, wounds}}], picks: {slot id: {blueprintId,
+     * name}}}: where each slot is drawn and what it is called (as slotInfo says, without what it may hold: its pool and
+     * filter are the solver's search), and the cards the solver has put in them so far (HoldPicks).
+     */
+    private Map<String, Object> heldEvent() {
+        List<Map<String, Object>> slots = new ArrayList<>();
+        for (Map<String, Object> slot : slotInfo(_def, Map.of(), _library)) {
+            Map<String, Object> json = new LinkedHashMap<>();
+            for (String key : List.of("id", "label", "zone", "seat", "on", "position", "siteNumber", "comes"))
+                if (slot.containsKey(key))
+                    json.put(key, slot.get(key));
+            slots.add(json);
+        }
+        Map<String, Object> picks = new LinkedHashMap<>();
+        for (Map.Entry<String, String> pick : _heldPicks.entrySet()) {
+            Map<String, Object> card = new LinkedHashMap<>();
+            card.put("blueprintId", pick.getValue());
+            card.put("name", SlotBounds.nameOf(pick.getValue(), _library));
+            picks.put(pick.getKey(), card);
+        }
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("type", HELD);
+        event.put("additionalCards", _def.additionalCardsInForce().written);
+        event.put("slots", slots);
+        event.put("picks", picks);
+        return event;
+    }
+
+    /** The cards the solver of a held puzzle has put in its slots so far (slot id -> blueprint); see HoldPicks. */
+    private Map<String, String> _heldPicks = Map.of();
+
+    /**
+     * The solver of a held puzzle has put cards in its slots, changed or emptied them: the picks so far, every one of
+     * them (a slot not named is empty).  Kept, and shown to everybody at the game (heldEvent), so that whoever watches
+     * sees the slots filled as the solver fills them.  Only the picks that fit their slots are kept; the game is not
+     * changed (Submit builds a fresh one).  To be called inside the game's lock.
+     * @return Null if every pick was kept; otherwise why not.
+     */
+    public String HoldPicks(Map<String, String> picks) {
+        if (!Holding())
+            return "This puzzle is not waiting for its cards";
+        Map<String, String> named = new LinkedHashMap<>();
+        for (String id : _def.slots.keySet()) {
+            String pick = picks.get(id);
+            if (pick != null && !pick.isBlank())
+                named.put(id, pick.trim());
+        }
+        Map<String, String> checked = SlotBounds.check(_def, named, false, _library);
+        Map<String, String> kept = new LinkedHashMap<>();
+        named.forEach((id, pick) -> {
+            if (checked.get(id) == null)
+                kept.put(id, pick);
+        });
+        _heldPicks = java.util.Collections.unmodifiableMap(kept);
+        _table.gameState().showSharedScenarioEvent(HELD, JsonUtils.SerializeWithNulls(heldEvent()));
+        return kept.size() == picks.values().stream().filter(pick -> pick != null && !pick.isBlank()).count()
+                ? null : "Not every card fits its slot: only those that do were kept";
+    }
+
+    /** The picks so far of a held puzzle (HoldPicks); empty while none is held. */
+    public Map<String, String> HeldPicks() { return _heldPicks; }
 
     private Map<String, Object> infoEvent() {
         Map<String, Object> event = new LinkedHashMap<>();

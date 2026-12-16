@@ -164,13 +164,14 @@ public class ScriptedGameTablesTest {
     }
 
     @Test
-    public void aSpectatorOfAPuzzleIsToldTheOpponentsDefaultNameAndNothingElse() throws Exception {
+    public void aSpectatorOfAPuzzleIsToldTheOpponentsDefaultName() throws Exception {
         LotroGameMediator held = start(heldPuzzle());
         Page watcher = new Page();
         held.signupUserForGame(WATCHER, watcher);
         List<String> said = watcher.events.stream()
                 .filter(event -> event.getType() == GameEvent.Type.SCENARIO).map(GameEvent::getScenario).toList();
-        assertEquals(List.of("{\"type\":\"names\",\"opponent\":\"" + LiveScenario.OPPONENT_PLAYER + "\",\"opponentName\":\"Puzzle\"}"), said);
+        //(and, the puzzle being held, its slots: see ScriptedPuzzleWatchingTest)
+        assertEquals("{\"type\":\"names\",\"opponent\":\"" + LiveScenario.OPPONENT_PLAYER + "\",\"opponentName\":\"Puzzle\"}", said.getFirst());
     }
 
     @Test
