@@ -1103,6 +1103,11 @@ public class LiveScenario implements ScenarioSession.Listener {
         event.put("canStop", _sandbox != null && _sandbox.CanStop());
         event.put("canStart", _sandbox != null && _sandbox.CanStart());
         puzzleInfo(event);
+        //The hidden piles the person may look in (options.openPiles); their cards are the person's alone to ask for
+        List<String> open = new ArrayList<>();
+        for (ScenarioDefinition.OpenPile pile : _def.openPiles)
+            open.add(pile.written);
+        event.put("openPiles", open);
         //The seats: which the person looks from, who plays the other one, and whose decision the game waits on
         event.putAll(SeatState());
         return event;
@@ -1428,9 +1433,44 @@ public class LiveScenario implements ScenarioSession.Listener {
     }
 
     /**
+     * The cards of the hidden piles the scenario lets the person look in (options.openPiles), for their page:
+     * {cards: [...]}, each as BoardView describes a card (its pile as its zone, its seat as its owner, its place in
+     * the pile as `at`, 0 for a deck's top), pile by pile in OpenPile's order.  Only read: no deck is shuffled or put in
+     * another order, and nothing is revealed, so nothing a card or rules.forbid looks for happens.  Null for a scenario
+     * that opens none.  Asked for on the person's behalf only (see LotroGameMediator.scenarioPiles).
+     */
+    public Map<String, Object> OpenPiles() {
+        if (_def.openPiles.isEmpty())
+            return null;
+        Map<PhysicalCard, Integer> places = BoardView.places(_table);
+        List<Map<String, Object>> cards = new ArrayList<>();
+        for (ScenarioDefinition.OpenPile pile : _def.openPiles) {
+            Seat seat = pile.opponents ? _def.human.other() : _def.human;
+            String player = _table.Player(seat);
+            com.gempukku.lotro.game.state.GameState state = _table.gameState();
+            List<? extends PhysicalCard> there = switch (pile.zone) {
+                case DECK -> state.getDeck(player);
+                case HAND -> state.getHand(player);
+                default -> state.getAdventureDeck(player);
+            };
+            for (int at = 0; at < there.size(); at++) {
+                com.gempukku.lotro.game.PhysicalCardImpl card = (com.gempukku.lotro.game.PhysicalCardImpl) there.get(at);
+                String alias = _table.AliasOf(card);
+                Map<String, Object> json = BoardView.card(_table, alias != null ? alias : "card" + card.getCardId(), card, seat, places);
+                json.put("at", at);
+                cards.add(json);
+            }
+        }
+        Map<String, Object> piles = new LinkedHashMap<>();
+        piles.put("cards", cards);
+        return piles;
+    }
+
+    /**
      * What the page is told of a puzzle in the info event: mode ("edit" while it waits for its picks, otherwise
      * "play"), level ("puzzle" for a puzzle with slots, otherwise "none"), undo (whether taking back is allowed), and
-     * for a puzzle with slots, each slot (see slotInfo).
+     * for a puzzle with slots, each slot (see slotInfo) and additionalCards (the row of the table, as the solver sees
+     * it, that shows the slots with no place on the table: ScenarioDefinition.AdditionalCards' written name).
      */
     private void puzzleInfo(Map<String, Object> event) {
         //(a sandbox has said its own mode and level: see infoEvent)
@@ -1439,8 +1479,10 @@ public class LiveScenario implements ScenarioSession.Listener {
         if (!_def.slots.isEmpty())
             event.put("level", "puzzle");
         event.put("undo", _def.undoAllowed());
-        if (!_def.slots.isEmpty())
+        if (!_def.slots.isEmpty()) {
             event.put("slots", slotInfo(_def, _picks, _library));
+            event.put("additionalCards", _def.additionalCardsInForce().written);
+        }
     }
 
     /**

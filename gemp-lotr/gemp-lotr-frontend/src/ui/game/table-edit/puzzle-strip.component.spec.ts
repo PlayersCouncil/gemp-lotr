@@ -5,7 +5,7 @@ import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { fakeTableEdit } from '../../../testing/table-edit';
 import { PuzzlePopups } from './puzzle-popups';
-import { PuzzleStripComponent, stripFit } from './puzzle-strip.component';
+import { PuzzleStripComponent, STRIP_GAP, stripFit } from './puzzle-strip.component';
 
 describe('PuzzleStripComponent', () => {
   const slots = readPuzzleSlots([
@@ -49,7 +49,10 @@ describe('PuzzleStripComponent', () => {
     expect(el.querySelectorAll('gd-puzzle-slot')).toHaveLength(3);
   });
 
-  it('keeps room in its row for a card per slot, three quarters of one more', () => {
-    expect(stripFit(4)).toEqual({ horizontal: false, span: 4.75 });
+  it('keeps room in its row for a card per slot, half of one more, and the spaces between and beside them', () => {
+    const fit = stripFit(4);
+    expect(fit.horizontal).toBe(false);
+    // (4 slots, half a card, 5 spaces of STRIP_GAP, a twentieth to spare)
+    expect(fit.span).toBeCloseTo(4 + 0.5 + 5 * STRIP_GAP + 0.05, 10);
   });
 });

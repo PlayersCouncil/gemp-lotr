@@ -77,6 +77,16 @@ export interface PuzzleState {
   undo: boolean;
   /** ...and what the file says (null: as the kind has it). */
   undoSaid: 'on' | 'off' | null;
+  /**
+   * The row of the table that shows the slots with no place on it while the solver picks (`options.additionalCards`):
+   * the rows there are, whether the file says one, and the one in force. Absent from a server before it.
+   */
+  additionalCards?: { readonly choices: readonly string[]; readonly said: boolean; readonly value: string };
+  /**
+   * The hidden piles the person may look in, while the slots are filled and in play (`options.openPiles`): the piles
+   * there are and those open, in the server's order. Absent from a server before it.
+   */
+  openPiles?: { readonly choices: readonly string[]; readonly value: readonly string[] };
   judge: PuzzleJudge | null;
   moments: { readonly moments: readonly JudgeMomentKind[]; readonly phases: readonly string[] };
   score: PuzzleScore | null;

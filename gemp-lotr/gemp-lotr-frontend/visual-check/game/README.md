@@ -422,14 +422,21 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
 
 - **held**: puzzle 10 opened without picks: the page in edit mode, the bar says Choosing with Submit off (its title
   names both empty slots), both slots in the support row labelled as the file calls them, no sandbox open spots, no
-  slots strip, no decision text or buttons, no card offered, no bubble, no Start again; no Undo button and no Revert;
+  slots strip, no decision text or buttons, no card offered, no bubble (the parked note is "Click Submit to check your
+  answer." alone, pointing at Submit, over nothing), no Start again; no Undo button and no Revert;
   right-click on a card is its details (no card menu); the server's info says `mode: edit`, `level: puzzle`, 2 slots.
 - **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
   Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
   `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
-  Continue; then Choosing with no bubble, and Briefing in the scenario's menu reads it again from the first; a reload
-  shows it again; filled and Submitted, the game built with the picks shows no bubble by itself and still has
-  Briefing, which reads it; played on to the end, Change cards opens the held puzzle without it.
+  Continue; then Choosing with no bubble, the last message parked (`section.gd-scenario-parked`, headed "The
+  objective", over no card, slot, button or counter, its footer "Click Submit to check your answer.", which the last
+  bubble said under its words too, and pointing at Submit); put over the condition slot, the slot is what lies under its
+  words and a click there opens the slot's chooser, to which the note gives way, coming back out of the way once it
+  closes; Briefing in the scenario's menu reads it again from the first (no parked note meanwhile); folded to a tab
+  (over nothing either, pointing at nothing), it stays folded after a reload, which shows the opening again; filled and Submitted, the
+  game built with the picks shows no bubble by itself, still has the objective parked (with no Submit line and no
+  pointer), and still has Briefing, which
+  reads it; played on to the end, Change cards opens the held puzzle without it.
 - **bound**: the condition slot's search window: its bound labelled "a Rohan condition", its title a line each for
   the pool (`set:1-6`), the bound (`culture:ROHAN cardtype:CONDITION`) and the place's kinds; no Card Type field
   (the bound fixes it), the Set and Block fields offered (the server searches inside the pool and the bound, each by
@@ -462,11 +469,24 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   passes to the first skirmish's resolution) instead of the 362 answers of the published walkthrough: Sméagol's
   strength with its value, "Best" the same and "New best", titled "Higher is better"; Play it again: the same score,
   the best kept, no New best; `GET /scenarios` gives the best.
-- **strip**: a copy of puzzle 03 with its eight hand slots made places in the draw deck: the slots strip is in the
-  person's own support row after its fourteen cards (half a card's width off the last one where it shares its line),
-  headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"); it covers no card and no slot of it is
-  covered, it stays inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's
-  slot instead, it is headed "Additional Cards" and that slot says "Discard".
+- **strip**: a copy of puzzle 03 with its eight hand slots renamed `tale1` to `tale8` and made places in the draw deck
+  (named so that nothing reads as a hand's slot: a slot in the person's own hand is always drawn in the hand's row):
+  the slots strip is in the person's own support row after its fourteen cards (half a card's width off the last one
+  where it shares its line), headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"). Its heading
+  lies on the row's top border (where the row's cards are centred well below it, between the border and the slots; in
+  a later line of a wrapped row, at the head of that line, the slots under it 9px smaller) and over no card or slot of any row; its slots are as high as the row's cards (within 2px); it covers no card, nothing of it is covered, it stays
+  inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's slot instead, it is
+  headed "Additional Cards" and that slot says "Discard".
+- **strip-row**: the same copy with `options.additionalCards: minions`, then `opponentSupport`: the strip is in the
+  minions' row after the Cave Troll, then in the opponent's support row (empty, and the table's top row), and in no
+  other row, measured as in **strip** (in the top row, whose border has only the page's edge above it, the heading
+  comes down into the row and the slots are 4px smaller than the row's cards would be).
+- **piles**: a copy of puzzle 10 with `openPiles: opp.hand, self.deck`, `forbid: shuffle, reveal`, a card in the
+  opponent's hand, two in the solver's draw deck and a slot of the deck's 2nd place: held, the opponent's hand's counter
+  and the solver's deck's are links and open windows from the server's list (`data-source=board`, no open spots), the
+  hand showing its card and the deck its two cards with the slot between them; the opponent's deck does not open.
+  Filled and Submitted, both open again in the game built with the picks, the deck with the chosen card 2nd, and
+  looking has ended nothing.
 - **watch**: another player watches puzzle 10 held for its cards (`watching.mjs`, see "Watching a scripted game"):
   its status in the hall says "Choosing cards"; the player fills both slots and submits, and the spectator is taken
   along to the game built with them (Parapet and Aldor on its table).
@@ -742,8 +762,8 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
 - **opponent-assign**: the opponent's assignment, made in the tab (a minion to a character), is written as `assign(…)`.
 - **picking**: Pick on the table from a message's anchor fields: the crosshair, the notice, the box and label round
   what the pointer is on; a click takes it (and a part of the card); Escape and a click in the panel take nothing;
-  `+ Pick` adds a card under another, a site, a row, a pile, the twilight pool and a button to the outlines, each then
-  drawn round where it was picked.
+  `+ Pick` adds a card under another, a site, a row, a pile, the twilight pool, a decision's button and the menu's
+  Start again (`ui:menu:startAgain`) to the outlines, each then drawn round where it was picked.
 - **start-late**: where the story starts set in the Board tab (site 3, the maneuver phase, twilight 4): a fresh game
   with three sites on the table's path, both markers, the pool and the phase; `startAt` in the file's text; the same
   once the page loads again.
@@ -805,8 +825,11 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
   force at once and carried by a step; Archer to the setup: `setup.modifiers` in the file, its chip after a reload,
   and its × taking it out again.
 - **puzzle-rules** (`author/puzzles.mjs`, Decipher's puzzle 10 as the draft): "no revealing" ticked (`rules.forbid`)
-  and a pool typed, with its count beside it; a pool the server refuses: its words beside the field, what was typed
-  kept, the draft as it was; after a reload.
+  and a pool typed, with its count beside it; "Additional cards" (`options.additionalCards`) the support area until
+  the minions are chosen, then in the server's draft and the file's text; "Player sees" (`options.openPiles`) nothing
+  ticked until the opponent's hand and then the draw deck are, then `self.deck, opp.hand` in the server's draft and the
+  file's text; a pool the server refuses: its words beside the field, what was typed kept, the draft as it was; after a
+  reload, each as it was left.
 - **puzzle-slots**: a slot's label, bound (its count) and tokens changed in the Board tab; a slot added with the
   solution's card for it found by name, the file's text with all of it, the same after a reload; the slot taken out
   of the slots and the solution after the page's question.

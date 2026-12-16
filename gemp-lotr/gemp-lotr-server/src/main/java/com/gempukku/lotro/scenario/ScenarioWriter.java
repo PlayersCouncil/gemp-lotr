@@ -106,6 +106,14 @@ public final class ScenarioWriter {
             options.add("undo", def.undo ? "on" : "off");
         if (def.otherSeat != null)
             options.add("otherSeat", lower(def.otherSeat));
+        if (def.additionalCards != null)
+            options.add("additionalCards", def.additionalCards.written);
+        if (!def.openPiles.isEmpty()) {
+            List<String> piles = new ArrayList<>();
+            for (ScenarioDefinition.OpenPile pile : def.openPiles)
+                piles.add(pile.written);
+            options.add("openPiles", String.join(", ", piles));
+        }
         if (!options.isEmpty())
             root.add("options", options);
 

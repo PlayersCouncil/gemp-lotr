@@ -54,6 +54,8 @@ const PUZZLES = {
   8: '08-ambush-of-the-southrons.hjson',
   3: '03-like-this-would-happen-2b.hjson',
 };
+/** What the page says under a puzzle's objective while its slots are filled (ScenarioGuide's SUBMIT_LINE). */
+const SUBMIT_LINE = 'Click Submit to check your answer.';
 const PARAPET = '5_87';
 const ARMORY = '5_79';
 const ALDOR = '4_262';
@@ -119,6 +121,9 @@ const ui = {
   bubbleCount: 'section.gd-scenario-bubble .gd-scenario-bubble__count',
   bubbleNext: 'section.gd-scenario-bubble button[data-scenario="next"]',
   briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
+  parked: 'section.gd-scenario-parked',
+  parkedFold: 'section.gd-scenario-parked button.gd-scenario-parked__fold',
+  bubbleSubmit: 'section.gd-scenario-bubble .gd-scenario-bubble__submit',
   author: 'gd-game-author',
   authorTab: (name) => `gd-game-author [data-tab="${name}"]`,
   authorSlot: (id) => `gd-game-author .gd-author-slot[data-slot="${id}"]`,
@@ -164,6 +169,111 @@ async function bring(table, number, name, edit = (text) => text) {
     60000,
   );
   return full;
+}
+
+/**
+ * Puzzle 03's text with its eight hand slots renamed tale1..tale8 everywhere (the slots, the solutions' picks, the
+ * steps) and made places in the draw deck, the 1st to the 8th; with `last`, the eighth goes there instead.
+ */
+const taleSlots = (last) => (text) => {
+  let changed = text.replace(/\bhand([1-8])\b/g, 'tale$1');
+  for (let n = 1; n <= 8; n++) {
+    const zone =
+      n === 8 && last
+        ? `{\n\t\t\tzone: ${last}\n\t\t\tlabel: a tale\n\t\t}`
+        : `{\n\t\t\tzone: deck\n\t\t\tposition: ${n}\n\t\t\tlabel: a tale\n\t\t}`;
+    changed = changed.replace(`\t\ttale${n}: hand\n`, `\t\ttale${n}: ${zone}\n`);
+  }
+  if (/\btale\d: hand\b/.test(changed))
+    throw new Error("puzzle 03's hand slots are no longer written as `hand1: hand`");
+  return changed;
+};
+
+/**
+ * The slots strip in a row of the table (`data-row`), measured: its heading lies on the row's top border when the
+ * strip is in the row's first line of cards (the border's line runs behind it; where the row's cards are centred well
+ * below the border, between the border and the slots), else at the head of
+ * its line, below the cards before it; it covers no card and no slot (a point in each is the card's or the slot's own),
+ * nor is covered; the strip is inside the row and the window and lies over none of the row's cards; its slots are as
+ * high as the row's cards (a row with none: as its fit would have them), within 2px (in a later line, 9px less, under the heading; in the top row, which has only
+ * the page's edge above it, 4px less), each in reach. Answers
+ * the row's cards, the strip's slots and the row's last card, as boxes.
+ */
+async function stripInRow(page, rowName, problems) {
+  const geometry = await page.locator(`[data-row="${rowName}"]`).evaluate((row) => {
+    const box = (element) => element.getBoundingClientRect().toJSON();
+    const reached = (element) => {
+      const at = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+      return element === hit || element.contains(hit);
+    };
+    const host = row.querySelector('gd-puzzle-strip');
+    const heading = host.querySelector('.gd-puzzle-strip__heading');
+    const cards = [
+      ...document.querySelectorAll(
+        '.gd-game__table .gd-game-stack:not([data-puzzle-strip]) button.gd-card, .gd-game__table .gd-game-stack[data-puzzle-slot] .gd-puzzle-slot__face > button',
+      ),
+    ];
+    const own = (element) => row.contains(element) && !host.contains(element);
+    return {
+      row: box(row),
+      line: Number(getComputedStyle(host.closest('.gd-game-stack')).getPropertyValue('--gd-card-line') || 0),
+      // (the height the row's fit gives its cards, for a row with none)
+      fitted: parseFloat(
+        getComputedStyle(row.querySelector('.gd-game-cards__box')).getPropertyValue('--gd-card-height'),
+      ),
+      // (the space the row's cards are centred in, above them)
+      offset:
+        parseFloat(getComputedStyle(row.querySelector('.gd-game-cards__box')).getPropertyValue('--gd-card-offset')) ||
+        0,
+      cards: cards.filter(own).map((card) => ({ ...box(card), reached: reached(card) })),
+      // (the cards of every row, and the slots of the rows, for what the heading may cover)
+      everyCard: cards.map(box),
+      strip: box(host),
+      heading: { ...box(heading), reached: reached(heading) },
+      slots: [...host.querySelectorAll('.gd-puzzle-slot__face > button')].map((button) => ({
+        ...box(button),
+        reached: reached(button),
+      })),
+    };
+  });
+  const { row, line, fitted, offset, cards, everyCard, strip, heading, slots } = geometry;
+  const overlaps = (a, b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
+  const where = (one) => `${Math.round(one.x)},${Math.round(one.y)} ${Math.round(one.width)}x${Math.round(one.height)}`;
+  if (cards.some((card) => overlaps(card, strip))) problems.push(`the strip in ${rowName} lies over one of its cards`);
+  if (cards.some((card) => !card.reached)) problems.push(`a card of ${rowName} is covered`);
+  const inside = (a) => a.x >= row.x - 1 && a.right <= row.right + 1 && a.y >= row.y - 1 && a.bottom <= row.bottom + 1;
+  if (!inside(strip)) problems.push(`the strip ${where(strip)} is not inside its row ${rowName} ${where(row)}`);
+  if (strip.right > (await page.evaluate(() => innerWidth)))
+    problems.push(`the strip in ${rowName} runs off the window`);
+  if (slots.some((slot) => !slot.reached)) problems.push(`a slot in the strip in ${rowName} is covered`);
+  if (!heading.reached) problems.push(`the strip's heading in ${rowName} is covered`);
+  if (heading.y < 0) problems.push(`the strip's heading in ${rowName} runs off the top of the window`);
+  if ([...everyCard, ...slots].some((card) => overlaps(card, heading)))
+    problems.push(`the strip's heading ${where(heading)} in ${rowName} lies over a card or a slot`);
+  if (line === 0 && offset > 15) {
+    // (cards centred well below the row's border: the box stays around its slots, its heading in the room above them)
+    if (heading.y < row.y - 1 || heading.bottom > Math.min(...slots.map((slot) => slot.y)) + 1)
+      problems.push(`the strip's heading ${where(heading)} in ${rowName} is not between its top border and its slots`);
+  } else if (line === 0) {
+    if (!(heading.y < row.y && heading.bottom > row.y + 1))
+      problems.push(
+        `the strip's heading ${where(heading)} is not on the top border of ${rowName} (at ${Math.round(row.y)})`,
+      );
+  } else if (heading.y < strip.y - 4)
+    problems.push(`the strip's heading in ${rowName}, in its line ${line}, reaches above it`);
+  // (the tallest: a card stacked under another lies on its side)
+  const cardHeight = cards.length > 0 ? Math.max(...cards.map((card) => card.height)) : Math.floor(fitted) || null;
+  if (cardHeight !== null) {
+    const top = rowName === 'support-opponent';
+    const expected = line === 0 ? cardHeight - (top ? 4 : 0) : cardHeight - 9;
+    const off = slots.filter((slot) => Math.abs(slot.height - expected) > 2);
+    if (off.length > 0)
+      problems.push(
+        `the strip's slots in ${rowName} are ${Math.round(off[0].height)}px high beside its cards' ${Math.round(cardHeight)}px (line ${line})`,
+      );
+  }
+  return { cards, slots, last: cards.filter((card) => card.y < strip.bottom).at(-1) ?? cards.at(-1) };
 }
 
 /** The person's page on a puzzle, and what went wrong on it by itself. */
@@ -437,6 +547,127 @@ async function bubbleSays(page) {
   return `${title}${count ? ` (${count.replace(/\s+/g, ' ')})` : ''}`;
 }
 
+/**
+ * The parked note as the page shows it: null when it is not in the page; else whether it is hidden, folded and
+ * placed, its heading and words, and every card, slot, button or counter of the page it lies over.
+ */
+async function parkedNote(page) {
+  return page.evaluate((selector) => {
+    const note = document.querySelector(selector);
+    if (!note) return null;
+    const box = note.getBoundingClientRect();
+    const over = [
+      ...document.querySelectorAll(
+        'gemp-game [data-card-id], gd-puzzle-slot, .gd-puzzle-strip, button, a[href], [data-stat], gd-game-alert',
+      ),
+    ]
+      .filter((element) => !note.contains(element))
+      .filter((element) => {
+        const its = element.getBoundingClientRect();
+        return (
+          its.width > 0 &&
+          its.height > 0 &&
+          its.left < box.right &&
+          its.right > box.left &&
+          its.top < box.bottom &&
+          its.bottom > box.top
+        );
+      })
+      .map((element) => element.getAttribute('data-card-id') ?? element.getAttribute('data-slot') ?? element.tagName);
+    // (what it points at: under its arrow's tip, or at the far end of its line)
+    const arrow = note.querySelector('.gd-scenario-parked__arrow')?.getBoundingClientRect();
+    const line = document.querySelector('svg.gd-scenario-parked__pointer line');
+    const tip = arrow
+      ? { x: arrow.left + arrow.width / 2, y: arrow.top + 2 }
+      : line
+        ? { x: Number(line.getAttribute('x2')), y: Number(line.getAttribute('y2')) }
+        : null;
+    const submit = document.querySelector('gd-puzzle-bar button[data-puzzle-bar="submit"]')?.getBoundingClientRect();
+    const near = (rect, point) =>
+      !!rect &&
+      !!point &&
+      point.x >= rect.left - 2 &&
+      point.x <= rect.right + 2 &&
+      point.y >= rect.top - 16 &&
+      point.y <= rect.bottom + 16;
+    return {
+      pointer: arrow ? 'arrow' : line ? 'line' : null,
+      atSubmit: near(submit, tip),
+      hidden: note.hidden,
+      folded: note.hasAttribute('data-folded'),
+      placed: note.hasAttribute('data-placed'),
+      title: note.querySelector('.gd-scenario-parked__title')?.textContent?.trim() ?? '',
+      body: note.querySelector('.gd-scenario-parked__body')?.textContent?.trim() ?? null,
+      foot: note.querySelector('.gd-scenario-parked__foot')?.textContent?.trim() ?? null,
+      box: { left: box.left, top: box.top, width: box.width, height: box.height },
+      over,
+    };
+  }, ui.parked);
+}
+
+/**
+ * The parked note is up, placed, and lies over nothing; where `title` is given, headed so. Answers what parkedNote
+ * read, or null.
+ */
+async function expectParked(page, problems, where, title = null) {
+  const note = await until(async () => {
+    const read = await parkedNote(page);
+    return read?.placed && !read.hidden ? read : null;
+  }, `the parked note ${where}`).catch(() => null);
+  if (!note) {
+    problems.push(`no parked note ${where}`);
+    return null;
+  }
+  if (title !== null && note.title !== title) problems.push(`the parked note ${where} is headed "${note.title}"`);
+  if (note.over.length > 0) problems.push(`the parked note ${where} lies over ${note.over.join(', ')}`);
+  return note;
+}
+
+/**
+ * Nothing under the parked note is out of reach: put over a slot of the table, the slot is what is at the middle of
+ * its words (the note lets the pointer through), and a click there opens the slot's chooser; the note gives way to
+ * the chooser and is back, out of the way again, once it closes.
+ */
+async function clickThroughParked(page, problems, slot) {
+  const at = await page.evaluate(
+    ({ note, slot }) => {
+      const parked = document.querySelector(note);
+      const target = document.querySelector(slot)?.getBoundingClientRect();
+      const body = parked?.querySelector('.gd-scenario-parked__body');
+      if (!parked || !target || !body) return null;
+      // (its words over the slot's middle)
+      const words = body.getBoundingClientRect();
+      const left =
+        parked.getBoundingClientRect().left + (target.left + target.width / 2 - (words.left + words.width / 2));
+      const top =
+        parked.getBoundingClientRect().top + (target.top + target.height / 2 - (words.top + words.height / 2));
+      parked.style.setProperty('--gd-left', `${left}px`);
+      parked.style.setProperty('--gd-top', `${top}px`);
+      const x = target.left + target.width / 2;
+      const y = target.top + target.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, onNote: !!hit?.closest('section.gd-scenario-parked'), onSlot: !!hit?.closest('gd-puzzle-slot') };
+    },
+    { note: ui.parked, slot: `${ui.slot(slot)} > .gd-puzzle-slot__face` },
+  );
+  if (!at) {
+    problems.push('the parked note could not be put over a slot');
+    return;
+  }
+  if (at.onNote || !at.onSlot) problems.push(`a slot under the parked note's words is not what is clicked there`);
+  await page.mouse.click(at.x, at.y);
+  await page
+    .locator(ui.chooser)
+    .waitFor({ timeout: 5000 })
+    .catch(() => problems.push("a click through the parked note opened no slot's chooser"));
+  await sleep(400);
+  const during = await parkedNote(page);
+  if (during && !during.hidden) problems.push("the parked note did not give way to the slot's chooser");
+  await page.keyboard.press('Escape');
+  await until(async () => (await page.locator(ui.chooser).count()) === 0, 'the chooser closed');
+  await expectParked(page, problems, 'after the chooser closed');
+}
+
 const CHECKS = {
   /**
    * Puzzle 10 with an opening: read over the held board by itself (the slots held off meanwhile), Next then Continue,
@@ -488,19 +719,49 @@ const CHECKS = {
     }, 'the objective');
     if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Continue')
       problems.push(`the last bubble's button is not Continue (${last})`);
+    // (the page says to Submit under the last message: no author writes it)
+    const said = (
+      await page
+        .locator(ui.bubbleSubmit)
+        .textContent()
+        .catch(() => null)
+    )?.trim();
+    if (said !== SUBMIT_LINE) problems.push(`the last bubble says "${said}" under its words, not the Submit line`);
     await seat.shot('briefing-last');
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone');
     if ((await page.locator(ui.barMode).textContent()).trim() !== 'Choosing') problems.push('not Choosing after it');
-    // Again from the menu
+    // The last message stays parked, out of the way, holding nothing
+    const parked = await expectParked(page, problems, 'after the opening', 'The objective');
+    if (parked && !parked.body?.startsWith('Choose the condition and the ally'))
+      problems.push(`the parked note says "${parked.body}"`);
+    if (parked && parked.foot !== SUBMIT_LINE) problems.push(`the parked note's footer is "${parked.foot}"`);
+    if (parked && (!parked.pointer || !parked.atSubmit))
+      problems.push(`the parked note points ${parked.pointer ? 'elsewhere' : 'nowhere'}, not at Submit`);
+    await seat.shot('briefing-parked');
+    await clickThroughParked(page, problems, 'condition');
+    // Again from the menu (the parked note giving way while it is read)
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while choosing');
     await seat.shot('briefing-menu');
     await page.locator(ui.briefing).click();
     const again = await until(() => bubbleSays(page), 'the opening from Briefing');
     if (!again.startsWith('Defending the Keep')) problems.push(`Briefing opened "${again}"`);
+    const underBriefing = await parkedNote(page);
+    if (underBriefing) problems.push('the parked note stayed up while Briefing was read');
     await page.locator(ui.bubbleNext).click();
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone again');
+    // Folded to a tab, and so it stays for the sitting (a reload)
+    await expectParked(page, problems, 'after Briefing');
+    await page.locator(ui.parkedFold).click();
+    const folded = await until(async () => {
+      const read = await parkedNote(page);
+      return read?.folded && read.placed ? read : null;
+    }, 'the parked note folded');
+    if (folded.body !== null || folded.foot !== null) problems.push('the folded parked note still shows its words');
+    if (folded.pointer) problems.push('the folded parked note still points at Submit');
+    if (folded.over.length > 0) problems.push(`the folded parked note lies over ${folded.over.join(', ')}`);
+    await seat.shot('briefing-parked-folded');
     // A reload is another arrival at the held puzzle
     await page.reload();
     await seat.mode('edit');
@@ -509,6 +770,10 @@ const CHECKS = {
     await page.locator(ui.bubbleNext).click();
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone after the reload');
+    const kept = await expectParked(page, problems, 'after the reload');
+    if (kept && !kept.folded) problems.push('the parked note is not folded after a reload');
+    await page.locator(ui.parkedFold).click();
+    await until(async () => (await parkedNote(page))?.body?.startsWith('Choose the condition'), 'the note unfolded');
     // Submit: the game built with the picks does not show it by itself; Briefing still reads it
     await seat.fill('condition', 'parapet', PARAPET);
     await seat.fill('ally', 'aldor', ALDOR);
@@ -518,6 +783,10 @@ const CHECKS = {
     if (after?.startsWith('Defending the Keep') || after?.startsWith('The objective'))
       problems.push(`the opening was shown again after Submit ("${after}")`);
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while playing');
+    // (the objective is still parked in the game built with the picks)
+    const inPlay = await expectParked(page, problems, 'in play', 'The objective');
+    if (inPlay && (inPlay.foot !== null || inPlay.pointer))
+      problems.push(`in play the parked note says "${inPlay.foot}" and points ${inPlay.pointer ?? 'nowhere'}`);
     await seat.shot('briefing-after-submit');
     await page.locator(ui.briefing).click();
     const playing = await until(() => bubbleSays(page), 'the opening from Briefing in play');
@@ -572,6 +841,12 @@ const CHECKS = {
     if ((await page.locator('.gd-game__table [data-mark]').count()) > 0)
       problems.push('cards are offered to be played');
     if ((await page.locator('.gd-scenario-bubble').count()) > 0) problems.push('a bubble is up');
+    // (no opening: the parked note is the Submit line alone, pointing at Submit)
+    const hint = await expectParked(page, problems, 'with no opening');
+    if (hint && (hint.body !== null || hint.foot !== SUBMIT_LINE || !hint.atSubmit))
+      problems.push(
+        `with no opening the parked note says "${hint.body}" / "${hint.foot}", at Submit: ${hint.atSubmit}`,
+      );
     // Undo is off in a puzzle (as the file leaves it)
     if ((await page.locator(ui.undoButton).count()) > 0) problems.push('the Undo button shows');
     await page.locator(ui.tab('options')).click();
@@ -993,24 +1268,18 @@ const CHECKS = {
   },
 
   /**
-   * Puzzle 03 with its eight hand slots made places in the draw deck: the slots strip in the person's own support row,
-   * after its fourteen cards (half a card's width off them where it shares their line), headed "Deck Cards", each slot
-   * saying its place; nothing covers anything, every slot is in the row and in reach, and opens its chooser. With one
-   * of them a discard's instead, the strip is headed "Additional Cards".
+   * Puzzle 03 with its eight hand slots renamed tale1..tale8 and made places in the draw deck (named so that nothing
+   * here reads as a hand's slot: a slot in the person's own hand is always the hand row's): the slots strip in the
+   * person's own support row, after its fourteen cards (half a card's width off them where it shares their line),
+   * headed "Deck Cards", each slot saying its place; its heading on the row's top border (the row's first line) or at
+   * the head of its line, over nothing; its slots as high as the row's cards (less the heading in a later line);
+   * nothing covers anything, every slot is in the row and in reach, and opens its chooser. With one of them a
+   * discard's instead, the strip is headed "Additional Cards".
    */
   async strip(table, problems) {
     const { seat } = table;
     const { page } = seat;
-    const deck = (last) => (text) => {
-      let changed = text;
-      for (let n = 1; n <= 8; n++) {
-        const zone =
-          n === 8 && last ? `{\n\t\t\tzone: ${last}\n\t\t}` : `{\n\t\t\tzone: deck\n\t\t\tposition: ${n}\n\t\t}`;
-        changed = changed.replace(`\t\thand${n}: hand\n`, `\t\thand${n}: ${zone}\n`);
-      }
-      return changed;
-    };
-    await seat.open(await bring(table, 3, 'strip', deck(null)));
+    await seat.open(await bring(table, 3, 'strip', taleSlots(null)));
     await seat.shot('deck-cards');
     const strip = page.locator(`[data-row="support-player"] .gd-game-stack[data-puzzle-strip] ${ui.strip}`);
     if ((await strip.count()) !== 1) throw new Error('no slots strip in the support row');
@@ -1021,52 +1290,156 @@ const CHECKS = {
       .evaluateAll((slots) =>
         slots.map((slot) => `${slot.dataset.slot}:${slot.querySelector('.gd-puzzle-slot__place')?.textContent.trim()}`),
       );
-    const expected = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'].map((n, i) => `hand${i + 1}:Deck, ${n}`);
+    const expected = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'].map((n, i) => `tale${i + 1}:Deck, ${n}`);
     if (places.join() !== expected.join()) problems.push(`the strip holds ${places.join(', ')}`);
-    // Where it is: after the row's cards, never over one, inside the row and the window
-    const geometry = await page.locator('[data-row="support-player"]').evaluate((row) => {
-      const box = (element) => element.getBoundingClientRect().toJSON();
-      const cards = [...row.querySelectorAll('.gd-game-stack:not([data-puzzle-strip]) button.gd-card')].map(box);
-      return {
-        row: box(row),
-        cards,
-        strip: box(row.querySelector('gd-puzzle-strip')),
-        slots: [...row.querySelectorAll('gd-puzzle-strip .gd-puzzle-slot__face > button')].map((button) => {
-          const at = button.getBoundingClientRect();
-          const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
-          return { ...box(button), reached: button.contains(hit) || button === hit };
-        }),
-      };
-    });
-    const { row, cards, strip: box, slots } = geometry;
-    const overlaps = (a, b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
+    const { cards, slots, last } = await stripInRow(page, 'support-player', problems);
     if (cards.length !== 14) problems.push(`the support row has ${cards.length} cards, not 14`);
-    if (cards.some((card) => overlaps(card, box))) problems.push('the strip lies over a support card');
-    const inside = (a) =>
-      a.x >= row.x - 1 && a.right <= row.right + 1 && a.y >= row.y - 1 && a.bottom <= row.bottom + 1;
-    if (!inside(box)) problems.push(`the strip ${JSON.stringify(box)} is not inside its row ${JSON.stringify(row)}`);
-    if (box.right > (await page.evaluate(() => innerWidth))) problems.push('the strip runs off the window');
-    if (slots.some((slot) => !slot.reached)) problems.push('a slot in the strip is covered');
-    const last = cards.at(-1);
-    const width = last ? last.right - last.x : 0;
     // (on the last card's line: half a card's width after it)
+    const width = last ? last.right - last.x : 0;
+    const box = await page
+      .locator('[data-row="support-player"] gd-puzzle-strip')
+      .evaluate((host) => host.getBoundingClientRect().toJSON());
     if (last && box.y < last.bottom - 1) {
       const gap = box.x - last.right;
       if (gap < width * 0.4 || gap > width * 0.6 + 5)
         problems.push(`the strip stands ${Math.round(gap)}px off the last card (${Math.round(width)}px wide)`);
     } else if (last && box.y < last.y) problems.push('the strip is above the last support card');
-    await seat.chooser('hand3');
-    if ((await page.locator(ui.chooser).getAttribute('data-slot')) !== 'hand3')
+    await seat.chooser('tale3');
+    if ((await page.locator(ui.chooser).getAttribute('data-slot')) !== 'tale3')
       problems.push("the strip's slot did not open its chooser");
     await page.keyboard.press('Escape');
     table.note = `${slots.length} slots ${Math.round(slots[0]?.height ?? 0)}px high beside ${cards.length} cards ${Math.round(last ? last.bottom - last.y : 0)}px high`;
     // One a discard's: "Additional Cards"
-    await seat.open(await bring(table, 3, 'strip-discard', deck('discard')));
+    await seat.open(await bring(table, 3, 'strip-discard', taleSlots('discard')));
     const mixed = (await page.locator(`${ui.strip} .gd-puzzle-strip__heading`).textContent())?.trim();
     if (mixed !== 'Additional Cards') problems.push(`with a discard's slot the strip is headed "${mixed}"`);
-    const place = (await page.locator(`${ui.strip} ${ui.slot('hand8')} .gd-puzzle-slot__place`).textContent())?.trim();
+    const place = (await page.locator(`${ui.strip} ${ui.slot('tale8')} .gd-puzzle-slot__place`).textContent())?.trim();
     if (place !== 'Discard') problems.push(`the discard's slot says "${place}"`);
     await seat.shot('additional-cards');
+  },
+
+  /**
+   * The same copy of puzzle 03 with `options.additionalCards` naming another row: the minions' (with the Cave Troll in
+   * it), then the opponent's support area (empty, and the top row of the table). The strip is in that row and in no
+   * other, after its cards, measured as in "strip".
+   */
+  async 'strip-row'(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    for (const [option, row, shot] of [
+      ['minions', 'shadow', 'minions'],
+      ['opponentSupport', 'support-opponent', 'opponent-support'],
+    ]) {
+      const withRow = (text) =>
+        taleSlots(null)(text).replace(/^\toptions: \{\n/m, `\toptions: {\n\t\tadditionalCards: ${option}\n`);
+      await seat.open(await bring(table, 3, `strip-${shot}`, withRow));
+      await seat.shot(shot);
+      const rows = await page
+        .locator(ui.strip)
+        .evaluateAll((strips) => strips.map((strip) => strip.closest('[data-row]')?.getAttribute('data-row')));
+      if (rows.join() !== row) {
+        problems.push(`with additionalCards: ${option} the strip is in ${rows.join(', ') || 'no row'}`);
+        continue;
+      }
+      if ((await page.locator(`[data-row="${row}"] ${ui.strip} ${ui.slots}`).count()) !== 8)
+        problems.push(`the strip in ${row} has not the eight slots`);
+      const { cards, slots } = await stripInRow(page, row, problems);
+      if (row === 'shadow' && cards.length !== 1) problems.push(`the minions' row has ${cards.length} cards, not 1`);
+      if (row === 'support-opponent' && cards.length !== 0)
+        problems.push(`the opponent's support row has ${cards.length} cards`);
+      table.note = `${table.note ?? ''} ${row}: slots ${Math.round(slots[0]?.height ?? 0)}px`.trim();
+    }
+  },
+
+  /**
+   * A copy of puzzle 10 that lets the solver look in the opponent's hand and their own draw deck (`openPiles`), with a
+   * slot of a place in that deck and `forbid: shuffle, reveal`: both open from their counters while it is held (the
+   * deck with the slot where its card will go) and again in the game built with the picks, which looking ends neither
+   * by a shuffle nor by a reveal; the opponent's draw deck stays shut.
+   */
+  async piles(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const id = await bring(table, 10, 'piles', (text) =>
+      text
+        .replace(/^\toptions: \{\n/m, '\toptions: {\n\t\topenPiles: opp.hand, self.deck\n')
+        .replace(/^\t\tforbid: shuffle$/m, '\t\tforbid: shuffle, reveal')
+        .replace(/^(\t\t\tengine: 5_60\n)/m, '$1\t\t\tscout: 1_191\n')
+        .replace(/^(\t\t\tpahs2: 1_308\n)/m, '$1\t\t\tdeckTop: 1_311\n\t\t\tdeckLast: 1_314\n')
+        .replace(/^(\t\t\thand: pahs1, pahs2, lemenya, twilightWorld\n)/m, '$1\t\t\tdeck: deckTop, deckLast\n')
+        .replace(/^(\t\t\tminions: troop1, troop2, troop3\n)/m, '$1\t\t\thand: scout\n')
+        .replace(
+          /^\tslots: \{\n/m,
+          '\tslots: {\n\t\tdeep: {\n\t\t\tzone: deck\n\t\t\tposition: 2\n\t\t\tlabel: a card for the deck\n\t\t}\n',
+        )
+        // (the published solution fills it too: a solution names a card for every slot)
+        .replace(/^(\t\t\t\tally: 4_262\n)/m, '$1\t\t\t\tdeep: 1_308\n'),
+    );
+    await seat.open(id);
+    const opponentsHand = '[data-stat^="hand"][data-pile="hand"]';
+    const ownDeck = '[data-stat^="deck"][data-pile="deck"]';
+    const pileWindow = (pile) => `dialog[open][data-dialog="pile"] .gd-game-pile[data-pile="${pile}"]`;
+    /** The pile's window opened from its counter: what it shows, in order (a card's blueprint, a slot's id). */
+    const look = async (counter, pile) => {
+      if ((await page.locator(counter).count()) !== 1) {
+        problems.push(`no counter opens ${pile} (${counter})`);
+        return null;
+      }
+      if ((await page.locator(counter).getAttribute('data-link')) === null)
+        problems.push(`the counter of ${pile} is not a link`);
+      await page.locator(counter).click();
+      await page.locator(pileWindow(pile)).waitFor({ timeout: 5000 });
+      const shown = await until(async () => {
+        const items = await page
+          .locator(`${pileWindow(pile)} > *`)
+          .evaluateAll((all) =>
+            all.map(
+              (item) =>
+                item.getAttribute('data-blueprint-id') ??
+                item.querySelector('.gd-puzzle-slot')?.getAttribute('data-slot') ??
+                item.tagName.toLowerCase(),
+            ),
+          );
+        return items.length > 0 ? items : null;
+      }, `the cards of ${pile}`);
+      if ((await page.locator(`${pileWindow(pile)}`).getAttribute('data-source')) !== 'board')
+        problems.push(`${pile} is not shown from the server's list`);
+      if ((await page.locator(`${pileWindow(pile)} gd-open-spot`).count()) > 0)
+        problems.push(`${pile} can be added to`);
+      return shown;
+    };
+    const close = async () => {
+      // (the last opened is in front)
+      for (const button of (await page.locator('dialog[open][data-dialog="pile"] .gd-dialog__close').all()).reverse())
+        await button.click();
+      await until(
+        async () => (await page.locator('dialog[open][data-dialog="pile"]').count()) === 0,
+        'the windows shut',
+      );
+    };
+    // Held: the opponent's hand, and the deck with its slot where its card will go
+    const held = await look(opponentsHand, 'hand');
+    if (held && held.join() !== '1_191') problems.push(`held, the opponent's hand shows ${held.join()}`);
+    const deck = await look(ownDeck, 'deck');
+    if (deck && deck.join() !== '1_311,deep,1_314') problems.push(`held, the draw deck shows ${deck.join()}`);
+    await seat.shot('piles-held');
+    await close();
+    if ((await page.locator('[data-stat^="deck"][data-pile]').count()) !== 1)
+      problems.push("the opponent's draw deck opens too");
+    // In play, the same piles, the deck's card in its place; nothing forbidden has happened
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.fill('deep', 'power according', '1_308');
+    await seat.submit();
+    const playing = await look(opponentsHand, 'hand');
+    if (playing && playing.join() !== '1_191') problems.push(`in play, the opponent's hand shows ${playing.join()}`);
+    const played = await look(ownDeck, 'deck');
+    if (played && played.join() !== '1_311,1_308,1_314') problems.push(`in play, the draw deck shows ${played.join()}`);
+    await seat.shot('piles-play');
+    await close();
+    await sleep(1000);
+    if ((await page.locator(ui.panel).count()) > 0) problems.push('looking ended the game');
+    if ((await page.locator(ui.bar).getAttribute('data-mode')) !== 'play') problems.push('the game is not in play');
   },
 
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */

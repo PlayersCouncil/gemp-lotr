@@ -20,6 +20,9 @@ import java.util.Set;
  *                                                    window is open, ui:cardInfo the card information window
  *     ui:site:<n>                                    one site on the adventure path
  *     ui:button:<pass|done|reset>                    a decision button
+ *     ui:menu:<submit|briefing|startAgain|changeCards>   a control of the scenario's menu: a puzzle's Submit (while
+ *                                                    its slots are filled), Briefing (a scenario with an opening),
+ *                                                    Start again, a puzzle's Change cards (in play)
  *     ui:skirmish:<selfStrength|oppStrength>         a total in the skirmish box: the person's side, the other side
  *     ui:skirmish:<selfDamage|oppDamage>             the damage bonus beside it (shown while there is one)
  *                                                    (fpStrength and shadowStrength, as once written, are read as
@@ -39,6 +42,8 @@ public final class Anchors {
     /** Parts of a card that are things lying on it, not things printed on it. */
     private static final Set<String> TOKENS = Set.of("wounds");
     private static final Set<String> PILES = Set.of("deck", "discard", "deadpile", "adventuredeck", "removed", "hand");
+    /** The controls of the scenario's menu an anchor can name (ui:menu:<name>), as they are written. */
+    public static final List<String> MENU = List.of("submit", "briefing", "startAgain", "changeCards");
 
     public static void check(ScenarioDefinition def, String anchor, String context) throws ScenarioFormatException {
         String[] parts = anchor.trim().split(":");
@@ -75,6 +80,12 @@ public final class Anchors {
                         expectParts(parts, 3, anchor, context);
                         if (!List.of("pass", "done", "reset").contains(parts[2].toLowerCase(Locale.ROOT)))
                             throw bad(anchor, context);
+                    }
+                    case "menu" -> {
+                        expectParts(parts, 3, anchor, context);
+                        if (menuControl(anchor) == null)
+                            throw new ScenarioFormatException(context + ": '" + anchor + "' is not a control of the scenario's menu.  "
+                                    + "They are ui:menu:" + String.join(", ui:menu:", MENU));
                     }
                     case "assignment" -> {
                         expectParts(parts, 3, anchor, context);
@@ -116,6 +127,20 @@ public final class Anchors {
     }
 
     /**
+     * @return The control of the scenario's menu an anchor names (one of MENU, as written there), or null if it names
+     * none.
+     */
+    public static String menuControl(String anchor) {
+        String[] parts = anchor.trim().split(":");
+        if (parts.length != 3 || !parts[0].trim().equalsIgnoreCase("ui") || !parts[1].trim().equalsIgnoreCase("menu"))
+            return null;
+        for (String control : MENU)
+            if (control.equalsIgnoreCase(parts[2].trim()))
+                return control;
+        return null;
+    }
+
+    /**
      * @return The part of a card an anchor refers to, if it is something printed on the card ("strength"); null if
      * the anchor is not about part of a card, or is about what lies on it ("wounds").
      */
@@ -141,6 +166,7 @@ public final class Anchors {
 
     private static ScenarioFormatException bad(String anchor, String context) {
         return new ScenarioFormatException(context + ": '" + anchor + "' is not an anchor.  Anchors look like card:<alias>, "
-                + "zone:self.hand, zone:minions, pile:opp.deck, ui:twilightPool, ui:site:3, ui:button:pass, ui:assignment:<alias>");
+                + "zone:self.hand, zone:minions, pile:opp.deck, ui:twilightPool, ui:site:3, ui:button:pass, ui:menu:submit, "
+                + "ui:assignment:<alias>");
     }
 }

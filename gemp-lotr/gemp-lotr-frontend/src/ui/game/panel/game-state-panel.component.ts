@@ -4,7 +4,8 @@ import { displayName, namingOf } from '../../../core/game/scenario/scenario-stat
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { handRevealed, PileName } from '../../../core/game/table/game-table';
 import { GameViewState } from '../../../core/game/session/game-view-state';
-import { sandboxPileAccess } from '../../../core/game/table-edit/edit-piles';
+import { openPileAccess, sandboxPileAccess } from '../../../core/game/table-edit/edit-piles';
+import { OpenPiles } from '../../../core/game/table-edit/open-piles.service';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { CounterEditComponent } from '../table-edit/counter-edit.component';
 import { clockText } from './game-clock';
@@ -53,7 +54,9 @@ const shown = (value: number | null | undefined) => (value === null || value ===
  * `[data-stats-toggle]`; then `[data-game]` twilight, phase, initiative, ruleof4 and the decision's `[data-clock]`.
  *
  * In a sandbox every pile of both players opens (the hidden ones with its `piles` tool): their counters have
- * `data-link` (underlined), the hand's opens `data-pile=hand`. While it is edited with its `counters` tool, the
+ * `data-link` (underlined), the hand's opens `data-pile=hand`. A scripted game that lets the person look in some of
+ * its hidden piles (`options.openPiles`: OpenPiles) opens those too, from the person's page alone, its counters
+ * likewise links. While it is edited with its `counters` tool, the
  * twilight pool and the threats of the player whose turn it is are `gd-edit-counter`s, and `[data-game=burdens]`
  * shows the burdens (one too). The counts and the threats are the game's own stats also while it is edited (the
  * server sends them after every edit).
@@ -244,6 +247,8 @@ export class GameStatePanelComponent {
   /** A sandbox: every pile opens; edited, its counters change here. */
   protected readonly edit = inject(TableEdit);
   protected readonly counters = computed(() => this.edit.may('counters'));
+  /** The hidden piles a scripted game lets the person look in (none for anybody watching). */
+  private readonly openPiles = inject(OpenPiles).open;
   /** The players whose other piles are shown: kept with the game, so a reload shows them again. */
   protected readonly open = computed<ReadonlySet<number>>(() => new Set(this.view.openPiles()));
 
@@ -258,6 +263,9 @@ export class GameStatePanelComponent {
       const sandbox = this.edit.level() === 'sandbox';
       const access = sandboxPileAccess(own, this.edit.tools().includes('piles'));
       const revealed = handRevealed(model, name);
+      // (outside a sandbox, the hidden piles the scripted game lets the person look in)
+      const opened = sandbox || model.spectator ? null : openPileAccess(own, this.openPiles());
+      const opens = opened !== null && (opened.deck || opened.hand || opened.adventureDeck);
       return {
         index,
         name,
@@ -279,14 +287,22 @@ export class GameStatePanelComponent {
           ? { ...access, deck: access.deck || (own && model.ended) }
           : {
               // One's own deck, once the game has ended
-              deck: own && model.ended,
+              deck: (own && model.ended) || !!opened?.deck,
               discard: model.discardPublic || own,
               dead: true,
-              adventureDeck: own,
+              adventureDeck: own || !!opened?.adventureDeck,
               removed: true,
             },
-        handPile: sandbox ? (access.hand || revealed ? 'hand' : null) : revealed ? 'revealedHand' : null,
-        link: sandbox,
+        handPile: sandbox
+          ? access.hand || revealed
+            ? 'hand'
+            : null
+          : opened?.hand
+            ? 'hand'
+            : revealed
+              ? 'revealedHand'
+              : null,
+        link: sandbox || opens,
         threatsEdit: this.counters() && name === model.currentPlayer,
       };
     });

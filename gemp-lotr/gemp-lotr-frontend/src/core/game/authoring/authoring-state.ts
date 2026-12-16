@@ -152,6 +152,16 @@ export interface DraftOptions {
   tools?: string | false;
   /** Who plays a sandbox's other seat: bot, person (absent: the script). */
   otherSeat?: string;
+  /**
+   * The row of the table that shows a puzzle's slots with no place on it: characters, hand, minions, opponentSupport,
+   * opponentCharacters (absent: support, the solver's own support area).
+   */
+  additionalCards?: string;
+  /**
+   * The hidden piles the person may look in: self.deck, opp.deck, opp.hand, opp.adventureDeck, as one text
+   * ("self.deck, opp.hand") or a list (absent: none).
+   */
+  openPiles?: string | readonly string[];
 }
 
 /** Where the story starts (setup.startAt), each part left out at its default. */

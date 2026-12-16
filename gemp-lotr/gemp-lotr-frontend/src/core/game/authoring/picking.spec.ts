@@ -40,6 +40,7 @@ describe('picking', () => {
   it('lists the places and parts the scenario format names', () => {
     expect(PLACES).toContain('zone:self.hand');
     expect(PLACES).toContain('ui:button:reset');
+    expect(PLACES).toContain('ui:menu:submit');
     expect(new Set(PLACES).size).toBe(PLACES.length);
     expect(PARTS[0]).toBe('strength');
     expect(PARTS).toContain('shadowNumber');

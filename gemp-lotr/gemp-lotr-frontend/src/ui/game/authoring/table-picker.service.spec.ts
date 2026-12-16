@@ -82,6 +82,14 @@ const PAGE = `
     <button data-card-id="extra38" data-box="1310,530,60,80"></button>
   </dialog>
   <dialog class="gd-card-info" open data-box="1300,760,150,150"></dialog>
+  <nav class="gd-scenario-menu" data-box="800,950,400,24">
+    <gd-puzzle-bar>
+      <button data-puzzle-bar="submit" data-box="810,952,50,20"></button>
+      <button data-scenario-menu="restart" data-box="870,952,50,20"></button>
+      <button data-puzzle-bar="change" data-box="930,952,50,20"></button>
+    </gd-puzzle-bar>
+    <button data-scenario-menu="briefing" data-box="990,952,50,20"></button>
+  </nav>
   <gd-game-author data-box="1600,0,400,1000"><button class="in-panel" data-box="1610,10,50,20"></button></gd-game-author>
 `;
 
@@ -253,6 +261,10 @@ describe('TablePicker', () => {
     [1320, 200, 'ui:button:pass'],
     [1370, 200, 'ui:button:done'],
     [1420, 200, 'ui:button:reset'],
+    [830, 960, 'ui:menu:submit'],
+    [1010, 960, 'ui:menu:briefing'],
+    [890, 960, 'ui:menu:startAgain'],
+    [950, 960, 'ui:menu:changeCards'],
   ];
 
   it('picks the smallest thing under the pointer, and each points back where it was clicked', () => {

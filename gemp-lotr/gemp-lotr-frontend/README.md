@@ -552,6 +552,22 @@ opens it on this page, which shows the script's messages over the game. `game.ht
   Undo's button follows the game's policy (off in a puzzle unless its file says `undo: on`). The authoring panel's
   Find… beside a slot's bound and the pool opens the same search window (`BoundFinder`), whose "Use as bound" hands its
   filter on. Checked by `npm run check:game:puzzle`.
+- **Hidden piles a scripted game opens** (`OpenPiles`, `openPileAccess`, `deckWithSlots` in `edit-piles.ts`): a
+  scenario's `options.openPiles` (the info event's `openPiles`: `self.deck`, `opp.deck`, `opp.hand`,
+  `opp.adventureDeck`) lets the person look in those piles from their counters, which read as links, while a puzzle is
+  held and while its game is played: the sandbox's pile windows, read-only, their cards from `GET /scenarios/piles`
+  (the person's alone; read when a window opens and as the game moves). A held puzzle's draw deck window shows the
+  slot of each place in it still to fill where its card will go. Nobody watching is offered them.
+- **A puzzle's parked objective** (`ScenarioGuide.parked`, `parkBubble`): once a puzzle's opening has been read, its
+  last message stays on the page while the solver is at the puzzle, choosing and then playing, in a small note
+  (`section.gd-scenario-parked`) that lies over nothing the page shows (the top right under the menu where that is
+  clear, else the nearest place that is), measured again every quarter second, lets clicks through all but its head,
+  and gives way to the opening read again, a step's messages, the end, the chooser and the search window. It folds to a
+  tab, remembered for the sitting (the tab's session storage). Not kept by a tutorial, a sandbox or a draft being
+  written. While the slots are being filled the page adds "Click Submit to check your answer." under it (and under the
+  opening's last message as it is read: no author writes it), and points it at Submit: right under it with an arrow
+  where that lies over nothing, else by a line; a puzzle with slots and no opening has that line alone. The menu's
+  controls are anchors any message can point at (`ui:menu:submit`, `briefing`, `startAgain`, `changeCards`).
 
 ## Tests and the visual check
 

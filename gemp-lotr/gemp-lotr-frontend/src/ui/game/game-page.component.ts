@@ -61,6 +61,9 @@ import { lookedFrom } from '../../core/game/table-edit/table-seat';
 /** The rows of the table that can have an open spot. */
 type TableRow = 'supportOpponent' | 'charactersOpponent' | 'minions' | 'charactersPlayer' | 'supportPlayer' | 'hand';
 
+/** No slots (one list, so that a row without the slots strip is given the same one each time). */
+const NO_SLOTS: readonly FilledSlot[] = [];
+
 /** The cookie the game page remembers its hover zoom setting in (the legacy game page's). */
 export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
 
@@ -159,6 +162,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [stacks]="table().supportOpponent"
             [spot]="spots()?.supportOpponent ?? null"
             [slots]="slots().supportOpponent"
+            [strip]="stripIn('supportOpponent')"
           />
         </section>
         <section class="gd-game__row" data-row="characters-opponent" aria-label="Opponent's characters">
@@ -167,6 +171,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [spot]="spots()?.charactersOpponent ?? null"
             [placed]="placed()"
             [slots]="slots().charactersOpponent"
+            [strip]="stripIn('charactersOpponent')"
           />
         </section>
         <section class="gd-game__row" data-row="shadow" aria-label="Minions">
@@ -175,6 +180,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [spot]="spots()?.minions ?? null"
             [placed]="placed()"
             [slots]="slots().minions"
+            [strip]="stripIn('minions')"
           />
         </section>
         <section class="gd-game__row" data-row="characters-player" aria-label="Your characters">
@@ -183,6 +189,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [spot]="spots()?.charactersPlayer ?? null"
             [placed]="placed()"
             [slots]="slots().charactersPlayer"
+            [strip]="stripIn('charactersPlayer')"
           />
         </section>
         <section class="gd-game__row" data-row="support-player" aria-label="Your support area">
@@ -190,12 +197,17 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [stacks]="table().supportPlayer"
             [spot]="spots()?.supportPlayer ?? null"
             [slots]="slots().supportPlayer"
-            [strip]="strip()"
+            [strip]="stripIn('supportPlayer')"
           />
         </section>
         @if (!model().spectator) {
           <section class="gd-game__row" data-row="hand" aria-label="Your hand">
-            <gd-game-cards [stacks]="table().hand" [spot]="spots()?.hand ?? null" [slots]="slots().hand" />
+            <gd-game-cards
+              [stacks]="table().hand"
+              [spot]="spots()?.hand ?? null"
+              [slots]="slots().hand"
+              [strip]="stripIn('hand')"
+            />
           </section>
         }
         @if (table().skirmish; as skirmish) {
@@ -346,8 +358,9 @@ export class GamePageComponent {
     return this.puzzle.filled().filter((filled) => onPath(filled.slot, sites));
   });
   /**
-   * A puzzle's slots with no place on the table, while they are being filled: the slots strip, drawn in the person's
-   * own support row (the seat the page looks from, at the bottom), after its cards.
+   * A puzzle's slots with no place on the table, while they are being filled: the slots strip, drawn after the cards of
+   * the row the puzzle names (its `options.additionalCards`; the person's own support row, the seat the page looks
+   * from, at the bottom, unless it names another): stripIn.
    */
   protected readonly strip = computed<readonly FilledSlot[]>(() => {
     if (this.edit.level() !== 'puzzle' || !this.edit.editing() || this.phone()) return [];
@@ -356,6 +369,14 @@ export class GamePageComponent {
       this.table().sites.map((site) => site.card.index),
     );
   });
+  /** The row the slots strip is drawn in. */
+  private readonly stripRow = computed<TableRow>(() => this.scenario.info()?.additionalCards ?? 'supportPlayer');
+
+  /** The slots strip of a row: the strip in the row the puzzle names, none in the others. */
+  protected stripIn(row: TableRow): readonly FilledSlot[] {
+    return this.stripRow() === row ? this.strip() : NO_SLOTS;
+  }
+
   private readonly themes = inject(ThemeService);
   /** The modern theme on a phone or an upright tablet (CompactLayout): the phone layout (G7). */
   protected readonly phone = inject(CompactLayout).gameActive;

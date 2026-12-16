@@ -9,7 +9,8 @@ import { readEditBoard } from '../../../core/game/table-edit/edit-board';
 import { EditTool } from '../../../core/game/table-edit/edit-ops';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { fakeTableEdit, FakeTableEdit } from '../../../testing/table-edit';
-import { SANDBOX_PILES_STATE } from '../../../testing/table-edit-piles';
+import { fakeOpenPiles, provideOpenPilesTesting, SANDBOX_PILES_STATE } from '../../../testing/table-edit-piles';
+import { OpenPile } from '../../../core/game/table-edit/edit-piles';
 import { CounterPopups } from '../table-edit/counter-popups';
 import { GameStatePanelComponent } from './game-state-panel.component';
 
@@ -21,13 +22,23 @@ describe('GameStatePanelComponent in a sandbox', () => {
   const model = signal<GameModel>(emptyGame());
   const openPile = vi.fn();
 
-  function render(level: 'sandbox' | 'none', mode: 'edit' | 'play', tools?: EditTool[]) {
+  function render(
+    level: 'sandbox' | 'none',
+    mode: 'edit' | 'play',
+    tools?: EditTool[],
+    open: OpenPile[] = [],
+    spectator = false,
+  ) {
     edit = fakeTableEdit({ level, mode, ...(tools ? { tools } : {}) });
+    const piles = fakeOpenPiles();
+    // (as OpenPiles has them: none for anybody watching)
+    piles.open.set(spectator ? [] : open);
     edit.board.set(readEditBoard(SANDBOX_PILES_STATE));
     model.set({
       ...emptyGame(),
       participantId: 'alice',
       players: ['alice', '~Scenario'],
+      spectator,
       currentPlayer: 'alice',
       twilight: 3,
       stats: {
@@ -37,6 +48,7 @@ describe('GameStatePanelComponent in a sandbox', () => {
     });
     TestBed.configureTestingModule({
       providers: [
+        ...provideOpenPilesTesting(piles),
         { provide: GameSession, useValue: { model } },
         {
           provide: GameClocks,
@@ -164,5 +176,39 @@ describe('GameStatePanelComponent in a sandbox', () => {
     TestBed.resetTestingModule();
     const without = render('sandbox', 'edit', ['add', 'piles']);
     expect(without.el.querySelector('gd-edit-counter')).toBeNull();
+  });
+
+  it('opens, outside a sandbox, the hidden piles the scripted game lets the person look in, each count then a link', () => {
+    const { stat, links } = render('none', 'edit', [], ['opp.hand', 'self.deck']);
+    expect(links()).toEqual([
+      'deck0',
+      'discard0',
+      'deadPile0',
+      'adventureDeck0',
+      'removedPile0',
+      'hand1',
+      'deadPile1',
+      'removedPile1',
+    ]);
+    stat('hand1').click();
+    expect(openPile).toHaveBeenLastCalledWith('hand', '~Scenario');
+    stat('deck0').click();
+    expect(openPile).toHaveBeenLastCalledWith('deck', 'alice');
+    // (not the opponent's deck: it is not one of them)
+    openPile.mockClear();
+    stat('deck1').click();
+    expect(openPile).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    const every = render('none', 'play', [], ['self.deck', 'opp.deck', 'opp.hand', 'opp.adventureDeck']);
+    expect(every.links()).toContain('deck1');
+    expect(every.links()).toContain('adventureDeck1');
+  });
+
+  it('opens none of them to anybody watching', () => {
+    const { stat, links } = render('none', 'play', [], ['opp.hand', 'self.deck'], true);
+    expect(links()).toEqual([]);
+    stat('hand1').click();
+    stat('deck0').click();
+    expect(openPile).not.toHaveBeenCalled();
   });
 });

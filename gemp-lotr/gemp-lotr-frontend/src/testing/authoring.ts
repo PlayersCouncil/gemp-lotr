@@ -263,6 +263,12 @@ export function puzzleState(extra: Partial<PuzzleState> = {}): PuzzleState {
   return {
     undo: true,
     undoSaid: null,
+    additionalCards: {
+      choices: ['support', 'characters', 'minions', 'hand', 'opponentSupport', 'opponentCharacters'],
+      said: false,
+      value: 'support',
+    },
+    openPiles: { choices: ['self.deck', 'opp.deck', 'opp.hand', 'opp.adventureDeck'], value: [] },
     judge: null,
     moments: {
       moments: ['startOf', 'endOf', 'endOfTurn', 'skirmishResolution'],

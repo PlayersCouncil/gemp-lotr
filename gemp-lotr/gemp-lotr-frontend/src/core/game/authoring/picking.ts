@@ -29,7 +29,9 @@ export const PARTS = [
 
 /**
  * The places of the table and the pieces of the page a click can pick, besides the cards, the sites on the
- * adventure path (`ui:site:3`) and the assignments (`ui:assignment:frodo`).
+ * adventure path (`ui:site:3`) and the assignments (`ui:assignment:frodo`): the scenario's menu's controls among them,
+ * where the menu has them (a draft being written has Start again and Briefing; Submit and Change cards are a puzzle
+ * player's, typed in a draft).
  */
 export const PLACES = [
   'zone:self.hand',
@@ -75,6 +77,10 @@ export const PLACES = [
   'ui:button:pass',
   'ui:button:done',
   'ui:button:reset',
+  'ui:menu:submit',
+  'ui:menu:briefing',
+  'ui:menu:startAgain',
+  'ui:menu:changeCards',
 ] as const;
 
 /** What the author is told while picking (the panel's notice). */

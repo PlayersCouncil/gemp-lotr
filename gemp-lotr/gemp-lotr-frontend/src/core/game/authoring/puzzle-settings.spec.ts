@@ -21,6 +21,9 @@ import {
   undoOptions,
   verdictText,
   optionsWithOtherSeat,
+  additionalCardsOptions,
+  optionsWithAdditionalCards,
+  optionsWithOpenPile,
   otherSeatOptions,
 } from './puzzle-settings';
 import { SandboxTools } from './puzzle-state';
@@ -253,6 +256,37 @@ describe('puzzle-settings: forbid and the pool (ep P10, P2)', () => {
     expect(verdictText({ kind: 'refused', why: 'no' })).toEqual({ text: 'refused', tone: 'error' });
     expect(verdictText({ kind: 'busy' })).toEqual({ text: 'looking…', tone: 'quiet' });
     expect(verdictText({ kind: 'none' })).toBeNull();
+  });
+
+  it('sets the row that shows the slots with no place on the table: the support area is the key left out', () => {
+    const draft: Draft = { ...draftState().draft, kind: 'puzzle', options: { undo: 'on' } };
+    expect(optionsWithAdditionalCards(draft, 'minions')).toEqual({ undo: 'on', additionalCards: 'minions' });
+    expect(
+      optionsWithAdditionalCards({ ...draft, options: { undo: 'on', additionalCards: 'hand' } }, 'support'),
+    ).toEqual({ undo: 'on' });
+    expect(optionsWithAdditionalCards({ ...draft, options: { additionalCards: 'hand' } }, 'support')).toBeNull();
+    expect(
+      additionalCardsOptions(['support', 'minions', 'opponentCharacters', 'odd']).map((one) => one.slice(0, 2)),
+    ).toEqual([
+      ['support', 'your support area'],
+      ['minions', 'the minions'],
+      ['opponentCharacters', "opponent's characters"],
+      ['odd', 'odd'],
+    ]);
+  });
+
+  it("opens or closes a hidden pile the player may look in, in the server's order; none is the key left out", () => {
+    const choices = ['self.deck', 'opp.deck', 'opp.hand', 'opp.adventureDeck'];
+    const draft: Draft = { ...draftState().draft, kind: 'puzzle', options: { undo: 'on' } };
+    expect(optionsWithOpenPile(draft, choices, [], 'opp.hand', true)).toEqual({ undo: 'on', openPiles: 'opp.hand' });
+    expect(optionsWithOpenPile(draft, choices, ['opp.hand'], 'self.deck', true)).toEqual({
+      undo: 'on',
+      openPiles: 'self.deck, opp.hand',
+    });
+    expect(optionsWithOpenPile(draft, choices, ['opp.hand'], 'opp.hand', false)).toEqual({ undo: 'on' });
+    expect(
+      optionsWithOpenPile({ ...draft, options: { openPiles: 'opp.hand' } }, choices, ['opp.hand'], 'opp.hand', false),
+    ).toBeNull();
   });
 
   it("sets who plays a sandbox's other seat: the script is the key left out (ef-notes.md A)", () => {

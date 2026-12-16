@@ -21,6 +21,7 @@ import {
   arrowReach,
   gapPixels,
   overlap,
+  parkBubble,
   placeBubble,
   Pointer,
   pointerFor,
@@ -88,6 +89,44 @@ const PAGE_QUESTION =
  * card's shape until its own is known.
  */
 const PICTURE_WAIT_MS = 1200;
+/** How often the parked note is measured again (ms): it moves only when what is on the table does. */
+const PARKED_MS = 250;
+/** The parked note keeps this far below the scenario's menu (px); and from Submit, its arrow between them. */
+const PARKED_GAP = 10;
+const PARKED_ARROW_GAP = 14;
+/** What the parked note lies over nothing of: what the page shows and takes clicks on. */
+const PARKED_CLEAR = [
+  'gemp-game [data-card-id]',
+  'gd-puzzle-slot',
+  '.gd-puzzle-strip',
+  'gd-open-spot',
+  '.gd-game__path',
+  '.gd-game__state',
+  '.gd-game__stats',
+  '.gd-game__alert',
+  '.gd-game__tabs',
+  '.gd-game__theme',
+  '.gd-game__fight',
+  '.gd-scenario-menu',
+  'dialog[open]',
+].join(', ');
+/**
+ * What the parked note gives way to while it is open, being what needs the page: the slot's chooser and search window,
+ * a card's menu, the page's own questions.
+ */
+const PARKED_AWAY = `.gd-edit-chooser, .gd-edit-menu, dialog[open][data-dialog="edit-search"], ${PAGE_QUESTION}`;
+
+/**
+ * Where the parked note is drawn: its place (null until measured), whether it is out of sight for now, and how it is
+ * joined to Submit while it points there.
+ */
+interface Parked {
+  place: { left: number; top: number } | null;
+  away: boolean;
+  pointer: Pointer;
+}
+const NOT_PARKED: Parked = { place: null, away: false, pointer: { kind: 'none' } };
+
 /** An outline stands this far off what it is round (px). */
 const OUTLINE_PAD = 4;
 
@@ -118,6 +157,21 @@ const px = (value: number) => `${Math.round(value)}px`;
  * its message waits for that too, as long.
  * `.gd-scenario` has `data-picking` while an author picks something on the table (the bubble fades and lets the
  * pointer through).
+ *
+ * A puzzle's parked note (ScenarioGuide.parked: its opening's last message, kept to be glanced at) is
+ * `section.gd-scenario-parked` (`data-folded` while folded to a tab, `data-placed` once it has its place, `hidden` while
+ * it gives way to what needs the page: the slot's chooser and search window, a card's menu, the page's questions) with
+ * `header.gd-scenario-parked__head` (`.gd-scenario-parked__title`, `button.gd-scenario-parked__fold`) and, unfolded,
+ * `.gd-scenario-parked__body` (`data-scrolls` when it is too long to show whole) and
+ * `footer.gd-scenario-parked__foot` (the Submit line, while the slots are being filled). It lies over nothing the page
+ * shows and takes clicks on, nearest the top right under the scenario's menu (`parkBubble`), measured again every
+ * PARKED_MS; and lets clicks through all but its head, its links and its card names, so that a card that comes under
+ * it can still be clicked. With the Submit line, unfolded, it points at the menu's Submit (`ui:menu:submit`): right
+ * under it, by `.gd-scenario-parked__arrow` (`data-edge=top`), where that lies over nothing; from anywhere else by
+ * `svg.gd-scenario-parked__pointer`'s line, unless a window is open (which the line would cross).
+ *
+ * The last message of the opening, read while the slots are being filled, says the Submit line too
+ * (`.gd-scenario-bubble__submit`, after its words: ScenarioGuide.briefingFoot).
  */
 @Component({
   selector: 'gd-game-scenario',
@@ -127,7 +181,7 @@ const px = (value: number) => `${Math.round(value)}px`;
   imports: [PointerDragDirective, CardHintsDirective],
   host: { style: 'display: contents' },
   template: `
-    @if (showing()) {
+    @if (showing() || guide.parked()) {
       <div class="gd-scenario" [attr.data-picking]="guide.picking() ? '' : null">
         @if (drawn().zoom; as zoom) {
           <div class="gd-scenario-zoom" [attr.data-blocks]="zoomBlocks() ? '' : null">
@@ -239,6 +293,9 @@ const px = (value: number) => `${Math.round(value)}px`;
               </button>
             </header>
             <div class="gd-scenario-bubble__body" gdCardHints [innerHTML]="message.html"></div>
+            @if (guide.briefingFoot(); as foot) {
+              <p class="gd-scenario-bubble__submit">{{ foot }}</p>
+            }
             @if (message.choices.length > 0 || guide.nextLabel()) {
               <footer class="gd-scenario-bubble__foot" [attr.data-nudge]="nudge()">
                 @for (choice of message.choices; track choice.name) {
@@ -267,6 +324,67 @@ const px = (value: number) => `${Math.round(value)}px`;
             }
           </section>
         }
+        @if (guide.parked(); as note) {
+          <section
+            #parkedBox
+            class="gd-scenario-parked"
+            [attr.aria-label]="note.header ?? 'Submit'"
+            [attr.data-folded]="guide.parkedFolded() ? '' : null"
+            [attr.data-placed]="parkedAt().place ? '' : null"
+            [hidden]="parkedAt().away"
+            [style.--gd-left]="px(parkedAt().place?.left ?? 0)"
+            [style.--gd-top]="px(parkedAt().place?.top ?? 0)"
+          >
+            @if (parkedAt().pointer; as pointer) {
+              @if (pointer.kind === 'arrow') {
+                <span
+                  class="gd-scenario-parked__arrow"
+                  [attr.data-edge]="pointer.edge"
+                  [style.--gd-along]="px(pointer.along)"
+                ></span>
+              }
+            }
+            <header class="gd-scenario-parked__head">
+              <span class="gd-scenario-parked__title">{{ note.header }}</span>
+              <button
+                type="button"
+                class="gd-scenario-parked__fold"
+                [attr.aria-expanded]="!guide.parkedFolded()"
+                [title]="guide.parkedFolded() ? 'Show this again' : 'Fold this away'"
+                (click)="guide.foldParked(!guide.parkedFolded())"
+              >
+                {{ guide.parkedFolded() ? '+' : '–' }}
+              </button>
+            </header>
+            @if (!guide.parkedFolded()) {
+              @if (note.html) {
+                <div
+                  #parkedBody
+                  class="gd-scenario-parked__body"
+                  gdCardHints
+                  [attr.data-scrolls]="parkedScrolls() ? '' : null"
+                  [innerHTML]="note.html"
+                ></div>
+              }
+              @if (note.submit) {
+                <footer class="gd-scenario-parked__foot">{{ note.submit }}</footer>
+              }
+            }
+          </section>
+        }
+        @if (parkedLines(); as lines) {
+          <svg class="gd-scenario-pointer gd-scenario-parked__pointer" aria-hidden="true">
+            @for (line of lines; track $index) {
+              <line
+                class="gd-scenario-pointer__line"
+                [attr.x1]="line.x1"
+                [attr.y1]="line.y1"
+                [attr.x2]="line.x2"
+                [attr.y2]="line.y2"
+              />
+            }
+          </svg>
+        }
         @if (guide.hint(); as hint) {
           <div
             #hintBox
@@ -294,6 +412,19 @@ export class ScenarioLayerComponent {
 
   private readonly bubble = viewChild<ElementRef<HTMLElement>>('bubble');
   private readonly hintBox = viewChild<ElementRef<HTMLElement>>('hintBox');
+  private readonly parkedBox = viewChild<ElementRef<HTMLElement>>('parkedBox');
+  private readonly parkedBody = viewChild<ElementRef<HTMLElement>>('parkedBody');
+
+  /** Where the parked note is (see the DOM contract). */
+  protected readonly parkedAt = signal<Parked>(NOT_PARKED);
+  /** The line from the parked note to Submit, where it does not sit right under it. */
+  protected readonly parkedLines = computed(() => {
+    const at = this.parkedAt();
+    return at.pointer.kind === 'lines' && !at.away ? at.pointer.lines : null;
+  });
+  /** The parked note's message is too long to show whole: it scrolls, and takes the pointer for that. */
+  protected readonly parkedScrolls = signal(false);
+  private parkedTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly drawn = signal<Drawn>(NOTHING);
   private drawnKey = '';
@@ -412,12 +543,28 @@ export class ScenarioLayerComponent {
       else untracked(() => this.forget());
     });
 
+    // The parked note: measured once it is rendered (and when it is folded or unfolded), then every PARKED_MS while
+    // it is there
+    effect(() => {
+      const note = this.guide.parked();
+      this.guide.parkedFolded();
+      untracked(() => {
+        if (!note) {
+          this.unpark();
+          return;
+        }
+        afterNextRender({ read: () => this.measureParked() }, { injector: this.injector });
+        this.parkLoop();
+      });
+    });
+
     // Space or Escape reads on, heard before the page does anything else with the key
     const keyed = (event: KeyboardEvent) => this.keyed(event);
     this.document.addEventListener('keydown', keyed, true);
     inject(DestroyRef).onDestroy(() => {
       this.document.removeEventListener('keydown', keyed, true);
       this.stop();
+      this.unpark();
       for (const wait of this.waits) clearTimeout(wait);
     });
   }
@@ -588,6 +735,78 @@ export class ScenarioLayerComponent {
       this.drawnKey = key;
       this.drawn.set(next);
     }
+  }
+
+  private parkLoop(): void {
+    if (this.parkedTimer !== null) return;
+    const tick = () => {
+      this.parkedTimer = null;
+      if (!this.guide.parked()) return;
+      try {
+        this.measureParked();
+      } finally {
+        this.parkedTimer = setTimeout(tick, PARKED_MS);
+      }
+    };
+    this.parkedTimer = setTimeout(tick, PARKED_MS);
+  }
+
+  private unpark(): void {
+    if (this.parkedTimer !== null) clearTimeout(this.parkedTimer);
+    this.parkedTimer = null;
+    if (this.parkedAt() !== NOT_PARKED) this.parkedAt.set(NOT_PARKED);
+  }
+
+  /** Where the parked note goes now (see parkBubble): over nothing, nearest the top right under the menu. */
+  private measureParked(): void {
+    const box = this.parkedBox()?.nativeElement;
+    if (!box || !this.guide.parked()) return;
+    const away = this.document.querySelector(PARKED_AWAY) !== null;
+    const body = this.parkedBody()?.nativeElement;
+    const scrolls = !!body && body.scrollHeight > body.clientHeight + 1;
+    if (scrolls !== this.parkedScrolls()) this.parkedScrolls.set(scrolls);
+    const was = this.parkedAt();
+    if (away) {
+      if (!was.away) this.parkedAt.set({ ...was, away: true });
+      return;
+    }
+    const viewWidth = this.document.documentElement.clientWidth - this.room.reservedRight();
+    const viewHeight = this.document.documentElement.clientHeight;
+    const menu = rectOf(this.document.querySelector('.gd-scenario-menu'));
+    // (pointing at Submit while it says to press it)
+    const note = this.guide.parked();
+    const target = note?.submit && !this.guide.parkedFolded() ? resolveAnchor(this.context(), 'ui:menu:submit') : null;
+    const keepClear = [...this.document.querySelectorAll(PARKED_CLEAR)].flatMap((element) => {
+      const rect = box.contains(element) ? null : rectOf(element);
+      return rect ? [rect] : [];
+    });
+    const size = { width: box.offsetWidth, height: box.offsetHeight };
+    const placed = parkBubble({
+      ...size,
+      viewWidth,
+      viewHeight,
+      home: {
+        right: menu ? menu.left + menu.width : viewWidth,
+        top: (menu ? menu.top + menu.height : 0) + PARKED_GAP,
+      },
+      target,
+      gap: PARKED_ARROW_GAP,
+      keepClear,
+    });
+    const place = { left: Math.round(placed.left), top: Math.round(placed.top) };
+    // (a line would cross whatever window is open: only the arrow, right under Submit, points at it then)
+    const windowOpen = this.document.querySelector('dialog[open]') !== null;
+    const pointed: Pointer = target
+      ? pointerFor(
+          { ...place, ...size },
+          [target],
+          placed.side === 'none' ? null : placed.side,
+          arrowReach(viewWidth, viewHeight),
+        )
+      : { kind: 'none' };
+    const pointer: Pointer = pointed.kind === 'lines' && windowOpen ? { kind: 'none' } : pointed;
+    const next: Parked = { place, away: false, pointer };
+    if (JSON.stringify(next) !== JSON.stringify(was)) this.parkedAt.set(next);
   }
 
   /**

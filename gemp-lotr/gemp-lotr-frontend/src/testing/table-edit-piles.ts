@@ -1,6 +1,10 @@
 /** Test data of a sandbox's piles, path and counters (core/game/table-edit edit-piles, edit-path; their controls). */
 import { Provider, signal } from '@angular/core';
+import { EditBoard } from '../core/game/table-edit/edit-board';
+import { OpenPile } from '../core/game/table-edit/edit-piles';
 import { EditSeating } from '../core/game/table-edit/edit-seating.service';
+import { OpenPiles } from '../core/game/table-edit/open-piles.service';
+import { FilledSlot, PuzzleBackend } from '../core/game/table-edit/puzzle-backend';
 import { editSeats } from '../core/game/table-edit/edit-seats';
 import { CounterPopups } from '../ui/game/table-edit/counter-popups';
 import { PathPopups } from '../ui/game/table-edit/path-popups';
@@ -155,4 +159,24 @@ export function fakeEditSeating() {
  */
 export function providePathTesting(): Provider[] {
   return [PathPopups, CounterPopups, { provide: EditSeating, useValue: fakeEditSeating() }];
+}
+
+/** An OpenPiles for the views' tests: the piles open (none to begin with), their cards, and the reads asked for. */
+export function fakeOpenPiles() {
+  return { open: signal<readonly OpenPile[]>([]), board: signal<EditBoard | null>(null), refresh: vi.fn() };
+}
+export type FakeOpenPiles = ReturnType<typeof fakeOpenPiles>;
+
+/**
+ * The providers a pile's view needs beside a fake TableEdit outside a sandbox: a fake OpenPiles, and a PuzzleBackend
+ * whose slots are `filled` (none to begin with).
+ */
+export function provideOpenPilesTesting(
+  open: FakeOpenPiles = fakeOpenPiles(),
+  filled = signal<readonly FilledSlot[]>([]),
+): Provider[] {
+  return [
+    { provide: OpenPiles, useValue: open },
+    { provide: PuzzleBackend, useValue: { filled } },
+  ];
 }

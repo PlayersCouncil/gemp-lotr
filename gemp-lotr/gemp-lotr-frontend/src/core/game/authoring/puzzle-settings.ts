@@ -1,6 +1,8 @@
 /**
  * The Scenario tab's model of what puzzles and sandboxes brought to a scenario's file (ep-notes.md, es-notes.md 4):
- * the kinds and a sandbox's tools (`options.tools`), take-backs (`options.undo`), when it is judged
+ * the kinds and a sandbox's tools (`options.tools`), take-backs (`options.undo`), the row that shows the slots with
+ * no place on the table (`options.additionalCards`), the hidden piles the person may look in (`options.openPiles`),
+ * when it is judged
  * (`outcome.judge`), its score (`outcome.score`), what the person may not do (`rules.forbid`) and the puzzle's pool.
  * Each `...With` answers the part's new value as the whole part is sent (`top: {options}`, `{outcome}`, `{rules}`),
  * every other key of the part as the draft has it; null where nothing is left of the part. Pure.
@@ -76,6 +78,62 @@ export function undoOptions(kind: ScenarioKind | undefined): (readonly [string, 
 /** The options with take-backs chosen ('' as the kind has it: the key left out). */
 export function optionsWithUndo(draft: Draft, choice: string): DraftOptions | null {
   return optionsWith(draft, 'undo', choice === 'on' || choice === 'off' ? choice : null);
+}
+
+/* ------------------------------------------------------------------ the row of the slots with no place on the table */
+
+/** The row the file leaves out: the solver's own support area. */
+const ADDITIONAL_CARDS_DEFAULT = 'support';
+
+/** What each row is called in the select, and what it is: as the solver sees the table. */
+const ADDITIONAL_CARDS_WORDS: Readonly<Record<string, readonly [string, string]>> = {
+  support: ['your support area', 'After the cards of your own support area (the default)'],
+  characters: ['your characters', 'After your own characters'],
+  hand: ['your hand', 'After the cards in your hand'],
+  minions: ['the minions', "After the minions, in the minions' row"],
+  opponentSupport: ["opponent's support area", "After the cards of your opponent's support area"],
+  opponentCharacters: ["opponent's characters", "After your opponent's characters"],
+};
+
+/**
+ * The rows the slots with no place on the table (a place in a draw deck, a pile, on a card, the opponent's hand) can
+ * be shown in while the solver picks, as the select offers them: [value, word, tooltip], in the server's order.
+ */
+export function additionalCardsOptions(choices: readonly string[]): (readonly [string, string, string])[] {
+  return choices.map((choice) => [choice, ...(ADDITIONAL_CARDS_WORDS[choice] ?? [choice, choice])] as const);
+}
+
+/** The options with the row chosen: the support area is the key left out. */
+export function optionsWithAdditionalCards(draft: Draft, choice: string): DraftOptions | null {
+  return optionsWith(draft, 'additionalCards', choice === ADDITIONAL_CARDS_DEFAULT || choice === '' ? null : choice);
+}
+
+/* ------------------------------------------------------------------ the hidden piles the person may look in */
+
+/** What each pile is called by its tick, and what opening it lets the person do: as the person sees the table. */
+export const OPEN_PILE_LABELS: Readonly<Record<string, readonly [string, string]>> = {
+  'self.deck': [
+    'your draw deck',
+    'The player may look through their own draw deck, from its counter, without shuffling it',
+  ],
+  'opp.deck': ["opponent's draw deck", "The player may look through the opponent's draw deck, from its counter"],
+  'opp.hand': ["opponent's hand", "The player may see the opponent's hand, from its counter"],
+  'opp.adventureDeck': ["opponent's adventure deck", "The player may look through the opponent's adventure deck"],
+};
+
+/**
+ * The options with one hidden pile opened or closed ("self.deck, opp.hand", in the server's order; none: the key
+ * goes).
+ */
+export function optionsWithOpenPile(
+  draft: Draft,
+  choices: readonly string[],
+  open: readonly string[],
+  what: string,
+  on: boolean,
+): DraftOptions | null {
+  const now = choices.filter((each) => (each === what ? on : open.includes(each)));
+  return optionsWith(draft, 'openPiles', now.length === 0 ? null : now.join(', '));
 }
 
 /* ------------------------------------------------------------------ the judge */
