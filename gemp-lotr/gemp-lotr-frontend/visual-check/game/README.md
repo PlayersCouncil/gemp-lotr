@@ -451,10 +451,14 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   (named so that nothing reads as a hand's slot: a slot in the person's own hand is always drawn in the hand's row):
   the slots strip is in the person's own support row after its fourteen cards (half a card's width off the last one
   where it shares its line), headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"). Its heading
-  lies on the row's top border (in a later line of a wrapped row, at the head of that line) and over no card or slot of
-  any row; its slots are as high as the row's cards (within 2px); it covers no card, nothing of it is covered, it stays
+  lies on the row's top border (in a later line of a wrapped row, at the head of that line, the slots under it 9px
+  smaller) and over no card or slot of any row; its slots are as high as the row's cards (within 2px); it covers no card, nothing of it is covered, it stays
   inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's slot instead, it is
   headed "Additional Cards" and that slot says "Discard".
+- **strip-row**: the same copy with `options.additionalCards: minions`, then `opponentSupport`: the strip is in the
+  minions' row after the Cave Troll, then in the opponent's support row (empty, and the table's top row), and in no
+  other row, measured as in **strip** (in the top row, whose border has only the page's edge above it, the heading
+  comes down into the row and the slots are 4px smaller than the row's cards would be).
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
