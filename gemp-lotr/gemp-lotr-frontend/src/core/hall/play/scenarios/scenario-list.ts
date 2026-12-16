@@ -27,6 +27,11 @@ export interface ScenarioEntry {
   readonly version: number | null;
   readonly canonical: boolean;
   readonly verified: boolean;
+  /**
+   * False while the server has yet to play it through (it does so in the background after it starts, and when the file
+   * changes): it is listed, cannot be started yet, and `verified` says nothing yet.
+   */
+  readonly checked: boolean;
   /** Where the file is within its folder ("tutorials/basics/01-into-the-wild.hjson"). */
   readonly path: string;
   /** A player's own scenario: whose (null for the game's own). */
@@ -62,6 +67,8 @@ export interface ScenarioListing {
   readonly mayAuthor: boolean;
   readonly authoring: ScenarioDraft | null;
   readonly unreadable: readonly UnreadableScenario[];
+  /** The server is still reading or playing scenarios through: more may come, and some may change. */
+  readonly checking: boolean;
 }
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -87,6 +94,7 @@ export function parseScenarioListing(json: unknown): ScenarioListing {
       version: num(s['version']),
       canonical: s['canonical'] === true,
       verified: s['verified'] === true,
+      checked: s['checked'] !== false,
       path: str(s['path']) ?? '',
       owner: str(s['owner']),
       mine: s['mine'] === true,
@@ -130,6 +138,7 @@ export function parseScenarioListing(json: unknown): ScenarioListing {
       errors: stringsOf(u['errors']),
       openable: u['openable'] === true,
     })),
+    checking: data['checking'] === true,
   };
 }
 

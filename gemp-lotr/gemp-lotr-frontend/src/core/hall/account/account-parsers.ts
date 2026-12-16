@@ -165,6 +165,7 @@ function shelfScenario(json: Json): ShelfScenario {
     campaign: campaign(json['campaign']),
     playable: json['playable'] === true,
     verified: json['verified'] === true,
+    checked: json['checked'] !== false,
     openable: json['openable'] === true,
     errors: texts(json['errors']),
   };

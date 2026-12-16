@@ -8,6 +8,7 @@ import {
   DELETE_HINT,
   DELETE_LOCKED_HINT,
   DISABLED_NOTE,
+  BEING_CHECKED_HINT,
   DOES_NOT_PLAY_THROUGH_HINT,
   EDIT_HINT,
   EDIT_LOCKED_HINT,
@@ -25,9 +26,11 @@ import {
   SUBMIT_CURRENT_HINT,
   SUBMIT_HINT,
   SUBMIT_LOCKED_HINT,
+  SUBMIT_CHECKING_HINT,
   SUBMIT_UNVERIFIED_HINT,
   TAG_CANNOT_BE_PLAYED,
   TAG_CHANGES_REQUESTED,
+  TAG_BEING_CHECKED,
   TAG_DOES_NOT_PLAY_THROUGH,
   TAG_IN_REVIEW,
   TAG_PUBLISHED,
@@ -197,6 +200,8 @@ function tags(scenario: OwnScenario): ShelfTag[] {
   }
   if (!scenario.playable) {
     list.push({ text: TAG_CANNOT_BE_PLAYED, kind: 'broken', hint: scenario.errors.join('\n') });
+  } else if (!scenario.checked) {
+    list.push({ text: TAG_BEING_CHECKED, kind: 'unverified', hint: BEING_CHECKED_HINT });
   } else if (!scenario.verified) {
     list.push({ text: TAG_DOES_NOT_PLAY_THROUGH, kind: 'unverified', hint: DOES_NOT_PLAY_THROUGH_HINT });
   }
@@ -230,7 +235,7 @@ export function ownScenarioRow(scenario: OwnScenario, picked: boolean): OwnScena
     notes: notes(scenario),
     feedback,
     edit: { enabled: !locked && scenario.openable, hint: locked ? EDIT_LOCKED_HINT : EDIT_HINT },
-    play: { enabled: scenario.playable, hint: PLAY_HINT },
+    play: { enabled: scenario.playable && scenario.checked, hint: scenario.checked ? PLAY_HINT : BEING_CHECKED_HINT },
     copy: { enabled: scenario.fullId !== null, hint: copyHint(firstText(scenario.title, scenario.id)) },
     submit: {
       enabled: !locked && !current && scenario.verified,
@@ -238,9 +243,11 @@ export function ownScenarioRow(scenario: OwnScenario, picked: boolean): OwnScena
         ? SUBMIT_LOCKED_HINT
         : current
           ? SUBMIT_CURRENT_HINT
-          : !scenario.verified
-            ? SUBMIT_UNVERIFIED_HINT
-            : SUBMIT_HINT,
+          : !scenario.checked
+            ? SUBMIT_CHECKING_HINT
+            : !scenario.verified
+              ? SUBMIT_UNVERIFIED_HINT
+              : SUBMIT_HINT,
     },
     delete: { enabled: !locked, hint: locked ? DELETE_LOCKED_HINT : DELETE_HINT },
     picked,

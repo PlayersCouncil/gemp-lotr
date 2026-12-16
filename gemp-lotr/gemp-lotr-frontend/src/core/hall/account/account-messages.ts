@@ -200,6 +200,9 @@ export const TAG_CANNOT_BE_PLAYED = 'Cannot be played';
 export const TAG_DOES_NOT_PLAY_THROUGH = 'Does not play through yet';
 export const DOES_NOT_PLAY_THROUGH_HINT =
   'The server plays it through and it does not finish as it says it should. It cannot be submitted until it does.';
+export const TAG_BEING_CHECKED = 'Being checked';
+export const BEING_CHECKED_HINT =
+  'The server is playing it through, to see whether it works. It can be played in a moment.';
 export const versionOf = (title: string) => `A version of the public “${title}”: approved, it replaces that one`;
 export const wasVersionOf = (id: string) => `Was a version of the public ${id}, which is no longer public`;
 /** Between a row's notes. */
@@ -219,6 +222,7 @@ export const SUBMIT = 'Submit...';
 export const SUBMIT_LOCKED_HINT = 'It has been submitted';
 export const SUBMIT_CURRENT_HINT = 'It is the public version as it stands: change it to submit it again';
 export const SUBMIT_UNVERIFIED_HINT = 'It has to play through before it can be submitted';
+export const SUBMIT_CHECKING_HINT = 'It is still being checked: it can be submitted once it is known to play through';
 export const SUBMIT_HINT = 'Submit it for review, to become a public scenario';
 export const DELETE = 'Delete';
 export const DELETE_LOCKED_HINT = 'It is in review, and cannot be deleted';

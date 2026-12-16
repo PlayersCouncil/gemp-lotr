@@ -4,7 +4,8 @@ import { FakeNotifier } from '../../../../testing/fake-notifier';
 import { readServerResponse } from '../../../../testing/files';
 import { HallTestBed, setUpHall } from '../../../../testing/hall';
 import { HallReadyOffers } from '../../ready/hall-ready-offers.service';
-import { PlayScenario, SCENARIO_FOLDER_COOKIE } from './play-scenario.service';
+import { CHECKING_POLL_MS, PlayScenario, SCENARIO_FOLDER_COOKIE } from './play-scenario.service';
+import { BEING_CHECKED, CHECKING } from '../play-messages';
 
 describe('PlayScenario', () => {
   let hall: HallTestBed;
@@ -100,5 +101,43 @@ describe('PlayScenario', () => {
     hall.request('/scenarios/start').flush({ gameId: 'g-5' });
     expect(await starting).toBe(true);
     expect(hall.navigation.reserved.length).toBe(1);
+  });
+
+  it('shows what the server has checked so far, and asks again until it is all checked', async () => {
+    vi.useFakeTimers();
+    try {
+      const json = JSON.parse(readServerResponse('scenarios.json')) as { scenarios: Record<string, unknown>[] };
+      const pending = {
+        ...json,
+        checking: true,
+        scenarios: json.scenarios.map((s, i) => (i === 0 ? { ...s, checked: false } : s)),
+      };
+      play = TestBed.inject(PlayScenario);
+      const refreshing = play.refresh();
+      hall.request('/scenarios', 'GET').flush(pending);
+      await refreshing;
+      expect(play.listing()?.checking).toBe(true);
+      const row = play.row(play.listing()!.scenarios[0]);
+      expect(row).toMatchObject({ ready: false, button: CHECKING });
+      expect(row.notes).toContain(BEING_CHECKED);
+      expect(play.row(play.listing()!.scenarios[1])).toMatchObject({ ready: true });
+
+      // asked again in a moment, while the panel is shown
+      await vi.advanceTimersByTimeAsync(CHECKING_POLL_MS);
+      hall.request('/scenarios', 'GET').flush(json);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(play.row(play.listing()!.scenarios[0])).toMatchObject({ ready: true, button: 'Play Again' });
+      // settled: not asked again
+      await vi.advanceTimersByTimeAsync(CHECKING_POLL_MS * 3);
+
+      // nor once the panel is gone
+      const again = play.refresh();
+      hall.request('/scenarios', 'GET').flush(pending);
+      await again;
+      play.stopFollowing();
+      await vi.advanceTimersByTimeAsync(CHECKING_POLL_MS * 3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

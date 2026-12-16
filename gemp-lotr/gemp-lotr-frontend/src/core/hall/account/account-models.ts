@@ -104,6 +104,8 @@ export interface ShelfScenario {
   readonly campaign: ShelfCampaign | null;
   readonly playable: boolean;
   readonly verified: boolean;
+  /** False while the server has yet to play it through: `verified` says nothing yet, and it cannot be played yet. */
+  readonly checked: boolean;
   readonly openable: boolean;
   readonly errors: readonly string[];
 }

@@ -31,6 +31,17 @@ describe('the scenario shelf', () => {
     expect(groupShelf(mine, (s) => s, false)[0]?.campaigns[1]?.heading).toBeNull();
   });
 
+  it('shows one the server has yet to play through: being checked, not yet to be played or submitted', () => {
+    const row = ownScenarioRow({ ...published!, published: null, verified: false, checked: false }, false);
+    expect(row.tags.map((t) => [t.text, t.kind])).toEqual([['Being checked', 'unverified']]);
+    expect(row.play.enabled).toBe(false);
+    expect(row.submit).toEqual({
+      enabled: false,
+      hint: 'It is still being checked: it can be submitted once it is known to play through',
+    });
+    expect(mine.every((scenario) => scenario.checked)).toBe(true);
+  });
+
   it('makes a new id from a title, and says when', () => {
     expect(scenarioSlug('  The Pit: Part 2! ')).toBe('the-pit-part-2');
     expect(scenarioSlug('x'.repeat(70))).toHaveLength(60);

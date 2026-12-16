@@ -278,6 +278,9 @@ export const UNREACHABLE = 'Could not reach the server. Check your internet conn
 export const byAuthor = (author: string) => `By ${author}`;
 export const NOT_OFFICIAL = 'Not an official scenario';
 export const NOT_VERIFIED = 'Not verified: this scenario does not play through from start to finish yet';
+/** A scenario the server has yet to play through (ScenarioEntry.checked): its note and its button meanwhile. */
+export const BEING_CHECKED = 'Being checked: it can be played in a moment';
+export const CHECKING = 'Checking…';
 export const playedTimes = (attempts: number) => `Played ${attempts} times`;
 export const AUTHOR_NOTE_BEFORE = 'Create your own Puzzle or Tutorial Scenarios on ';
 export const AUTHOR_LINK = 'My Account > My Scenarios';
