@@ -2,6 +2,7 @@ import { containing } from '../../../testing/matchers';
 import {
   comesText,
   emptySlots,
+  onPath,
   PuzzleSlot,
   readPuzzleSlots,
   slotLabel,
@@ -116,6 +117,14 @@ describe('a slot on the page', () => {
       expect(slotRow(slot({ zone }))).toBeNull();
     }
     expect(slotRow(slot({ zone: 'hand', seat: 'opponent' }))).toBeNull();
+  });
+
+  it('is shown on the adventure path when it is a site of a number the path has', () => {
+    const site2 = slot({ id: 'site2', zone: 'site', siteNumber: 2 });
+    expect(onPath(site2, [1, 2])).toBe(true);
+    expect(onPath(site2, [1, null])).toBe(false);
+    expect(onPath(slot({ zone: 'site', siteNumber: null }), [1, 2])).toBe(false);
+    expect(onPath(slot({ zone: 'deck', position: 2 }), [1, 2])).toBe(false);
   });
 
   it("searches within its pool and its filter (the server's, each by itself), its place's kinds beside", () => {

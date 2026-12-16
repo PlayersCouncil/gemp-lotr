@@ -67,6 +67,8 @@ const ui = {
   slotButton: (id) => `.gd-puzzle-slot[data-slot="${id}"] > .gd-puzzle-slot__face > button`,
   slots: '.gd-puzzle-slot',
   strip: 'section.gd-puzzle-strip',
+  pathSlot: (number) => `.gd-game__path gd-game-path > gd-puzzle-slot[data-site="${number}"]`,
+  pathSites: '.gd-game__path gd-game-path > button.gd-card:not([data-under])',
   spots: 'gd-open-spot button.gd-open-spot',
   chooser: 'gd-puzzle-chooser .gd-edit-chooser',
   chooserItem: (kind, blueprint) =>
@@ -707,11 +709,27 @@ const CHECKS = {
     const { page } = seat;
     const id = await bring(table, 3, 'score');
     await seat.open(id);
-    // Nine slots: eight in the hand's row, the site in the strip, labelled with its place
+    // Nine slots: eight in the hand's row, the site on the adventure path in site 2's place (below site 1, where the
+    // board's site 2 was), site-shaped and labelled; no slots strip
     if ((await page.locator(`[data-row="hand"] ${ui.slots}`).count()) !== 8)
       problems.push('the hand slots are not in the hand');
-    const site = (await page.locator(`${ui.strip} ${ui.slot('site2')} .gd-puzzle-slot__place`).textContent())?.trim();
-    if (site !== 'Site 2') problems.push(`the site slot's place says "${site}"`);
+    const onPath = page.locator(ui.pathSlot(2));
+    if ((await onPath.count()) !== 1) problems.push('the site slot is not on the adventure path');
+    else {
+      if ((await onPath.evaluate((slot) => slot.style.getPropertyValue('--gd-path-index'))) !== '1')
+        problems.push("the site slot is not in site 2's place on the path");
+      const sites = await page.locator(ui.pathSites).count();
+      if (sites !== 1) problems.push(`the path draws ${sites} sites beside the slot, not site 1 alone`);
+      const [above, slot] = [await page.locator(ui.pathSites).first().boundingBox(), await onPath.boundingBox()];
+      if (!above || !slot || slot.y < above.y + above.height - 1)
+        problems.push(`the site slot (${JSON.stringify(slot)}) is not below site 1 (${JSON.stringify(above)})`);
+      if ((await onPath.locator('button.gd-open-spot[data-shape="site"] .gd-open-spot__number').textContent()) !== '2')
+        problems.push('the site slot is not a site-shaped open spot numbered 2');
+      const label = (await onPath.locator('.gd-puzzle-slot__label').textContent())?.trim();
+      if (label !== 'a Two Towers site 2') problems.push(`the site slot is labelled "${label}"`);
+    }
+    if ((await page.locator(ui.strip).count()) > 0) problems.push('a slots strip with every slot in its place');
+    await seat.shot('site-on-path');
     // The site's search is held to site 2 of set 4
     await seat.search('site2');
     const filter = await page.locator(ui.searchBound).getAttribute('title');
@@ -726,6 +744,8 @@ const CHECKS = {
     await seat.shot('site-search');
     await page.locator(ui.searchCard('4_330')).click();
     await seat.filled('site2', '4_330');
+    if ((await onPath.locator('button.gd-card[data-blueprint="4_330"]').count()) !== 1)
+      problems.push('Derndingle, picked, is not on the path in the slot');
     for (let slot = 1; slot <= 8; slot++) await seat.fill(`hand${slot}`, 'stout and sturdy', STURDY);
     await seat.shot('filled');
     await seat.submit();

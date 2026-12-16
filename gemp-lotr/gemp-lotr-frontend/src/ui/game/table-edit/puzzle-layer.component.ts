@@ -1,7 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { FoundCard } from '../../../core/game/table-edit/card-search';
 import { PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
-import { slotLabel, slotRow, slotSearch } from '../../../core/game/table-edit/puzzle-slots';
+import { GameTableState } from '../../../core/game/table/game-table.service';
+import { onPath, slotLabel, slotRow, slotSearch } from '../../../core/game/table-edit/puzzle-slots';
 import { RecentCards } from '../../../core/game/table-edit/recent-cards';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { PuzzleChooserComponent } from './puzzle-chooser.component';
@@ -14,7 +15,7 @@ import { SearchWindowComponent } from './search-window.component';
  * window held to a slot's bound (its label shown, its pool and filter in the label's title; the server searches
  * inside them, so the person's filters can only narrow it: CardSearch, slotSearch), opened with every filter cleared
  * each time (`cleared`: what was set for one slot never hides the cards another takes), and the slots strip: the slots whose place the table shows no row for (a place
- * in a draw deck, a pile, on a card, a site, the opponent's hand), each labelled with where its card goes, at the top
+ * in a draw deck, a pile, on a card, a site not on the adventure path, the opponent's hand), each labelled with where its card goes, at the top
  * right under the scenario's menu, so that no slot is out of reach. The slots in the table's rows are those rows'
  * (gd-game-cards). Drawn by gd-table-edit for a puzzle.
  *
@@ -52,8 +53,13 @@ export class PuzzleLayerComponent {
   private readonly puzzle = inject(PuzzleBackend);
   private readonly recent = inject(RecentCards);
 
-  /** The slots shown away from their place. */
-  protected readonly strip = computed(() => this.puzzle.filled().filter((filled) => slotRow(filled.slot) === null));
+  private readonly table = inject(GameTableState).table;
+
+  /** The slots shown away from their place: neither in a row of the table nor on the adventure path. */
+  protected readonly strip = computed(() => {
+    const sites = this.table().sites.map((site) => site.card.index);
+    return this.puzzle.filled().filter((filled) => slotRow(filled.slot) === null && !onPath(filled.slot, sites));
+  });
   /** The slot the search window fills, while it is open. */
   protected readonly searched = computed(() => {
     const id = this.popups.search();

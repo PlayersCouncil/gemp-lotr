@@ -433,10 +433,11 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   slot is in the hand's row; Ithilien Trap and Defend It and Hope from the search, Submit, the left-out solution's
   answers clicked on the page (no Undo button after the first choices): Complete, and the panel says "You found a
   solution the author did not list."
-- **score**: puzzle 03: eight slots in the hand's row and the site slot in the strip ("Site 2"); the site's search is
-  held to the pool `set:1-5`, the bound `set:4 cardtype:SITE` and the place `cardtype:SITE sitenumber:2` (the seven
+- **score**: puzzle 03: eight slots in the hand's row and the site slot on the adventure path in site 2's place
+  (below site 1, the board's site 2 not drawn; a site-shaped open spot numbered 2, labelled as the file calls it), no
+  slots strip; the site's search is held to the pool `set:1-5`, the bound `set:4 cardtype:SITE` and the place `cardtype:SITE sitenumber:2` (the seven
   site 2s of set 4, Derndingle and Fangorn Forest among them);
-  Derndingle and eight Stout and Sturdy, Submit, then a short line (the troll assigned to Sméagol as the step asks,
+  Derndingle (then on the path in the slot) and eight Stout and Sturdy, Submit, then a short line (the troll assigned to Sméagol as the step asks,
   passes to the first skirmish's resolution) instead of the 362 answers of the published walkthrough: Sméagol's
   strength with its value, "Best" the same and "New best", titled "Higher is better"; Play it again: the same score,
   the best kept, no New best; `GET /scenarios` gives the best.

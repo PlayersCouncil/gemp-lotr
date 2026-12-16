@@ -20,6 +20,13 @@
   position: relative;
 }
 
+/* A site on the adventure path: as large as the place the path gives it */
+.gd-puzzle-slot[data-shape='site'],
+.gd-puzzle-slot[data-shape='site'] .gd-puzzle-slot__face {
+  width: 100%;
+  height: 100%;
+}
+
 .gd-puzzle-slot__card {
   cursor: pointer;
   box-shadow: 0 0 8px 1px var(--theme-game-edit-glow);

@@ -123,7 +123,8 @@ export type SlotRow =
 
 /**
  * The row of the table a slot is shown in, or null for a place the table has no row for (a draw deck's place, a pile,
- * on a card, a site, the opponent's hand): those are shown in the slots strip.
+ * on a card, a site, the opponent's hand): a site whose number is on the adventure path is shown there (onPath), the
+ * others in the slots strip.
  */
 export function slotRow(slot: PuzzleSlot): SlotRow | null {
   const mine = slot.seat === 'human';
@@ -139,6 +140,14 @@ export function slotRow(slot: PuzzleSlot): SlotRow | null {
     default:
       return null;
   }
+}
+
+/**
+ * Whether a slot is shown on the adventure path, in place of the site there: a site slot whose number is one of the
+ * path's sites (`sites`: their numbers). The board shows a site of that number there until one is picked.
+ */
+export function onPath(slot: PuzzleSlot, sites: readonly (number | null)[]): boolean {
+  return slot.zone === 'site' && slot.siteNumber !== null && sites.includes(slot.siteNumber);
 }
 
 /** A slot's search: within its bound (the pool and its filter, each by itself), labelled by its label. */
