@@ -159,6 +159,25 @@ the first site's action and the mulligan rule).
 Uruk, Uruk2 and plain sp-m12 are level; Uruk3 is above all three by 12 to 19 points; Goblin2 is sp-m12 made
 worse. No game ended in an error, no answer was cut short, and the longest decision of any council was 1.8 seconds.
 
+The cells played in Movie block and Expanded too (the same decks' formats' held-out suites, same counts):
+
+| | Fellowship | Movie | Expanded |
+|---|---|---|---|
+| Goblin v Snaga | 68.8 | 77.3 | 80.5 |
+| Goblin2 v Snaga | 71.9 | 81.3 | 84.4 |
+| Goblin2 v Goblin | 64.1 | 65.6 | 64.8 |
+| plain sp-m12 v Snaga | 86.7 | 91.4 | 93.0 |
+| plain sp-m12 v Goblin | 79.7 | 88.3 | 79.7 |
+| plain sp-m12 v Goblin2 | 73.4 | 75.8 | 65.6 |
+| Uruk3 v Snaga | 95.3 | 95.3 | 98.4 |
+| Uruk3 v Goblin2 | 90.6 | 79.7 | 92.2 |
+| Uruk3 v plain sp-m12 | 62.5 | 65.6 | |
+| Uruk3 v Uruk | 68.8 | 67.2 | |
+
+The order is the same in all three: Snaga, Goblin, Goblin2, plain sp-m12, Uruk3. Ketura, 15 December: the release
+is likely Snaga as it is, Goblin2 as Goblin and Uruk3 as Uruk. Sixty-four games of Uruk3
+against plain sp-m12, two at a time on two cores, took 580 seconds in Fellowship block and 1,105 in Movie block.
+
 ## The three bots against each other (10 December)
 
 Snaga, Goblin and Uruk as `BotProfile` has them (in the harness: `heed[fotr]`; `mull[council@...?skip=<every
