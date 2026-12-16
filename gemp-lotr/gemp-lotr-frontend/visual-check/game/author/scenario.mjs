@@ -103,11 +103,13 @@ export const checks = {
       if ((await page.locator(`${section} button[data-act="${act}"]`).count()) > 0)
         problems.push(`an opening's message offers ${act}`);
     }
-    if ((await page.locator(`${section} input[data-flag="once"]`).count()) > 0) problems.push('an opening message offers once');
+    if ((await page.locator(`${section} input[data-flag="once"]`).count()) > 0)
+      problems.push('an opening message offers once');
     // The message the author is in is up on the table
     await page.locator(text(1)).click();
     await until(
-      async () => (await page.locator('section.gd-scenario-bubble .gd-scenario-bubble__body').innerText()).includes('The scene'),
+      async () =>
+        (await page.locator('section.gd-scenario-bubble .gd-scenario-bubble__body').innerText()).includes('The scene'),
       'the message worked on, on the table',
     ).catch(() => problems.push('the message worked on is not up on the table'));
     await seat.shot('opening-editor');
@@ -116,9 +118,11 @@ export const checks = {
     await page.locator('nav.gd-scenario-menu button[data-scenario-menu="briefing"]').click();
     await until(
       async () =>
-        (await page.locator('section.gd-scenario-bubble .gd-scenario-bubble__body').innerText()).includes('The objective'),
+        (await page.locator('section.gd-scenario-bubble .gd-scenario-bubble__body').innerText()).includes(
+          'The objective',
+        ),
       'the briefing from its first message',
-    ).catch(() => problems.push('Briefing did not open on the opening\'s first message'));
+    ).catch(() => problems.push("Briefing did not open on the opening's first message"));
     await page.locator('section.gd-scenario-bubble button[data-scenario="next"]').click();
     await page.locator('section.gd-scenario-bubble button[data-scenario="next"]').click();
     // Taken out, and the file as saved

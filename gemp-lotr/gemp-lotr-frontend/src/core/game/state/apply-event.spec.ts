@@ -279,6 +279,7 @@ describe('applyEvent', () => {
       end: null,
       lastCheckpoint: null,
       role: null,
+      briefing: null,
     });
     expect(model.eventCount).toBe(5);
     expect(model.decision?.decision.text).toBe('Hand of Basic Shadow');

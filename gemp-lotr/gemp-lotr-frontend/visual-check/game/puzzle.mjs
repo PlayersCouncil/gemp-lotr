@@ -409,8 +409,20 @@ const withOpening = (text) => text.replace(/^\tsteps: \[/m, `${OPENING_10}\tstep
 /** What the bubble says: its heading and its count ("1 / 2"), or null with none up. */
 async function bubbleSays(page) {
   if ((await page.locator(ui.bubble).count()) === 0) return null;
-  const title = (await page.locator(ui.bubbleTitle).textContent().catch(() => ''))?.trim() ?? '';
-  const count = (await page.locator(ui.bubbleCount).textContent().catch(() => ''))?.trim() ?? '';
+  const title =
+    (
+      await page
+        .locator(ui.bubbleTitle)
+        .textContent()
+        .catch(() => '')
+    )?.trim() ?? '';
+  const count =
+    (
+      await page
+        .locator(ui.bubbleCount)
+        .textContent()
+        .catch(() => '')
+    )?.trim() ?? '';
   return `${title}${count ? ` (${count.replace(/\s+/g, ' ')})` : ''}`;
 }
 
@@ -438,7 +450,11 @@ const CHECKS = {
       wanted: getComputedStyle(document.documentElement).getPropertyValue('--theme-game-scenario-link').trim(),
     }));
     const hex = (rgb) =>
-      '#' + (rgb.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
+      '#' +
+      (rgb.match(/\d+/g) ?? [])
+        .slice(0, 3)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('');
     if (drawn.target !== '_blank' || !drawn.rel.includes('noopener'))
       problems.push(`the bubble's link has target "${drawn.target}", rel "${drawn.rel}"`);
     if (hex(drawn.color) !== drawn.wanted.toLowerCase())
@@ -452,7 +468,8 @@ const CHECKS = {
     await page.locator(ui.slotButton('condition')).click();
     await sleep(300);
     if ((await page.locator(ui.chooser).count()) > 0) problems.push("a slot's chooser opened under the opening");
-    if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Next') problems.push('the first bubble has no Next');
+    if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Next')
+      problems.push('the first bubble has no Next');
     await page.locator(ui.bubbleNext).click();
     const last = await until(async () => {
       const says = await bubbleSays(page);
