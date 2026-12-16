@@ -3083,9 +3083,9 @@ public class ScenarioAuthoring {
 
     /**
      * A puzzle's parts, for the Scenario tab's "How it ends" and the puzzle panel: {undo, undoSaid, additionalCards
-     * ({choices, said, value}), openPiles ({choices, value}), judge, moments, score, scoreValues, pool, slots, slotZones, solutions, picks,
-     * playingWith, recording, verdict}.  See the notes
-     * for the puzzle engine (ep-notes.md) for each, and the patches that change them.
+     * ({choices, said, value}), openPiles ({choices, value}), judge, moments, score, scoreValues, pool, slots,
+     * slotZones, solutions, picks, playingWith, recording, verdict}.  See the notes for the puzzle engine (ep-notes.md)
+     * for each, and the patches that change them.
      */
     private Map<String, Object> describePuzzle(Session session, Sitting sitting) {
         ScenarioDefinition def = sitting.def;

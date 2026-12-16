@@ -522,10 +522,38 @@ describe('Scenario tab: what puzzles and sandboxes brought', () => {
     expect(patch()).toEqual({ top: { options: null } });
   });
 
+  it("ticks the hidden piles the player may look in, from the server's choices; none is the key left out", async () => {
+    await show(PuzzleRulesComponent, puzzle());
+    expect(all('[data-part=open-piles] gd-author-check').map((one) => one.getAttribute('data-open-pile'))).toEqual([
+      'self.deck',
+      'opp.deck',
+      'opp.hand',
+      'opp.adventureDeck',
+    ]);
+    expect(find('[data-open-pile="opp.hand"] label').textContent?.trim()).toBe("opponent's hand");
+    expect(find<HTMLInputElement>('[data-open-pile="opp.hand"] input').checked).toBe(false);
+    await tick('[data-open-pile="opp.hand"]', true);
+    expect(patch()).toEqual({
+      top: { options: { autoPass: 'fellowship, archery', opponentDelayMs: 0, openPiles: 'opp.hand' } },
+    });
+    const open = puzzle(
+      { puzzle: { ...PUZZLE, openPiles: { ...PUZZLE.openPiles!, value: ['opp.hand'] } } },
+      { options: { openPiles: 'opp.hand' } },
+    );
+    await show(PuzzleRulesComponent, open);
+    expect(find<HTMLInputElement>('[data-open-pile="opp.hand"] input').checked).toBe(true);
+    await tick('[data-open-pile="self.deck"]', true);
+    expect(patch()).toEqual({ top: { options: { openPiles: 'self.deck, opp.hand' } } });
+    await show(PuzzleRulesComponent, open);
+    await tick('[data-open-pile="opp.hand"]', false);
+    expect(patch()).toEqual({ top: { options: null } });
+  });
+
   it('offers no pool and no row of additional cards to a draft that is no puzzle', async () => {
     await show(PuzzleRulesComponent, draftState({ puzzle: puzzleState() }));
     expect(el.querySelector('input[data-part=pool]')).toBeNull();
     expect(el.querySelector('[data-part=additional-cards]')).toBeNull();
+    expect(el.querySelector('[data-part=open-piles]')).toBeNull();
     expect(el.querySelector('[data-part=forbid]')).not.toBeNull();
     await show(PuzzleRulesComponent, draftState());
     expect(el.querySelector('[data-part=forbid]')).toBeNull();
