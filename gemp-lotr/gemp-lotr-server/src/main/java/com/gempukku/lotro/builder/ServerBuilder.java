@@ -183,8 +183,9 @@ public class ServerBuilder {
         // Scenarios (tutorials, puzzles, sandboxes): the public ones and the ones players have written, which live in
         // a data folder of their own outside the repository (scenarios.user.path); the ones that ship in the cards
         // module's scenarios/ folder are brought into its public/ folder without undoing what was done on the server.
-        // They are read on first use and again whenever a file changes, so a scenario can be edited in place on a
-        // running server.
+        // Once the server is serving (StartBackgroundWork), the library's own thread reads them, plays each through,
+        // and keeps looking for files that change, so a scenario can be edited in place on a running server and no
+        // request waits for any of it.
         String userScenarios = AppConfig.getProperty("scenarios.user.path");
         ScenarioLibrary scenarios = new ScenarioLibrary(AppConfig.getResourceFile("scenarios"),
                 userScenarios == null || userScenarios.isBlank() ? null : new File(userScenarios),
@@ -343,7 +344,13 @@ public class ServerBuilder {
         extract(objectMap, PcAccountService.class).start();
     }
 
+    /** What is started once the server is serving, so that it does not hold up the start: reading the scenarios. */
+    public static void StartBackgroundWork(Map<Type, Object> objectMap) {
+        extract(objectMap, ScenarioLibrary.class).startChecking(0, ScenarioLibrary.DEFAULT_CHECK_INTERVAL_MS);
+    }
+
     public static void StopServers(Map<Type, Object> objectMap) {
+        extract(objectMap, ScenarioLibrary.class).stopChecking();
         extract(objectMap, HallServer.class).stopServer();
         extract(objectMap, LotroServer.class).stopServer();
         extract(objectMap, ChatServer.class).stopServer();

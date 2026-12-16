@@ -20,10 +20,15 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
@@ -57,9 +62,25 @@ import java.util.stream.Stream;
  * wrong with it stays in the library with its errors, so that whoever has to fix it can be told what they are; the
  * others load regardless.
  *
- * The folders are read on first use, and looked at again at most every few seconds: a file that is new, gone or
- * changed (by path, size and modification time) is picked up without a restart, and files that did not change are not
- * read again.  Clearing the server cache, or reloading the card library, reads everything again.
+ * Reading a file (parsing and checking it) is quick; playing it through is not, and is done after, one scenario at a
+ * time.  A scenario that has been read and not yet played through is listed as not yet checked (Entry.checked): it is
+ * known, and can be shown, but cannot be started until its run says whether it works.  A run's verdict is kept by
+ * what the file says (its owner and the hash of its text), so a file that is moved, put back from the archive, or
+ * written again unchanged is not played through a second time.
+ *
+ * The folders are looked at again every few seconds: a file that is new, gone or changed (by path, size and
+ * modification time) is picked up without a restart, and files that did not change are not read again.  Clearing the
+ * server cache, or reloading the card library, reads and plays everything again.
+ *
+ * Who does that work:
+ *  - On a server (startChecking), a thread of the library's own, started once the server is serving: it reads the
+ *    folders, then plays through what needs it, and keeps looking.  Nothing a request asks of the library waits on
+ *    that: it is answered with what is known so far (settled() says whether that is everything).  The library's lock
+ *    is only held to look at or change what is known, never while a file is read or played through.
+ *  - Anywhere else (the tests, a tool that makes a library to ask it one thing), the caller: the folders are read, and
+ *    everything played through, by whatever asks the library something, at most every few seconds.
+ * Either way, writing a file here (save, and what moves, deletes or puts back files) reads it at once, and plays a
+ * saved file through on the caller's thread: the authoring tool says whether what was just saved works.
  */
 public class ScenarioLibrary implements Cached {
     private static final Logger LOG = LogManager.getLogger(ScenarioLibrary.class);
@@ -81,9 +102,13 @@ public class ScenarioLibrary implements Cached {
      * @param leftOut What had to be left out of the file for 'def' to be read at all (see ScenarioSalvage); empty if
      *                'def' is the file as it stands.  A scenario read like this has its mistakes among 'errors', so
      *                it cannot be played; it is for the authoring tool to open, and for nothing else.
+     * @param checked Whether everything there is to know about it is known: it has been played through headless, or
+     *                it cannot be played at all and so is not.  False for a playable scenario still waiting for its
+     *                run; 'report' is null until then, and it is not verified.
      */
     public record Entry(String id, String path, String owner, ScenarioDefinition def, LotroFormat format,
-                        List<String> errors, List<String> warnings, ScenarioRunReport report, List<ScenarioSalvage.LeftOut> leftOut) {
+                        List<String> errors, List<String> warnings, ScenarioRunReport report, List<ScenarioSalvage.LeftOut> leftOut,
+                        boolean checked) {
         public boolean canonical() {
             return owner == null;
         }
@@ -155,7 +180,24 @@ public class ScenarioLibrary implements Cached {
      */
     public record Conflict(String path, String kind) { }
 
-    private record LoadedFile(long modified, long length, Entry entry) { }
+    /**
+     * A file as it was when it was read.
+     * @param generation What clearCache had counted to when it was read: a file read before the cache was last cleared
+     *                   is read again.
+     * @param proof What the run of its scenario is kept by in _proofs: its owner and the hash of its text.
+     */
+    private record LoadedFile(long modified, long length, int generation, String proof, Entry entry) { }
+
+    /**
+     * Everything known about the files, all of it replaced at once so that it is never seen half changed.
+     * @param files By the file's absolute path.
+     * @param byId By id, in the order they are listed.
+     * @param entries Every file, in the order they are listed.
+     * @param campaigns In the order they come (owner, ScenarioCampaign.order, then id).
+     */
+    private record State(Map<String, LoadedFile> files, Map<String, Entry> byId, List<Entry> entries, List<ScenarioCampaign> campaigns) {
+        static final State NONE = new State(Map.of(), Map.of(), List.of(), List.of());
+    }
 
     private static final String META = ".meta.json";
     private static final String SHIPPED = ".shipped.json";
@@ -172,8 +214,6 @@ public class ScenarioLibrary implements Cached {
     private List<Conflict> _conflicts = List.of();
     /** The files of the shipped and the public folders, as they were when they were last compared. */
     private String _synced;
-    /** Set when a file has been written, moved or deleted here: the folders are taken to have changed. */
-    private boolean _reread;
     private final LotroCardBlueprintLibrary _library;
 
     /** The card library the scenarios are read against (for checking a puzzle's picks, say). */
@@ -185,15 +225,27 @@ public class ScenarioLibrary implements Cached {
     private final long _checkIntervalMs;
     private final LongSupplier _clock;
 
-    /** By the file's absolute path. */
-    private Map<String, LoadedFile> _files = new HashMap<>();
-    /** By id, in the order they are listed. */
-    private Map<String, Entry> _byId = new LinkedHashMap<>();
-    /** In the order they come (ScenarioCampaign.order, then id). */
-    private List<ScenarioCampaign> _campaigns = List.of();
-    private List<Entry> _entries = List.of();
-    private boolean _loaded = false;
+    private volatile State _state = State.NONE;
+    /** The files to be read again whatever their time and size say (by absolute path): they were written here. */
+    private final Set<String> _forced = new HashSet<>();
+    /** Counts the times the cache was cleared (LoadedFile.generation). */
+    private int _generation = 0;
+    /** What the runs said, by LoadedFile.proof, of every file there is; forgotten when the cache is cleared. */
+    private final Map<String, ScenarioRunReport> _proofs = new HashMap<>();
+    /** The files being played through now (by absolute path), each by one thread: nothing is played through twice. */
+    private final Set<String> _proving = new HashSet<>();
+    /** Whether the folders are being looked at (look): by one thread at a time. */
+    private boolean _looking = false;
+    /** Whether the folders have been looked at since the library was made (or its cache last cleared). */
+    private boolean _looked = false;
+    /** How many scenarios have been played through: for the tests, to see what was done twice. */
+    private final AtomicInteger _runs = new AtomicInteger();
+    /** The library's own thread (startChecking), if it has one: then requests never read the folders themselves. */
+    private ScheduledExecutorService _checker;
+    private volatile boolean _background = false;
+    /** When a caller last looked at the folders, without a thread of the library's own. */
     private long _lastCheck = 0;
+    private boolean _loaded = false;
 
     /**
      * @param shippedFolder The scenarios that ship with the game.
@@ -228,26 +280,23 @@ public class ScenarioLibrary implements Cached {
     /**
      * @return The scenario with this id, or null.  It may not be playable; ask it.
      */
-    public synchronized Entry get(String id) {
-        refresh();
-        return id == null ? null : _byId.get(id);
+    public Entry get(String id) {
+        return id == null ? null : state().byId().get(id);
     }
 
     /**
      * @return Every scenario file, working or not: canonical ones first, each group in order of path.
      */
-    public synchronized List<Entry> getAll() {
-        refresh();
-        return _entries;
+    public List<Entry> getAll() {
+        return state().entries();
     }
 
     /**
      * @return The scenarios a player can start, in the order to list them.
      */
-    public synchronized List<Entry> getAvailableTo(String playerName, boolean admin) {
-        refresh();
+    public List<Entry> getAvailableTo(String playerName, boolean admin) {
         List<Entry> result = new ArrayList<>();
-        for (Entry entry : _byId.values())
+        for (Entry entry : state().byId().values())
             if (listedFor(entry, playerName, admin))
                 result.add(entry);
         return result;
@@ -262,25 +311,46 @@ public class ScenarioLibrary implements Cached {
     /**
      * Whether a player is offered a scenario on the Play screen: the public scenarios that work and have not been
      * disabled (an admin is offered the ones that do not work as well, to see why), and their own that can be
-     * started.  Other players' scenarios are for their authors, and for admins to review (see startableBy).
+     * started.  Other players' scenarios are for their authors, and for admins to review (see startableBy).  A public
+     * scenario not yet played through is listed, as not yet checked: most do work, and the list does not wait for the
+     * run (one that turns out not to work leaves the list when its run says so).
      */
-    public synchronized boolean listedFor(Entry entry, String playerName, boolean admin) {
+    public boolean listedFor(Entry entry, String playerName, boolean admin) {
         if (!entry.playable())
             return false;
         if (entry.canonical())
-            return !disabled(entry) && (entry.verified() || admin);
+            return !disabled(entry) && (entry.verified() || !entry.checked() || admin);
         return entry.owner().equals(playerName);
     }
 
-    /** Whether a player may start a game of it: what they are offered, and for an admin anything that can be started. */
-    public synchronized boolean startableBy(Entry entry, String playerName, boolean admin) {
-        return entry.playable() && (admin || listedFor(entry, playerName, admin));
+    /**
+     * Whether a player may start a game of it: what they are offered, and for an admin anything that can be started;
+     * in either case once it has been played through (see checked).
+     */
+    public boolean startableBy(Entry entry, String playerName, boolean admin) {
+        return entry.playable() && entry.checked() && (admin || listedFor(entry, playerName, admin));
+    }
+
+    /**
+     * Whether everything known is all there is to know: the folders have been read since the library was made (or
+     * its cache cleared), and every scenario that can be played has been played through.  False while the library's
+     * thread is still at it; always true without one (whoever asks does the work first).
+     */
+    public boolean settled() {
+        State state = state();
+        synchronized (this) {
+            if (_background && (!_looked || !_forced.isEmpty()))
+                return false;
+        }
+        for (Entry entry : state.entries())
+            if (!entry.checked())
+                return false;
+        return true;
     }
 
     /** @return The scenario whose file is at a path; null if there is none. */
-    public synchronized Entry at(String owner, String path) {
-        refresh();
-        for (Entry entry : _entries)
+    public Entry at(String owner, String path) {
+        for (Entry entry : state().entries())
             if (entry.path().equals(path) && java.util.Objects.equals(entry.owner(), owner))
                 return entry;
         return null;
@@ -307,17 +377,15 @@ public class ScenarioLibrary implements Cached {
         return owners;
     }
 
-    public synchronized List<ScenarioCampaign> getCampaigns() {
-        refresh();
-        return _campaigns;
+    public List<ScenarioCampaign> getCampaigns() {
+        return state().campaigns();
     }
 
     /**
      * @return The campaign a scenario is part of (the first, if it is listed by several); null if it is in none.
      */
-    public synchronized ScenarioCampaign campaignOf(String scenarioId) {
-        refresh();
-        for (ScenarioCampaign campaign : _campaigns)
+    public ScenarioCampaign campaignOf(String scenarioId) {
+        for (ScenarioCampaign campaign : state().campaigns())
             if (campaign.scenarios().contains(scenarioId))
                 return campaign;
         return null;
@@ -328,7 +396,8 @@ public class ScenarioLibrary implements Cached {
      * next is the scenario after it that this player can start, or null if there is none.  Null altogether if the
      * scenario is part of no campaign.
      */
-    public synchronized Map<String, Object> campaignInfo(String scenarioId, String playerName, boolean admin) {
+    public Map<String, Object> campaignInfo(String scenarioId, String playerName, boolean admin) {
+        State state = state();
         ScenarioCampaign campaign = campaignOf(scenarioId);
         if (campaign == null)
             return null;
@@ -340,7 +409,7 @@ public class ScenarioLibrary implements Cached {
         info.put("count", campaign.scenarios().size());
         Map<String, Object> next = null;
         for (int i = position + 1; i < campaign.scenarios().size() && next == null; i++) {
-            Entry entry = _byId.get(campaign.scenarios().get(i));
+            Entry entry = state.byId().get(campaign.scenarios().get(i));
             if (entry != null && listedFor(entry, playerName, admin)) {
                 next = new LinkedHashMap<>();
                 next.put("id", entry.id());
@@ -379,10 +448,9 @@ public class ScenarioLibrary implements Cached {
     public static final int MAX_OWN = 100;
 
     /** How many scenario files a player has. */
-    public synchronized int countOf(String owner) {
-        refresh();
+    public int countOf(String owner) {
         int count = 0;
-        for (Entry entry : _entries)
+        for (Entry entry : state().entries())
             if (owner.equals(entry.owner()))
                 count++;
         return count;
@@ -432,23 +500,26 @@ public class ScenarioLibrary implements Cached {
      * Authoring: moves a scenario's file, and reads the folders again.
      * @throws IOException if there is no such file, there is already one where it is to go, or it cannot be moved.
      */
-    public synchronized void move(String owner, String path, String toOwner, String toPath) throws IOException {
+    public void move(String owner, String path, String toOwner, String toPath) throws IOException {
         File from = fileFor(owner, path);
         File to = fileFor(toOwner, toPath);
-        if (!from.isFile())
-            throw new IOException("There is no file at " + path);
-        if (to.exists())
-            throw new IOException("There is already a file at " + toPath);
-        Files.createDirectories(to.getParentFile().toPath());
-        Files.move(from.toPath(), to.toPath());
-        prune(owner, from);
-        //(what is kept about it goes with it)
-        Meta meta = metaOf(owner).get(path);
-        if (meta != null) {
-            putMeta(owner, path, null);
-            putMeta(toOwner, toPath, meta);
+        synchronized (this) {
+            if (!from.isFile())
+                throw new IOException("There is no file at " + path);
+            if (to.exists())
+                throw new IOException("There is already a file at " + toPath);
+            Files.createDirectories(to.getParentFile().toPath());
+            Files.move(from.toPath(), to.toPath());
+            prune(owner, from);
+            //(what is kept about it goes with it)
+            Meta meta = metaOf(owner).get(path);
+            if (meta != null) {
+                putMeta(owner, path, null);
+                putMeta(toOwner, toPath, meta);
+            }
+            changed(from, to);
         }
-        reload(from, to);
+        reload(to);
     }
 
     /** A folder that had nothing else in it is not left behind (nor the one it was in, and so on up to the top). */
@@ -461,14 +532,26 @@ public class ScenarioLibrary implements Cached {
         }
     }
 
-    /** Reads the folders again at once, with these files read afresh whatever their time and size say. */
-    private void reload(File... changed) {
-        for (File file : changed)
-            _files.remove(file.getAbsolutePath());
-        _reread = true;
-        _lastCheck = _clock.getAsLong();
-        load();
-        _loaded = true;
+    /** Notes files that were written, moved or deleted here: they are read afresh whatever their time and size say. */
+    private synchronized void changed(File... files) {
+        for (File file : files)
+            _forced.add(file.getAbsolutePath());
+    }
+
+    /**
+     * Reads the folders again at once, on the caller's thread; a file written here (if one is given) is played
+     * through too, if it can be played and its run is not known (or waited for, if another thread is at it).  Never to
+     * be called holding the library's lock: reading the folders takes it in turn.
+     * @return What is known about the file given; null if none is given or it is not there.
+     */
+    private Entry reload(File written) {
+        look();
+        synchronized (this) {
+            //(a caller without a thread of the library's own would otherwise read the folders again at once)
+            _lastCheck = _clock.getAsLong();
+            _loaded = true;
+        }
+        return written == null ? null : prove(written.getAbsolutePath());
     }
 
     /** @return The text of a scenario's file. */
@@ -504,13 +587,17 @@ public class ScenarioLibrary implements Cached {
      * Deletes a scenario's file, having put it away in the archive first, and what is kept about it.
      * @return Its record in the archive; null if there is no archive.
      */
-    public synchronized ScenarioArchive.Record delete(String owner, String path, String reason, String by) throws IOException {
+    public ScenarioArchive.Record delete(String owner, String path, String reason, String by) throws IOException {
         File file = fileFor(owner, path);
-        ScenarioArchive.Record record = archive(owner, path, reason, by);
-        Files.delete(file.toPath());
-        prune(owner, file);
-        putMeta(owner, path, null);
-        reload(file);
+        ScenarioArchive.Record record;
+        synchronized (this) {
+            record = archive(owner, path, reason, by);
+            Files.delete(file.toPath());
+            prune(owner, file);
+            putMeta(owner, path, null);
+            changed(file);
+        }
+        reload(null);
         return record;
     }
 
@@ -519,30 +606,33 @@ public class ScenarioLibrary implements Cached {
      * undone too.
      * @return The scenario as it is back.
      */
-    public synchronized Entry restore(String key, String by) throws IOException {
+    public Entry restore(String key, String by) throws IOException {
         ScenarioArchive.Record record = _archive == null ? null : _archive.get(key);
         if (record == null)
             throw new IOException("Nothing was archived as " + key);
-        if (record.path() == null || record.path().startsWith("campaigns/")) {
-            //(a campaign file, which no scenario path can name: put back beside the scenarios it lists)
-            File to = new File(new File(_canonicalFolder, "campaigns"), new File(record.path()).getName());
-            if (to.isFile())
-                archiveFile(to, null, record.path(), null, null, "replaced by putting back what was archived as " + key, by, null);
-            Files.createDirectories(to.getParentFile().toPath());
-            Files.copy(_archive.file(record).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            _archive.restored(record, by);
-            reload(to);
-            return null;
+        File to;
+        synchronized (this) {
+            if (record.path() == null || record.path().startsWith("campaigns/")) {
+                //(a campaign file, which no scenario path can name: put back beside the scenarios it lists)
+                to = new File(new File(_canonicalFolder, "campaigns"), new File(record.path()).getName());
+                if (to.isFile())
+                    archiveFile(to, null, record.path(), null, null, "replaced by putting back what was archived as " + key, by, null);
+                Files.createDirectories(to.getParentFile().toPath());
+                Files.copy(_archive.file(record).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                _archive.restored(record, by);
+                to = null;
+            } else {
+                to = fileFor(record.owner(), record.path());
+                if (to.isFile())
+                    archive(record.owner(), record.path(), "replaced by putting back what was archived as " + key, by);
+                Files.createDirectories(to.getParentFile().toPath());
+                Files.copy(_archive.file(record).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                putMeta(record.owner(), record.path(), record.meta());
+                _archive.restored(record, by);
+                changed(to);
+            }
         }
-        File to = fileFor(record.owner(), record.path());
-        if (to.isFile())
-            archive(record.owner(), record.path(), "replaced by putting back what was archived as " + key, by);
-        Files.createDirectories(to.getParentFile().toPath());
-        Files.copy(_archive.file(record).toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        putMeta(record.owner(), record.path(), record.meta());
-        _archive.restored(record, by);
-        reload(to);
-        return at(record.owner(), record.path());
+        return reload(to);
     }
 
     /* ------------------------------------------------------------------ what is kept beside the files */
@@ -593,9 +683,11 @@ public class ScenarioLibrary implements Cached {
     /* ------------------------------------------------------------------ the repository's scenarios */
 
     /** Where the public folder and the repository disagree, for an admin to settle (see settle). */
-    public synchronized List<Conflict> conflicts() {
-        refresh();
-        return _conflicts;
+    public List<Conflict> conflicts() {
+        state();
+        synchronized (this) {
+            return _conflicts;
+        }
     }
 
     /**
@@ -603,8 +695,13 @@ public class ScenarioLibrary implements Cached {
      * @param takeRepository True to take the repository's file (what the server has is archived); false to keep the
      *                       server's (or its having deleted it), until the repository changes it again.
      */
-    public synchronized void settle(String path, boolean takeRepository, String by) throws IOException {
-        refresh();
+    public void settle(String path, boolean takeRepository, String by) throws IOException {
+        state();
+        File written = settleFile(path, takeRepository, by);
+        reload(written);
+    }
+
+    private synchronized File settleFile(String path, boolean takeRepository, String by) throws IOException {
         Conflict conflict = null;
         for (Conflict one : _conflicts)
             if (one.path().equals(path))
@@ -626,7 +723,8 @@ public class ScenarioLibrary implements Cached {
         manifest.put(path, hash(shipped));
         writeManifest(manifest);
         _synced = null;
-        reload(ours);
+        changed(ours);
+        return ours.isFile() ? ours : null;
     }
 
     /** "path size time;" for each scenario file of a folder: what has to be the same for nothing to have changed. */
@@ -646,8 +744,13 @@ public class ScenarioLibrary implements Cached {
 
     /** What a file says, whatever its line endings: a checkout on Windows has the same scenario as one anywhere else. */
     public static String hash(File file) throws IOException {
+        return textHash(Files.readString(file.toPath(), StandardCharsets.UTF_8));
+    }
+
+    /** What a text says, as hash(File) has it. */
+    private static String textHash(String text) {
         try {
-            String text = Files.readString(file.toPath(), StandardCharsets.UTF_8).replace("\r", "");
+            text = text.replace("\r", "");
             StringBuilder hex = new StringBuilder();
             for (byte b : MessageDigest.getInstance("SHA-1").digest(text.getBytes(StandardCharsets.UTF_8)))
                 hex.append(String.format("%02x", b));
@@ -765,7 +868,7 @@ public class ScenarioLibrary implements Cached {
      * @return What the library now knows about the file.
      * @throws IOException if the file cannot be written, or the path is not one a scenario can be kept at.
      */
-    public synchronized Entry save(String owner, String path, String hjson) throws IOException {
+    public Entry save(String owner, String path, String hjson) throws IOException {
         return save(owner, path, hjson, "written over in the authoring tool", null);
     }
 
@@ -774,7 +877,7 @@ public class ScenarioLibrary implements Cached {
      *               (A player's own scenario is written over as often as they save it, and is not.)
      * @param by Who is writing it.
      */
-    public synchronized Entry save(String owner, String path, String hjson, String reason, String by) throws IOException {
+    public Entry save(String owner, String path, String hjson, String reason, String by) throws IOException {
         return save(owner, path, hjson, reason, by, false);
     }
 
@@ -782,24 +885,28 @@ public class ScenarioLibrary implements Cached {
      * @param unlockedOnly To refuse to write over a player's scenario that is in review (see locked), as one check with
      *                     the writing.
      */
-    public synchronized Entry save(String owner, String path, String hjson, String reason, String by, boolean unlockedOnly) throws IOException {
-        if (unlockedOnly && locked(owner, path))
-            throw new IOException("it has been submitted for review, and cannot be changed until an admin has approved or rejected it.  "
-                    + "To go on working on it, copy it in My Scenarios.");
+    public Entry save(String owner, String path, String hjson, String reason, String by, boolean unlockedOnly) throws IOException {
         File file = fileFor(owner, path);
-        if (owner != null && !file.exists() && countOf(owner) >= MAX_OWN)
-            throw new IOException("You have " + MAX_OWN + " scenarios, which is as many as a player can keep.  Delete one you no longer need first.");
-        if (owner == null && file.isFile() && !Files.readString(file.toPath(), StandardCharsets.UTF_8).equals(hjson))
-            archive(null, path, reason, by);
-        Files.createDirectories(file.getParentFile().toPath());
-        Files.writeString(file.toPath(), hjson, StandardCharsets.UTF_8);
+        //(the check and the writing are one: a submission made in between would otherwise be written over)
+        synchronized (this) {
+            if (unlockedOnly && locked(owner, path))
+                throw new IOException("it has been submitted for review, and cannot be changed until an admin has approved or rejected it.  "
+                        + "To go on working on it, copy it in My Scenarios.");
+            if (owner != null && !file.exists() && countOf(owner) >= MAX_OWN)
+                throw new IOException("You have " + MAX_OWN + " scenarios, which is as many as a player can keep.  Delete one you no longer need first.");
+            if (owner == null && file.isFile() && !Files.readString(file.toPath(), StandardCharsets.UTF_8).equals(hjson))
+                archive(null, path, reason, by);
+            Files.createDirectories(file.getParentFile().toPath());
+            Files.writeString(file.toPath(), hjson, StandardCharsets.UTF_8);
+            changed(file);
+        }
 
-        //Read at once, and whatever the file's time and size say: it has changed
-        reload(file);
-        for (Entry entry : _entries)
-            if (entry.path().equals(path) && java.util.Objects.equals(entry.owner(), owner))
-                return entry;
-        throw new IOException("The file was written but the library did not find it again: " + file);
+        //Read at once, and whatever the file's time and size say: it has changed; and played through, for whoever
+        // saved it to be told whether it works
+        Entry entry = reload(file);
+        if (entry == null)
+            throw new IOException("The file was written but the library did not find it again: " + file);
+        return entry;
     }
 
     /**
@@ -810,25 +917,114 @@ public class ScenarioLibrary implements Cached {
     }
 
     @Override
-    public synchronized void clearCache() {
-        _files = new HashMap<>();
-        _meta.clear();
-        _synced = null;
-        _loaded = false;
+    public void clearCache() {
+        synchronized (this) {
+            _generation++;
+            _proofs.clear();
+            _meta.clear();
+            _synced = null;
+            _loaded = false;
+            _looked = false;
+        }
+        wake();
     }
 
     @Override
-    public synchronized int getItemCount() {
-        return _entries.size();
+    public int getItemCount() {
+        return _state.entries().size();
     }
 
-    private void refresh() {
+    /* ------------------------------------------------------------------ reading the folders */
+
+    /**
+     * Gives the library a thread of its own (see the class's description), which reads the folders now and plays
+     * through what needs it, then looks at them again every few seconds.  For a server, once it is serving.
+     * @param firstDelayMs How long to wait before the first look.
+     * @param intervalMs How long to wait between looks.
+     */
+    public synchronized void startChecking(long firstDelayMs, long intervalMs) {
+        if (_checker != null)
+            return;
+        _checker = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "scenario-library");
+            thread.setDaemon(true);
+            //(the games and the hall come first)
+            thread.setPriority(Thread.MIN_PRIORITY);
+            return thread;
+        });
+        _background = true;
+        _checker.scheduleWithFixedDelay(this::checkSafely, firstDelayMs, intervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    public synchronized void stopChecking() {
+        if (_checker != null)
+            _checker.shutdownNow();
+        _checker = null;
+        _background = false;
+    }
+
+    /** Has the library's thread look at the folders now rather than at its next turn (the cache was cleared, say). */
+    private synchronized void wake() {
+        if (_checker != null)
+            _checker.execute(this::checkSafely);
+    }
+
+    private long _started = 0;
+
+    private void checkSafely() {
+        try {
+            boolean first;
+            synchronized (this) {
+                first = !_looked;
+                if (first)
+                    _started = System.currentTimeMillis();
+            }
+            check(_checkIntervalMs);
+            if (first)
+                LOG.info("Scenarios ready: " + _state.entries().size() + " files, " + _state.byId().size() + " scenarios, read and played through in "
+                        + (System.currentTimeMillis() - _started) + " ms");
+        } catch (RuntimeException exp) {
+            //Keep serving what was known before rather than nothing, and look again next time
+            LOG.error("Could not read the scenario folders", exp);
+        }
+    }
+
+    /**
+     * Looks at the folders, then plays through every scenario that needs it, one at a time, looking at the folders
+     * again in between if they have not been looked at for this long (so that a file changed meanwhile does not wait
+     * for all the rest).
+     */
+    void check(long lookEveryMs) {
+        look();
+        long looked = System.currentTimeMillis();
+        while (proveOne()) {
+            if (System.currentTimeMillis() - looked >= lookEveryMs) {
+                look();
+                looked = System.currentTimeMillis();
+            }
+        }
+    }
+
+    /** How many scenarios have been played through since the library was made. */
+    int runs() {
+        return _runs.get();
+    }
+
+    /** What is known, read first by the caller when the library has no thread of its own. */
+    private State state() {
+        if (!_background)
+            refresh();
+        return _state;
+    }
+
+    /** Without a thread of the library's own: the folders read, and everything played through, every few seconds. */
+    private synchronized void refresh() {
         long now = _clock.getAsLong();
         if (_loaded && now - _lastCheck < _checkIntervalMs)
             return;
         _lastCheck = now;
         try {
-            load();
+            check(Long.MAX_VALUE);
         } catch (RuntimeException exp) {
             //Keep serving what was loaded before rather than nothing
             LOG.error("Could not read the scenario folders", exp);
@@ -838,77 +1034,255 @@ public class ScenarioLibrary implements Cached {
 
     private record Found(File file, String path, String owner) { }
 
-    private void load() {
-        syncShipped();
+    /** A file found, and what it was when it was found: read as that, so that a change made since is seen next time. */
+    private record Seen(Found found, long modified, long length) { }
+
+    /**
+     * Looks at the folders: files that are new or have changed are read (not played through: see proveOne), files
+     * that are gone are dropped, and campaign files are read afresh.  One thread at a time; the library's lock is not
+     * held while files are read.
+     */
+    void look() {
         List<Found> found = new ArrayList<>();
-        find(_canonicalFolder, null, found);
-        if (_userFolder != null) {
-            File[] owners = new File(_userFolder, "users").listFiles(File::isDirectory);
-            if (owners != null)
-                for (File ownerFolder : owners)
-                    find(ownerFolder, ownerFolder.getName(), found);
-        }
-        found.sort(Comparator.comparing((Found file) -> file.owner() == null ? "" : file.owner()).thenComparing(Found::path));
-
-        //Campaign files are few and small, and are read afresh every time the folders are looked at
+        List<Seen> toRead = new ArrayList<>();
         List<ScenarioCampaign> campaigns = new ArrayList<>();
-        readCampaigns(_canonicalFolder, null, campaigns);
-        if (_userFolder != null) {
-            File[] owners = new File(_userFolder, "users").listFiles(File::isDirectory);
-            if (owners != null)
-                for (File ownerFolder : owners)
-                    readCampaigns(ownerFolder, ownerFolder.getName(), campaigns);
+        int generation;
+        Set<String> forced;
+        synchronized (this) {
+            while (_looking) {
+                try {
+                    wait();
+                } catch (InterruptedException exp) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            _looking = true;
+            generation = _generation;
+            forced = new HashSet<>(_forced);
+            _forced.clear();
         }
-        campaigns.sort(Comparator.comparing((ScenarioCampaign campaign) -> campaign.owner() == null ? "" : campaign.owner())
-                .thenComparingInt(ScenarioCampaign::order).thenComparing(ScenarioCampaign::id));
-        _campaigns = List.copyOf(campaigns);
+        boolean done = false;
+        try {
+            //(only the library's own folders change here, and syncShipped writes and reads what is kept beside them)
+            synchronized (this) {
+                syncShipped();
+            }
+            find(_canonicalFolder, null, found);
+            if (_userFolder != null) {
+                File[] owners = new File(_userFolder, "users").listFiles(File::isDirectory);
+                if (owners != null)
+                    for (File ownerFolder : owners)
+                        find(ownerFolder, ownerFolder.getName(), found);
+            }
+            found.sort(Comparator.comparing((Found file) -> file.owner() == null ? "" : file.owner()).thenComparing(Found::path));
 
-        Map<String, LoadedFile> files = new HashMap<>();
-        boolean changed = found.size() != _files.size();
-        for (Found file : found) {
-            String key = file.file().getAbsolutePath();
-            LoadedFile before = _files.get(key);
-            long modified = file.file().lastModified();
-            long length = file.file().length();
-            if (before != null && before.modified() == modified && before.length() == length) {
-                files.put(key, before);
-            } else {
-                files.put(key, new LoadedFile(modified, length, read(file)));
-                changed = true;
+            //Campaign files are few and small, and are read afresh every time the folders are looked at
+            readCampaigns(_canonicalFolder, null, campaigns);
+            if (_userFolder != null) {
+                File[] owners = new File(_userFolder, "users").listFiles(File::isDirectory);
+                if (owners != null)
+                    for (File ownerFolder : owners)
+                        readCampaigns(ownerFolder, ownerFolder.getName(), campaigns);
+            }
+            campaigns.sort(Comparator.comparing((ScenarioCampaign campaign) -> campaign.owner() == null ? "" : campaign.owner())
+                    .thenComparingInt(ScenarioCampaign::order).thenComparing(ScenarioCampaign::id));
+
+            State before = _state;
+            for (Found file : found) {
+                String key = file.file().getAbsolutePath();
+                LoadedFile was = before.files().get(key);
+                long modified = file.file().lastModified();
+                long length = file.file().length();
+                if (was == null || was.modified() != modified || was.length() != length || was.generation() != generation || forced.contains(key))
+                    toRead.add(new Seen(file, modified, length));
+            }
+
+            Map<String, LoadedFile> read = new HashMap<>();
+            for (Seen seen : toRead)
+                read.put(seen.found().file().getAbsolutePath(), read(seen, generation));
+
+            synchronized (this) {
+                //(what was played through meanwhile, by another thread, is kept: the files read here replace only
+                // what they were read in place of)
+                Map<String, LoadedFile> files = new HashMap<>();
+                for (Found file : found) {
+                    String key = file.file().getAbsolutePath();
+                    LoadedFile now = read.get(key);
+                    files.put(key, now != null ? now : _state.files().get(key));
+                }
+                if (generation == _generation)
+                    _looked = true;
+                else
+                    //(the cache was cleared meanwhile: what was read here is looked at again)
+                    _forced.addAll(files.keySet());
+                publish(files, found, List.copyOf(campaigns));
+            }
+            done = true;
+        } finally {
+            synchronized (this) {
+                _looking = false;
+                if (!done)
+                    _forced.addAll(forced);
+                notifyAll();
             }
         }
-        //(a file that is gone, where another was read afresh, can leave the count as it was)
-        changed |= _reread || !files.keySet().equals(_files.keySet());
-        _reread = false;
-        if (!changed && _loaded)
-            return;
+    }
+
+    /**
+     * Plays through the first scenario that needs it and that no other thread is at.
+     * @return Whether there was one.
+     */
+    boolean proveOne() {
+        String key = null;
+        LoadedFile file = null;
+        synchronized (this) {
+            for (Map.Entry<String, LoadedFile> one : orderOfListing(_state)) {
+                if (needsRun(one.getValue()) && !_proving.contains(one.getKey())) {
+                    key = one.getKey();
+                    file = one.getValue();
+                    break;
+                }
+            }
+            if (key == null)
+                return false;
+            _proving.add(key);
+        }
+        run(key, file);
+        return true;
+    }
+
+    /**
+     * What is known about a file once it has been played through: played through here if it needs it, or waited for
+     * if another thread is at it.
+     * @return Null if there is no such file.
+     */
+    private Entry prove(String key) {
+        LoadedFile file;
+        synchronized (this) {
+            while (true) {
+                file = _state.files().get(key);
+                if (file == null || !needsRun(file))
+                    return listed(file);
+                if (!_proving.contains(key))
+                    break;
+                try {
+                    wait();
+                } catch (InterruptedException exp) {
+                    Thread.currentThread().interrupt();
+                    return listed(file);
+                }
+            }
+            _proving.add(key);
+        }
+        run(key, file);
+        return listed(_state.files().get(key));
+    }
+
+    /**
+     * Whether a file is to be played through: it can be played, it has not been, and it has its id (a file that lost
+     * its id to another is not offered, and is not played).
+     */
+    private boolean needsRun(LoadedFile file) {
+        Entry entry = file.entry();
+        return !entry.checked() && entry.id() != null && _state.byId().get(entry.id()) == entry;
+    }
+
+    /** A file as it is listed (with an id it lost to another file among its errors); null for none. */
+    private Entry listed(LoadedFile file) {
+        if (file == null)
+            return null;
+        for (Entry entry : _state.entries())
+            if (entry.path().equals(file.entry().path()) && java.util.Objects.equals(entry.owner(), file.entry().owner()))
+                return entry;
+        return file.entry();
+    }
+
+    /** Plays a file's scenario through (claimed in _proving by the caller), and keeps what its run says. */
+    private void run(String key, LoadedFile file) {
+        Entry entry = file.entry();
+        ScenarioRunReport report = null;
+        List<String> errors = entry.errors();
+        String where = (entry.owner() == null ? "" : entry.owner() + "/") + entry.path();
+        try {
+            _runs.incrementAndGet();
+            report = ScenarioRunner.run(entry.def(), _library, entry.format());
+            if (!report.passed())
+                LOG.warn("Scenario " + where + " does not play through:\n" + report);
+        } catch (RuntimeException exp) {
+            //Nothing a scenario file says should be able to do this, but one bad file must not stop the rest
+            LOG.error("Scenario " + where + " could not be played through", exp);
+            errors = List.of("Playing it through threw " + exp);
+        } finally {
+            synchronized (this) {
+                _proving.remove(key);
+                if (report != null && file.generation() == _generation)
+                    _proofs.put(file.proof(), report);
+                //(only in place of what was played: a file read again meanwhile waits for its own run)
+                if (_state.files().get(key) == file) {
+                    Map<String, LoadedFile> files = new HashMap<>(_state.files());
+                    files.put(key, new LoadedFile(file.modified(), file.length(), file.generation(), file.proof(),
+                            new Entry(entry.id(), entry.path(), entry.owner(), entry.def(), entry.format(), errors, entry.warnings(),
+                                    report, entry.leftOut(), true)));
+                    publish(files, null, _state.campaigns());
+                }
+                notifyAll();
+            }
+        }
+    }
+
+    /** The files of a state in the order they are listed. */
+    private static List<Map.Entry<String, LoadedFile>> orderOfListing(State state) {
+        List<Map.Entry<String, LoadedFile>> files = new ArrayList<>(state.files().entrySet());
+        files.sort(Comparator.comparing((Map.Entry<String, LoadedFile> file) -> file.getValue().entry().owner() == null ? ""
+                : file.getValue().entry().owner()).thenComparing(file -> file.getValue().entry().path()));
+        return files;
+    }
+
+    /**
+     * Makes what is known these files and campaigns, with ids settled afresh.  Holding the lock.
+     * @param found The files in the order they are listed; null for the files' own order.
+     */
+    private void publish(Map<String, LoadedFile> files, List<Found> found, List<ScenarioCampaign> campaigns) {
+        List<LoadedFile> inOrder = new ArrayList<>();
+        if (found == null) {
+            for (Map.Entry<String, LoadedFile> file : orderOfListing(new State(files, Map.of(), List.of(), List.of())))
+                inOrder.add(file.getValue());
+        } else {
+            for (Found file : found)
+                inOrder.add(files.get(file.file().getAbsolutePath()));
+        }
 
         //Ids are settled afresh each time, since which file loses a clash depends on which files there are: the
         // first that can be played has the id, and a file that cannot be played only has it if none can
         Map<String, Entry> holders = new HashMap<>();
         for (boolean playable : new boolean[]{true, false})
-            for (Found file : found) {
-                Entry entry = files.get(file.file().getAbsolutePath()).entry();
+            for (LoadedFile file : inOrder) {
+                Entry entry = file.entry();
                 if (entry.id() != null && entry.playable() == playable)
                     holders.putIfAbsent(entry.id(), entry);
             }
         Map<String, Entry> byId = new LinkedHashMap<>();
         List<Entry> entries = new ArrayList<>();
-        for (Found file : found) {
-            Entry entry = files.get(file.file().getAbsolutePath()).entry();
+        for (LoadedFile file : inOrder) {
+            Entry entry = file.entry();
             Entry holder = entry.id() == null ? null : holders.get(entry.id());
             if (holder != null && holder != entry) {
                 List<String> errors = new ArrayList<>(entry.errors());
                 errors.add("id: '" + entry.id() + "' is already the id of " + holder.path() + ".  Ids have to be unique");
-                entry = new Entry(null, entry.path(), entry.owner(), entry.def(), entry.format(), errors, entry.warnings(), entry.report(), entry.leftOut());
+                entry = new Entry(null, entry.path(), entry.owner(), entry.def(), entry.format(), errors, entry.warnings(), entry.report(),
+                        entry.leftOut(), true);
             } else if (entry.id() != null) {
                 byId.put(entry.id(), entry);
             }
             entries.add(entry);
         }
-        _files = files;
-        _byId = byId;
-        _entries = List.copyOf(entries);
+        //(the runs of files there no longer are, are forgotten)
+        Set<String> proofs = new HashSet<>();
+        for (LoadedFile file : inOrder)
+            proofs.add(file.proof());
+        _proofs.keySet().retainAll(proofs);
+        _state = new State(Map.copyOf(files), byId, List.copyOf(entries), campaigns);
     }
 
     private static void readCampaigns(File folder, String owner, List<ScenarioCampaign> campaigns) {
@@ -985,7 +1359,12 @@ public class ScenarioLibrary implements Cached {
         return problems;
     }
 
-    private Entry read(Found file) {
+    /**
+     * Reads a file: parsed and checked, not played through (unless what it says was played through before: see
+     * _proofs).  Without the library's lock.
+     */
+    private LoadedFile read(Seen seen, int generation) {
+        Found file = seen.found();
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         List<ScenarioSalvage.LeftOut> leftOut = List.of();
@@ -995,8 +1374,10 @@ public class ScenarioLibrary implements Cached {
         String id = null;
         String where = (file.owner() == null ? "" : file.owner() + "/") + file.path();
         String source = null;
+        String proof = null;
         try {
             source = Files.readString(file.file().toPath(), StandardCharsets.UTF_8);
+            proof = (file.owner() == null ? "" : file.owner()) + "\n" + textHash(source);
             try {
                 def = ScenarioParser.parse(source);
                 errors.addAll(problems(def));
@@ -1031,10 +1412,8 @@ public class ScenarioLibrary implements Cached {
                 format = _formats.apply(def.format);
             }
 
-            if (errors.isEmpty()) {
+            if (errors.isEmpty())
                 warnings.addAll(new ScenarioText(def, _library, format, _cardLookup).check(def));
-                report = ScenarioRunner.run(def, _library, format);
-            }
         } catch (IOException exp) {
             errors.add("The file could not be read: " + exp.getMessage());
         } catch (RuntimeException exp) {
@@ -1045,8 +1424,13 @@ public class ScenarioLibrary implements Cached {
 
         if (!errors.isEmpty())
             LOG.warn("Scenario " + where + " cannot be played: " + String.join("; ", errors));
-        else if (report != null && !report.passed())
-            LOG.warn("Scenario " + where + " does not play through:\n" + report);
-        return new Entry(id, file.path(), file.owner(), def, format, List.copyOf(errors), List.copyOf(warnings), report, leftOut);
+        else
+            synchronized (this) {
+                if (generation == _generation)
+                    report = _proofs.get(proof);
+            }
+        return new LoadedFile(seen.modified(), seen.length(), generation, proof,
+                new Entry(id, file.path(), file.owner(), def, format, List.copyOf(errors), List.copyOf(warnings), report, leftOut,
+                        !errors.isEmpty() || report != null));
     }
 }

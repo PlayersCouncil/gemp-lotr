@@ -41,13 +41,16 @@ import java.util.Map;
  * {@code campaign} is the campaign the scenario is part of: a game of it ends by offering {@code next}.
  * {@code progress.status} is "started" or "complete" ("visited" for a sandbox, which is never complete).
  * {@code verified} is false for a scenario that does not play through headless; only its owner and the admins are
- * offered one of those.  {@code current} is the scenario game the player is in the middle of, if any.<br>
+ * offered one of those.  {@code checked} is false for one the server has read and not yet played through (it does so
+ * in the background, after it starts and when a file changes): listed, and not yet to be started; {@code checking}
+ * (beside {@code scenarios}) is true while there is any such work left, files not yet read included, and the list
+ * may still change.  {@code current} is the scenario game the player is in the middle of, if any.<br>
  * POST /scenarios/start (form: id, optionally from=checkpoint, picks={slot: blueprint} or picks=same) - starts a game of the scenario against its scripted
  * opponent and answers {@code {gameId, resumedAt}}; the client then opens game.html?gameId=...  A scenario the player
  * was already in the middle of is given up.  With from=checkpoint, and if that scenario was this same one and had
  * reached a checkpoint, the new game picks up there and resumedAt is the checkpoint step's number; otherwise the game
  * starts at the beginning and resumedAt is null.  An unknown id, or one the player is not offered, is a 404 with an
- * {@code {error}} body.  A puzzle with slots started without picks is held, waiting for them (mode "edit" in the answer and
+ * {@code {error}} body; one not yet checked, a 409.  A puzzle with slots started without picks is held, waiting for them (mode "edit" in the answer and
  * in its info); with picks that do not all fit, it is a 400 {@code {error, refused: {slot: why}}}.  briefed=true says the
  * page asking has shown the scenario's opening already (it starts the scenario again), so the new game's page does
  * not show it by itself.<br>
@@ -56,7 +59,7 @@ import java.util.Map;
  * for an admin) with picks none of its solutions lists: {@code {runs: [{run, player, version, started, ended, picks, score,
  * recordingId, replayId}]}}.<br>
  * GET /scenarios/errors - admins only: every scenario file, with what is wrong with it and the report of its
- * headless run: {@code {files:[{path, owner, id, playable, verified, errors, warnings, report}]}}.
+ * headless run: {@code {files:[{path, owner, id, playable, verified, checked, errors, warnings, report}]}}.
  * <p>
  * My Scenarios (see {@link ScenarioShelf}), for any player who may write scenarios:<br>
  * GET /scenarios/mine - {@code {scenarios:[...], limit, authoring}}: the player's own, as ScenarioShelf.mine gives
@@ -173,6 +176,9 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             json.put("version", def.version);
             json.put("canonical", entry.canonical());
             json.put("verified", entry.verified());
+            //False while it waits to be played through, which the server does in the background after it starts and
+            // after a file changes: it cannot be started until then, and 'verified' says nothing yet
+            json.put("checked", entry.checked());
             //Where the file is within its folder ("tutorials/basics/01-into-the-wild.hjson", "users/<name>/..."), and
             // whose it is: the picker shows scenarios in the folders they are kept in
             json.put("path", entry.path());
@@ -225,6 +231,9 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("scenarios", scenarios);
         result.put("unreadable", unreadable);
+        //Whether the server is still reading or playing through scenarios: there may be more to come, and some of
+        // these may change (the page asks again in a moment)
+        result.put("checking", !_scenarios.settled());
         //Whether the player may write scenarios, and the draft they have open (if they have one): {gameId, id, title,
         // over, test}
         result.put("mayAuthor", mayAuthor(player));
@@ -252,6 +261,10 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             String id = getFormParameterSafely(postDecoder, "id");
 
             ScenarioLibrary.Entry entry = _scenarios.get(id);
+            if (entry != null && entry.playable() && !entry.checked()) {
+                writeError(responseWriter, 409, "'" + entry.def().title + "' is still being checked: it can be played in a moment.");
+                return;
+            }
             if (entry == null || !_scenarios.startableBy(entry, player.getName(), player.hasType(Player.Type.ADMIN))) {
                 writeError(responseWriter, 404, "There is no scenario called '" + id + "'.");
                 return;
@@ -376,6 +389,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             json.put("id", entry.id());
             json.put("playable", entry.playable());
             json.put("verified", entry.verified());
+            json.put("checked", entry.checked());
             json.put("openable", entry.openable());
             json.put("errors", entry.errors());
             json.put("warnings", entry.warnings());

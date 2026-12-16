@@ -230,6 +230,8 @@ public class ScenarioShelf {
                 throw new ShelfException("It has been submitted already.");
             if (!entry.playable())
                 throw new ShelfException("It cannot be played as it is, and so cannot be submitted:\n" + String.join("\n", entry.errors()));
+            if (!entry.checked())
+                throw new ShelfException("It is still being checked: try again in a moment.");
             if (!entry.verified())
                 throw new ShelfException("It does not play through as it says it should, and so cannot be submitted"
                         + (entry.report() == null ? "." : ":\n" + entry.report()));
@@ -349,6 +351,8 @@ public class ScenarioShelf {
      */
     public synchronized ScenarioLibrary.Entry approve(String owner, String path, String admin) throws ShelfException {
         ScenarioLibrary.Entry entry = submission(owner, path);
+        if (!entry.checked())
+            throw new ShelfException("It is still being checked: try again in a moment.");
         if (!entry.verified())
             throw new ShelfException("It does not play through as it says it should (the cards or the server may have changed since it was "
                     + "submitted), and players are not offered a public scenario that does not.  Reject it, saying so.");
@@ -471,7 +475,10 @@ public class ScenarioShelf {
             .thenComparing(json -> json.get("title") == null ? "" : (String) json.get("title"), String.CASE_INSENSITIVE_ORDER)
             .thenComparing(json -> (String) json.get("path"));
 
-    /** {path, id, fullId, title, kind, summary, campaign, playable, verified, openable, errors, modified} */
+    /**
+     * {path, id, fullId, title, kind, summary, campaign, playable, verified, checked, openable, errors, modified}:
+     * 'checked' false while the server has yet to play it through (and 'verified' says nothing yet).
+     */
     private Map<String, Object> describe(ScenarioLibrary.Entry entry) {
         ScenarioDefinition def = entry.def();
         Map<String, Object> json = new LinkedHashMap<>();
@@ -484,6 +491,7 @@ public class ScenarioShelf {
         json.put("campaign", entry.id() == null ? null : campaign(entry.id()));
         json.put("playable", entry.playable());
         json.put("verified", entry.verified());
+        json.put("checked", entry.checked());
         json.put("openable", entry.openable());
         json.put("errors", entry.errors());
         File file = fileOf(entry.owner(), entry.path());
