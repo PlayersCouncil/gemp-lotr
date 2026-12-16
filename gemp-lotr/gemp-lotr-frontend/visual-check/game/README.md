@@ -415,6 +415,9 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   itself, so they can only narrow it); Aldor (a Rohan ally) is not found; the same pick sent anyway (the page's own request
   carrying Aldor) is refused in the server's own words, shown in the window, and nothing is put in; with Aldor and
   Parapet in Recent, the condition slot's chooser offers Parapet only (the server's word on each).
+- **fresh**: each slot's search opens with every filter cleared: the condition's narrowed to Parapet by its name, the
+  ally's opened next has an empty name and finds the Rohan allies (Aldor among them); the device's remembered filters
+  (`gemp-edit-search`, the sandbox's and the authoring tool's) are what they were.
 - **fill**: Aldor from the search into the ally slot (Submit still off, its title names the condition); Armory, then
   Parapet over it, from the search; the ally slot emptied (Submit off again) and filled from Recent (only Aldor
   offered); a filled slot's card shows its details on right-click; Submit: a fresh game with Parapet and Aldor on the

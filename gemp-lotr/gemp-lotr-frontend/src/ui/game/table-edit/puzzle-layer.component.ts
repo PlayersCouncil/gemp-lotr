@@ -12,7 +12,8 @@ import { SearchWindowComponent } from './search-window.component';
 /**
  * What the puzzle page draws over the table while its slots are being filled: the chooser of a slot, the search
  * window held to a slot's bound (its label shown, its pool and filter in the label's title; the server searches
- * inside them, so the person's filters can only narrow it: CardSearch, slotSearch), and the slots strip: the slots whose place the table shows no row for (a place
+ * inside them, so the person's filters can only narrow it: CardSearch, slotSearch), opened with every filter cleared
+ * each time (`cleared`: what was set for one slot never hides the cards another takes), and the slots strip: the slots whose place the table shows no row for (a place
  * in a draw deck, a pile, on a card, a site, the opponent's hand), each labelled with where its card goes, at the top
  * right under the scenario's menu, so that no slot is out of reach. The slots in the table's rows are those rows'
  * (gd-game-cards). Drawn by gd-table-edit for a puzzle.
@@ -29,6 +30,7 @@ import { SearchWindowComponent } from './search-window.component';
     <gd-edit-search
       data-for="slot"
       [open]="searched() !== null"
+      [cleared]="true"
       [bound]="bound()"
       [heading]="heading()"
       [said]="said()"

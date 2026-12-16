@@ -509,6 +509,33 @@ const CHECKS = {
     await page.keyboard.press('Escape');
   },
 
+  /**
+   * Each slot's search opens with every filter cleared: the condition's narrowed by a name no Rohan ally has, the ally's
+   * opened next shows its cards (Aldor among them) with the name empty; the device's remembered filters (the sandbox's
+   * and the authoring tool's) are left as they were.
+   */
+  async fresh(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    await seat.open(await bring(table, 10, 'fresh'));
+    await page.evaluate(() => localStorage.setItem('gemp-edit-search', JSON.stringify({ name: 'gandalf' })));
+    await seat.search('condition', 'parapet');
+    await page.locator(ui.searchCard(PARAPET)).waitFor();
+    await seat.shot('first-narrowed');
+    await page.locator(ui.searchClose).click();
+    await until(async () => (await page.locator(ui.search).count()) === 0, 'the search window closed');
+    await seat.search('ally');
+    await seat.shot('second-cleared');
+    const name = await page.locator(ui.searchName).inputValue();
+    if (name !== '') problems.push(`the ally's search opened with the name "${name}" from the condition's`);
+    const count = (await page.locator(ui.searchCount).textContent()).trim();
+    if (!/ of \d+$/.test(count)) problems.push(`the ally's search found "${count}"`);
+    if ((await page.locator(ui.searchCard(ALDOR)).count()) === 0) problems.push("Aldor is not in the ally's search");
+    const kept = await page.evaluate(() => localStorage.getItem('gemp-edit-search'));
+    if (kept !== JSON.stringify({ name: 'gandalf' })) problems.push(`the remembered filters became ${kept}`);
+    table.note = `the ally's search: ${count}`;
+  },
+
   /** Fill from the search, from Recent; replace; empty; Submit only once all are filled; Submit plays with the picks. */
   async fill(table, problems) {
     const { seat } = table;

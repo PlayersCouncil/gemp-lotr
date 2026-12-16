@@ -62,7 +62,7 @@ describe('SearchWindowComponent', () => {
   it('searches when it opens, within its bound, with the shared filter panel and Clear filters', () => {
     page.set(null);
     const { el } = render();
-    expect(search.open).toHaveBeenCalledWith({ filter: 'cardType:COMPANION', label: 'Companions' });
+    expect(search.open).toHaveBeenCalledWith({ filter: 'cardType:COMPANION', label: 'Companions' }, { cleared: false });
     expect(el.querySelector('dialog[data-dialog="edit-search"] [data-dialog-title]')?.textContent).toBe(
       'Add to Characters',
     );
@@ -74,6 +74,26 @@ describe('SearchWindowComponent', () => {
     expect(el.querySelector('.gd-edit-search__count')?.textContent).toBe('');
     el.querySelector<HTMLButtonElement>('[data-action="clear"]')!.click();
     expect(search.resetAll).toHaveBeenCalled();
+  });
+
+  it('opens with every filter cleared when it is told to (a puzzle slot), each time it opens', () => {
+    page.set(null);
+    search.open.mockClear();
+    TestBed.configureTestingModule({
+      providers: [...provideTestCardInteractions(), { provide: CardSearch, useValue: search }],
+    });
+    const fixture = TestBed.createComponent(SearchWindowComponent);
+    fixture.componentRef.setInput('cleared', true);
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('open', false);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    expect(search.open.mock.calls).toEqual([
+      [null, { cleared: true }],
+      [null, { cleared: true }],
+    ]);
   });
 
   it('shows the cards found as cards; using one chooses it; a refusal is said in it', () => {
