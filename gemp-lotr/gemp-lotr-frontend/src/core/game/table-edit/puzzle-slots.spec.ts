@@ -2,12 +2,15 @@ import { containing } from '../../../testing/matchers';
 import {
   comesText,
   emptySlots,
+  onPath,
   PuzzleSlot,
   readPuzzleSlots,
   slotLabel,
   slotPlace,
   slotRow,
   slotSearch,
+  stripHeading,
+  stripSlots,
 } from './puzzle-slots';
 
 /** Puzzle 10's first slot as the info event has it (ep-notes.md P3). */
@@ -116,6 +119,26 @@ describe('a slot on the page', () => {
       expect(slotRow(slot({ zone }))).toBeNull();
     }
     expect(slotRow(slot({ zone: 'hand', seat: 'opponent' }))).toBeNull();
+  });
+
+  it('is shown on the adventure path when it is a site of a number the path has', () => {
+    const site2 = slot({ id: 'site2', zone: 'site', siteNumber: 2 });
+    expect(onPath(site2, [1, 2])).toBe(true);
+    expect(onPath(site2, [1, null])).toBe(false);
+    expect(onPath(slot({ zone: 'site', siteNumber: null }), [1, 2])).toBe(false);
+    expect(onPath(slot({ zone: 'deck', position: 2 }), [1, 2])).toBe(false);
+  });
+
+  it('leaves to the strip the slots with no place on the table, headed by what they are', () => {
+    const deck = slot({ id: 'tale', zone: 'deck', position: 3 });
+    const site2 = slot({ id: 'site2', zone: 'site', siteNumber: 2 });
+    const site7 = slot({ id: 'site7', zone: 'site', siteNumber: 7 });
+    const filled = [slot(), deck, site2, site7].map((one) => ({ slot: one, card: null }));
+    expect(stripSlots(filled, [1, 2]).map((one) => one.slot.id)).toEqual(['tale', 'site7']);
+    expect(stripHeading([deck, slot({ zone: 'deck', position: 1 })])).toBe('Deck Cards');
+    expect(stripHeading([deck, site7])).toBe('Additional Cards');
+    expect(stripHeading([slot({ zone: 'hand', seat: 'opponent' })])).toBe('Additional Cards');
+    expect(stripHeading([])).toBe('Additional Cards');
   });
 
   it("searches within its pool and its filter (the server's, each by itself), its place's kinds beside", () => {

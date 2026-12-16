@@ -213,7 +213,10 @@ export class CardSearchApi {
  * of the library (`GET scenarios/search`), page by page. It is the shared filter panel's model and pager
  * (CardFilterModel, CardFilterPager), so the panel is the deck builder's own. The last filters are remembered for this
  * viewer (LocalStore); a bound (a place's card types, a puzzle slot's bound) narrows every search and is not one of
- * them. The Block and Set lists hold every block of every format. Page-scoped.
+ * them. A search opened `cleared` (a puzzle's slot: Ketura's ruling that one slot's filters must never carry over into
+ * another's, where they could contradict its bound and find nothing) starts with every filter as "Clear filters" leaves
+ * it and remembers nothing: the next search opened otherwise has the remembered filters again. The Block and Set lists
+ * hold every block of every format. Page-scoped.
  */
 @Injectable()
 export class CardSearch implements CardFilterModel, CardFilterPager {
@@ -249,9 +252,20 @@ export class CardSearch implements CardFilterModel, CardFilterPager {
   readonly omitted = computed<readonly string[]>(() => [...SEARCH_OMITS, ...boundOmits(this.bound())]);
 
   private asked = 0;
+  /** Whether the filters set now are remembered (false for a search opened `cleared`). */
+  private remembering = true;
 
-  /** Opens a search (within a bound, if any): the remembered filters, from the first page. */
-  open(bound: SearchBound | null = null): void {
+  /**
+   * Opens a search (within a bound, if any), from the first page: with the remembered filters, or `cleared` with every
+   * filter as "Clear filters" leaves it, remembering none of what is set in it.
+   */
+  open(bound: SearchBound | null = null, { cleared = false }: { cleared?: boolean } = {}): void {
+    if (cleared) {
+      this.fields.set(this.clearedFields());
+    } else if (!this.remembering) {
+      this.fields.set(readFields(this.store.read(SEARCH_KEY)));
+    }
+    this.remembering = !cleared;
     this.bound.set(bound);
     this.start.set(0);
     if (this.blocks() === null) {
@@ -290,7 +304,7 @@ export class CardSearch implements CardFilterModel, CardFilterPager {
 
   /** "Clear filters": every field as it starts. */
   resetAll(): void {
-    this.fields.set({ ...resetAll(this.fields()), block: '', set: '' });
+    this.fields.set(this.clearedFields());
     this.changed();
   }
 
@@ -311,8 +325,13 @@ export class CardSearch implements CardFilterModel, CardFilterPager {
     this.load();
   }
 
+  /** Every field as it starts (every block and set: the search is over the whole library). */
+  private clearedFields(): FilterFields {
+    return { ...resetAll(this.fields()), block: '', set: '' };
+  }
+
   private changed(): void {
-    this.store.write(SEARCH_KEY, this.fields());
+    if (this.remembering) this.store.write(SEARCH_KEY, this.fields());
     this.start.set(0);
     this.load();
   }

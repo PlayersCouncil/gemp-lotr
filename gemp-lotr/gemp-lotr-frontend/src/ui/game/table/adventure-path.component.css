@@ -41,7 +41,7 @@
   border-width: round(down, calc(100cqw / 30), 1px);
 }
 
-/* The open spot for the next site (a sandbox stopped): where a site would be, as large */
+/* The open spot for the next site (a sandbox stopped), and a puzzle's slot for a site: where a site would be, as large */
 .gd-game-path__spot {
   position: absolute;
   left: 0;

@@ -31,7 +31,8 @@ export class ChooseFound extends CardActions {
  * over CardSearch, without products, rarities and its reset buttons), the cards found as cards (the page's hover zoom
  * and card information work on them; paged by the panel's pager), "Clear filters", and the bound the search is held to
  * (`bound`: a place's card types, a puzzle slot's bound), shown by its label and never changed. It remembers the last
- * filters (CardSearch). Using a card found (click, Enter) says `chosen`; what that does is the host's (the chooser's
+ * filters (CardSearch), unless it is opened `cleared` (a puzzle's slot): then every filter starts as "Clear filters"
+ * leaves it, and what is set in it is not remembered. Using a card found (click, Enter) says `chosen`; what that does is the host's (the chooser's
  * place: `add`; a puzzle slot later). `said` is a refusal to show (in the server's words). Non-modal, so the hover
  * zoom shows over it.
  *
@@ -108,6 +109,8 @@ export class SearchWindowComponent {
   readonly bound = input<SearchBound | null>(null);
   /** What the window is called ("Search", "Add to Characters"). */
   readonly heading = input('Search');
+  /** Opens with every filter cleared, remembering none of what is set in it (a puzzle's slot), not the last filters. */
+  readonly cleared = input(false);
   /** A refusal to show in the window (the server's words), or null. */
   readonly said = input<string | null>(null);
   readonly chosen = output<FoundCard>();
@@ -136,12 +139,12 @@ export class SearchWindowComponent {
 
   constructor() {
     inject(ChooseFound).chosen = (found) => this.chosen.emit(found);
-    // Opened (or held to another bound): searched afresh, with the remembered filters
+    // Opened (or held to another bound): searched afresh, with the remembered filters or none
     effect(() => {
       const open = this.open();
       const bound = this.bound();
       untracked(() => {
-        if (open) this.search.open(bound);
+        if (open) this.search.open(bound, { cleared: this.cleared() });
       });
     });
   }

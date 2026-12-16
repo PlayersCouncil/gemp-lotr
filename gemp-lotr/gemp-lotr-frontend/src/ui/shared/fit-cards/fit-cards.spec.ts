@@ -40,6 +40,25 @@ describe('fit-cards sizing', () => {
     expect(rowsNeeded(upright(1), 140, 99, 5)).toBe(Infinity);
   });
 
+  it('counts an item spanning several upright cards at that width, never split across rows', () => {
+    // 100px cards: a box of two and a half spans 250px
+    expect(stackWidth({ horizontal: true, span: 2.5 }, 140)).toBe(250);
+    expect(rowsNeeded([...upright(1), { horizontal: false, span: 2 }], 140, 310, 5)).toBe(1);
+    expect(rowsNeeded([...upright(2), { horizontal: false, span: 2 }], 140, 310, 5)).toBe(2);
+    expect(rowLayout([...upright(2), { horizontal: false, span: 2 }], 140, 310, 5)).toEqual([
+      { row: 0, x: 0 },
+      { row: 0, x: 105 },
+      { row: 1, x: 0 },
+    ]);
+    expect(rowsNeeded([{ horizontal: false, span: 4 }], 140, 310, 5)).toBe(Infinity);
+    // rows: two cards and a box of 6.75 take 8.75 upright cards' width, 749.7px at 120px high: one row of
+    // 120 / (749.7 / 726) = 116.2px; four cards more make it lower still
+    const row = [...upright(2), { horizontal: false, span: 6.75 }];
+    const box = { width: 736, height: 120, gap: 5, maxHeight: 497, fit: 'rows' as const };
+    expect(fitCardHeight({ ...box, cards: row })).toBe(116);
+    expect(fitCardHeight({ ...box, cards: [...row, ...upright(4)] })).toBeLessThan(116);
+  });
+
   describe('fitCardHeight', () => {
     const base: FitCardsInput = {
       width: 372,

@@ -123,7 +123,8 @@ export type SlotRow =
 
 /**
  * The row of the table a slot is shown in, or null for a place the table has no row for (a draw deck's place, a pile,
- * on a card, a site, the opponent's hand): those are shown in the slots strip.
+ * on a card, a site, the opponent's hand): a site whose number is on the adventure path is shown there (onPath), the
+ * others in the slots strip (stripSlots).
  */
 export function slotRow(slot: PuzzleSlot): SlotRow | null {
   const mine = slot.seat === 'human';
@@ -139,6 +140,30 @@ export function slotRow(slot: PuzzleSlot): SlotRow | null {
     default:
       return null;
   }
+}
+
+/**
+ * Whether a slot is shown on the adventure path, in place of the site there: a site slot whose number is one of the
+ * path's sites (`sites`: their numbers). The board shows a site of that number there until one is picked.
+ */
+export function onPath(slot: PuzzleSlot, sites: readonly (number | null)[]): boolean {
+  return slot.zone === 'site' && slot.siteNumber !== null && sites.includes(slot.siteNumber);
+}
+
+/**
+ * The slots with no place on the table (neither a row's nor on the adventure path: `sites`, the path's site numbers),
+ * in the scenario's order: the slots strip's, drawn in the person's own support row.
+ */
+export function stripSlots<T extends { slot: PuzzleSlot }>(
+  filled: readonly T[],
+  sites: readonly (number | null)[],
+): T[] {
+  return filled.filter((one) => slotRow(one.slot) === null && !onPath(one.slot, sites));
+}
+
+/** What the slots strip is headed: "Deck Cards" when every slot in it is a place in a draw deck, else "Additional Cards". */
+export function stripHeading(slots: readonly PuzzleSlot[]): string {
+  return slots.length > 0 && slots.every((slot) => slot.zone === 'deck') ? 'Deck Cards' : 'Additional Cards';
 }
 
 /** A slot's search: within its bound (the pool and its filter, each by itself), labelled by its label. */
