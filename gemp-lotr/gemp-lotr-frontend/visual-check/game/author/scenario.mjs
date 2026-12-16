@@ -71,6 +71,65 @@ async function settingsTab(page) {
 }
 
 export const checks = {
+  /**
+   * The opening, written in the Scenario tab with the Step tab's message editor: a message added and typed (into the
+   * draft, no fresh game, its bubble up on the table), a second added and moved above it, Briefing in the menu reading
+   * both, the first taken out; saved in the file before the steps.
+   */
+  async 'scenario-opening'({ seat }, problems) {
+    await newDraft(seat, { title: 'Opening', steps: TWO_STEPS });
+    const page = seat.page;
+    await openTab(seat);
+    const game = seat.gameId();
+    const section = tab.section('opening');
+    const text = (i) => `${section} .gd-author-message[data-index="${i}"] [data-field="messages.${i}.text"]`;
+    await page.locator(`${section} button[data-act="add-message"]`).click();
+    await page.locator(text(0)).fill('The scene, as the puzzle tells it.');
+    await until(
+      async () => JSON.stringify((await draftPart(seat, 'opening')) ?? null).includes('The scene'),
+      'the first message in the draft',
+    );
+    await page.locator(`${section} button[data-act="add-message"]`).click();
+    await page.locator(text(1)).fill('**The objective.**');
+    await until(async () => ((await draftPart(seat, 'opening')) ?? []).length === 2, 'two messages in the draft');
+    await page.locator(`${section} .gd-author-message[data-index="1"] button[data-act="up"]`).click();
+    await until(
+      async () => JSON.stringify((await draftPart(seat, 'opening'))?.[0] ?? '').includes('objective'),
+      'the objective moved first',
+    );
+    await seat.settled();
+    if (seat.gameId() !== game) problems.push('writing the opening started a fresh game');
+    for (const act of ['earlier', 'later', 'pause']) {
+      if ((await page.locator(`${section} button[data-act="${act}"]`).count()) > 0)
+        problems.push(`an opening's message offers ${act}`);
+    }
+    if ((await page.locator(`${section} input[data-flag="once"]`).count()) > 0) problems.push('an opening message offers once');
+    // The message the author is in is up on the table
+    await page.locator(text(1)).click();
+    await until(
+      async () => (await page.locator('section.gd-scenario-bubble .gd-scenario-bubble__body').innerText()).includes('The scene'),
+      'the message worked on, on the table',
+    ).catch(() => problems.push('the message worked on is not up on the table'));
+    await seat.shot('opening-editor');
+    await page.locator('section.gd-scenario-bubble button[data-scenario="next"]').click();
+    // Briefing reads it all
+    await page.locator('nav.gd-scenario-menu button[data-scenario-menu="briefing"]').click();
+    await until(
+      async () =>
+        (await page.locator('section.gd-scenario-bubble .gd-scenario-bubble__body').innerText()).includes('The objective'),
+      'the briefing from its first message',
+    ).catch(() => problems.push('Briefing did not open on the opening\'s first message'));
+    await page.locator('section.gd-scenario-bubble button[data-scenario="next"]').click();
+    await page.locator('section.gd-scenario-bubble button[data-scenario="next"]').click();
+    // Taken out, and the file as saved
+    await page.locator(`${section} .gd-author-message[data-index="0"] button[data-act="delete"]`).click();
+    await until(async () => ((await draftPart(seat, 'opening')) ?? []).length === 1, 'one message left');
+    const file = (await (await seat.who.get('/scenarios/author/source')).json()).source ?? '';
+    if (!/\topening: \[[\s\S]*The scene[\s\S]*\tsteps: \[/.test(file))
+      problems.push('the file does not have the opening before its steps');
+    await closeDraft(seat);
+  },
+
   /** A new title goes into the game in hand: the panel's head and the scenario's menu follow, with no fresh game. */
   async 'scenario-title'({ seat }, problems) {
     await newDraft(seat, { title: 'Before', steps: TWO_STEPS });

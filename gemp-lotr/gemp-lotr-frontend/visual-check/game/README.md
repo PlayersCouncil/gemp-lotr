@@ -690,6 +690,10 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
 - **board-keep**: changes gathered are kept when the page loads again; Reset lets go of them.
 - **board-refused**: a submit refused part-way: to the setup, the card goes in, the board's changes stay gathered and
   the problem is said on the fresh game's page; to the board as it stands, the rest is let go of and the panel says so.
+- **scenario-opening**: the Scenario tab's Opening, in the Step tab's message editor: a message added and typed, a
+  second added and moved above it (into the draft, no fresh game; no Earlier, Later, Before… or once on its cards),
+  the message the author is in up on the table, Briefing in the scenario's menu reading both, the first taken out, and
+  the file with the opening before its steps.
 - **scenario-title**: a new title goes into the game in hand (no fresh game); the panel's head and the scenario's menu
   follow; a field half typed in is left alone.
 - **scenario-save**: a new draft saved from the Scenario tab (its file written, the saved notice, the star and the red
