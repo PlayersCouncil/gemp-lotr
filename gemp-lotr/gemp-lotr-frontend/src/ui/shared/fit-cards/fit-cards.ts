@@ -24,6 +24,11 @@ export interface FitCard {
    * the row height is always worked out with a fifth, as the legacy groups did.
    */
   behindShown?: readonly number[];
+  /**
+   * Not a card but something as wide as this many upright cards, which is never split across rows (a box of a puzzle's
+   * slots in a row of the table): `horizontal` is not read, and nothing is behind it.
+   */
+  span?: number;
 }
 
 /** One entry per card, for cards with nothing drawn behind them. */
@@ -56,13 +61,20 @@ export function cardWidth(horizontal: boolean, rowHeight: number): number {
   return horizontal ? Math.floor(rowHeight) : Math.floor(rowHeight * CARD_SCALE);
 }
 
+/** The width of the item itself in a row (a card, or what spans several: `span`), rounded down. */
+function faceWidth(card: FitCard, rowHeight: number): number {
+  return card.span === undefined
+    ? cardWidth(card.horizontal, rowHeight)
+    : Math.floor(rowHeight * CARD_SCALE * card.span);
+}
+
 /** The width a card and the copies behind it take in a row. */
 export function stackWidth(card: FitCard, rowHeight: number): number {
   const behind = (card.behind ?? []).reduce(
     (sum, landscape, i) => sum + Math.floor(cardWidth(landscape, rowHeight) * (card.behindShown?.[i] ?? BEHIND_SHOWN)),
     0,
   );
-  return behind + cardWidth(card.horizontal, rowHeight);
+  return behind + faceWidth(card, rowHeight);
 }
 
 /** How many rows the cards need at that row height in a box that wide (Infinity if a card is wider than the box). */
@@ -111,7 +123,7 @@ export interface CardFitResult {
  */
 function wrapWidth(card: FitCard, rowHeight: number): number {
   return (
-    widthForLongSide(card.horizontal, rowHeight) +
+    longSideWidth(card, rowHeight) +
     (card.behind ?? []).reduce((sum, landscape) => sum + widthForLongSide(landscape, rowHeight), 0) * BEHIND_SHOWN
   );
 }
@@ -212,6 +224,11 @@ function widthForLongSide(horizontal: boolean, size: number): number {
   return horizontal ? size : Math.floor(size * CARD_SCALE);
 }
 
+/** widthForLongSide for an item of the box: a card, or what spans several upright cards (`span`). */
+function longSideWidth(card: FitCard, size: number): number {
+  return card.span === undefined ? widthForLongSide(card.horizontal, size) : Math.floor(size * CARD_SCALE * card.span);
+}
+
 /**
  * The height of one row that holds every card if two rows of it wouldn't fit;
  * otherwise 2, 3... rows, each `(height - gaps) / rows` high (capped at the maximum), until the cards fit in that
@@ -224,7 +241,7 @@ function rowsFitHeight({ width, height, cards, gap }: FitCardsInput, max: number
   // Each card's width per pixel of height, from the legacy page's 1000px reference
   const proportions = cards.map(
     (card) =>
-      (widthForLongSide(card.horizontal, 1000) +
+      (longSideWidth(card, 1000) +
         (card.behind ?? []).reduce((sum, landscape) => sum + widthForLongSide(landscape, 1000), 0) * BEHIND_SHOWN) /
       1000,
   );

@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { GameTableState } from '../../../core/game/table/game-table.service';
 import { CardSearch, FoundCard } from '../../../core/game/table-edit/card-search';
 import { PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
 import { RecentCards } from '../../../core/game/table-edit/recent-cards';
@@ -9,8 +8,6 @@ import { fakePuzzle, FakePuzzle, fakeTableEdit, FakeTableEdit, PUZZLE_SLOTS } fr
 import { PuzzleLayerComponent } from './puzzle-layer.component';
 import { PuzzlePopups } from './puzzle-popups';
 
-/** The adventure path: sites 1 and 2. */
-const SITES = [{ card: { index: 1 } }, { card: { index: 2 } }];
 const PARAPET: FoundCard = { blueprintId: '5_87', name: 'Parapet', type: 'CONDITION', culture: 'rohan', site: false };
 
 describe('PuzzleLayerComponent', () => {
@@ -29,15 +26,13 @@ describe('PuzzleLayerComponent', () => {
         { provide: TableEdit, useValue: edit },
         { provide: PuzzleBackend, useValue: puzzle },
         { provide: CardSearch, useValue: {} },
-        { provide: GameTableState, useValue: { table: () => ({ sites: SITES }) } },
       ],
     });
     // (the search window and the chooser have specs of their own: here, what the layer gives them)
     TestBed.overrideComponent(PuzzleLayerComponent, {
       set: {
         imports: [],
-        template: `<i class="bound">{{ bound()?.pool }}|{{ bound()?.filter }}|{{ bound()?.label }}|{{ heading() }}|{{ said() }}</i>
-          @for (filled of strip(); track filled.slot.id) {<b>{{ filled.slot.id }}</b>}`,
+        template: `<i class="bound">{{ bound()?.pool }}|{{ bound()?.filter }}|{{ bound()?.label }}|{{ heading() }}|{{ said() }}</i>`,
       },
     });
     popups = TestBed.inject(PuzzlePopups);
@@ -73,15 +68,5 @@ describe('PuzzleLayerComponent', () => {
     edit.apply.mockResolvedValueOnce(false);
     await layer.chosen(PARAPET);
     expect(popups.search()).toBe('condition');
-  });
-
-  it('lists in the strip the slots the table has no row for, and a site not on the path', () => {
-    const { el } = render([
-      ...PUZZLE_SLOTS,
-      { id: 'tale1', zone: 'deck', position: 3 },
-      { id: 'site2', zone: 'site' },
-      { id: 'site7', zone: 'site' },
-    ]);
-    expect([...el.querySelectorAll('b')].map((b) => b.textContent)).toEqual(['tale1', 'site7']);
   });
 });

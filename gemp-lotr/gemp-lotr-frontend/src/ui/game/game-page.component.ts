@@ -53,7 +53,7 @@ import { EditPlace, otherSeat } from '../../core/game/table-edit/edit-ops';
 import { provideTableEditUi } from './table-edit/provide-table-edit-ui';
 import { TableEditLayerComponent } from './table-edit/table-edit-layer.component';
 import { FilledSlot, PuzzleBackend } from '../../core/game/table-edit/puzzle-backend';
-import { onPath, slotRow } from '../../core/game/table-edit/puzzle-slots';
+import { onPath, slotRow, stripSlots } from '../../core/game/table-edit/puzzle-slots';
 import { BoundFinderComponent } from './table-edit/bound-finder.component';
 import { lookedFrom } from '../../core/game/table-edit/table-seat';
 
@@ -189,6 +189,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [stacks]="table().supportPlayer"
             [spot]="spots()?.supportPlayer ?? null"
             [slots]="slots().supportPlayer"
+            [strip]="strip()"
           />
         </section>
         @if (!model().spectator) {
@@ -317,7 +318,7 @@ export class GamePageComponent {
   private readonly puzzle = inject(PuzzleBackend);
   /** The author's table: a puzzle's slots with no card in the game are drawn in their rows while it is edited. */
   private readonly author = inject(AuthorBackend);
-  /** A puzzle's slots in each row of the table, while they are being filled (the others: the path, the slots strip). */
+  /** A puzzle's slots in each row of the table, while they are being filled (the others: the path, the strip). */
   protected readonly slots = computed<Readonly<Record<TableRow, readonly FilledSlot[]>>>(() => {
     const rows: Record<TableRow, FilledSlot[]> = {
       supportOpponent: [],
@@ -340,6 +341,17 @@ export class GamePageComponent {
     if (this.edit.level() !== 'puzzle' || !this.edit.editing() || this.phone()) return [];
     const sites = this.table().sites.map((site) => site.card.index);
     return this.puzzle.filled().filter((filled) => onPath(filled.slot, sites));
+  });
+  /**
+   * A puzzle's slots with no place on the table, while they are being filled: the slots strip, drawn in the person's
+   * own support row (the seat the page looks from, at the bottom), after its cards.
+   */
+  protected readonly strip = computed<readonly FilledSlot[]>(() => {
+    if (this.edit.level() !== 'puzzle' || !this.edit.editing() || this.phone()) return [];
+    return stripSlots(
+      this.puzzle.filled(),
+      this.table().sites.map((site) => site.card.index),
+    );
   });
   private readonly themes = inject(ThemeService);
   /** The modern theme on a phone or an upright tablet (CompactLayout): the phone layout (G7). */

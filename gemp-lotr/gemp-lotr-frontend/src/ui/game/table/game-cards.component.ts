@@ -11,6 +11,7 @@ import { GameCardDirective } from './game-card.directive';
 import { ReorderDirective } from './reorder.directive';
 import { FilledSlot } from '../../../core/game/table-edit/puzzle-backend';
 import { PuzzleSlotComponent } from '../table-edit/puzzle-slot.component';
+import { PuzzleStripComponent, stripFit } from '../table-edit/puzzle-strip.component';
 
 /** The share of a card left showing under the one drawn over it: attached, a fifth; stacked, a little more. */
 const SHOWN = { attached: 0.2, stacked: 0.22 } as const;
@@ -25,7 +26,9 @@ const SHOWN = { attached: 0.2, stacked: 0.22 } as const;
  * DOM contract: `gd-game-cards` holding `.gd-game-cards__box` (sized by fitCards), in it one `.gd-game-stack` per card,
  * holding its cards as `button.gd-card` (see GameCardDirective for their attributes), the ones under it first; then,
  * with a `spot`, `.gd-game-stack[data-open-spot]` holding `gd-open-spot`; then a `.gd-game-stack[data-puzzle-slot]`
- * holding `gd-puzzle-slot` per slot of a puzzle's in the row (`slots`).
+ * holding `gd-puzzle-slot` per slot of a puzzle's in the row (`slots`); then, with a `strip`, a
+ * `.gd-game-stack[data-puzzle-strip]` holding `gd-puzzle-strip` (the puzzle's slots with no place on the table: the
+ * person's own support row draws them, the row's fit keeping room for them).
  */
 @Component({
   selector: 'gd-game-cards',
@@ -38,6 +41,7 @@ const SHOWN = { attached: 0.2, stacked: 0.22 } as const;
     ReorderDirective,
     OpenSpotComponent,
     PuzzleSlotComponent,
+    PuzzleStripComponent,
   ],
   template: `
     <div class="gd-game-cards__box" [gdFitCards]="fit()" [gdFitCardsOnPagePixels]="placed()" [gdReorder]="ids()">
@@ -63,6 +67,11 @@ const SHOWN = { attached: 0.2, stacked: 0.22 } as const;
           <gd-puzzle-slot [slot]="filled" />
         </div>
       }
+      @if (strip().length > 0) {
+        <div class="gd-game-stack" data-puzzle-strip>
+          <gd-puzzle-strip [slots]="strip()" />
+        </div>
+      }
     </div>
   `,
 })
@@ -74,6 +83,8 @@ export class GameCardsComponent {
   readonly spot = input<EditPlace | null>(null);
   /** A puzzle's slots in this row, while they are being filled (each sized as an upright card). */
   readonly slots = input<readonly FilledSlot[]>([]);
+  /** A puzzle's slots with no place on the table, drawn in a box after the row's cards (the slots strip), or none. */
+  readonly strip = input<readonly FilledSlot[]>([]);
 
   protected readonly views = inject(GameCardViews);
 
@@ -89,5 +100,6 @@ export class GameCardsComponent {
     // (the open spot is the size of an upright card)
     ...(this.spot() ? [{ horizontal: false, behind: [], behindShown: [] }] : []),
     ...this.slots().map(() => ({ horizontal: false, behind: [], behindShown: [] })),
+    ...(this.strip().length > 0 ? [stripFit(this.strip().length)] : []),
   ]);
 }

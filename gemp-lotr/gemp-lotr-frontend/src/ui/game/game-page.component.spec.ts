@@ -1204,14 +1204,18 @@ describe('GamePageComponent in a scripted game', () => {
     expect(el.querySelectorAll('button[data-decision-button]')).toHaveLength(0);
   });
 
-  it('shows a puzzle held for its picks: no decision, its slots in their rows and the strip, Choosing and Submit', async () => {
+  it('shows a puzzle held for its picks: no decision, its slots in their rows, on the path and in the strip, Choosing and Submit', async () => {
     const PUZZLE = {
       ...INFO,
       kind: 'puzzle',
       mode: 'edit',
       level: 'puzzle',
       undo: false,
-      slots: [...PUZZLE_SLOTS, { id: 'tale', label: 'a tale', zone: 'deck', position: 2 }],
+      slots: [
+        ...PUZZLE_SLOTS,
+        { id: 'tale', label: 'a tale', zone: 'deck', position: 2 },
+        { id: 'site1', label: 'a site 1', zone: 'site' },
+      ],
     };
     const { el, stable } = await open(TABLE + STATS + S(PUZZLE) + ACTIONS);
     await stable();
@@ -1223,9 +1227,15 @@ describe('GamePageComponent in a scripted game', () => {
     const inRows = [...el.querySelectorAll<HTMLElement>('.gd-game__row .gd-puzzle-slot')].map(
       (slot) => `${slot.closest<HTMLElement>('[data-row]')?.dataset['row']}:${slot.dataset['slot']}`,
     );
-    expect(inRows).toEqual(['support-player:condition', 'support-player:ally']);
-    expect(el.querySelector('section.gd-puzzle-strip .gd-puzzle-slot')?.getAttribute('data-slot')).toBe('tale');
-    expect(el.querySelector('section.gd-puzzle-strip .gd-puzzle-slot__place')?.textContent).toBe('Deck, 2nd');
+    expect(inRows).toEqual(['support-player:condition', 'support-player:ally', 'support-player:tale']);
+    // The slot for a site on the path is drawn there, in its place; the deck's slot in the strip, after the row's own
+    expect(
+      el.querySelector('gd-game-path > gd-puzzle-slot[data-site="1"] .gd-puzzle-slot')?.getAttribute('data-slot'),
+    ).toBe('site1');
+    const strip = el.querySelector('[data-row="support-player"] .gd-game-stack:last-child section.gd-puzzle-strip')!;
+    expect(strip.querySelector('.gd-puzzle-strip__heading')?.textContent).toBe('Deck Cards');
+    expect(strip.querySelector('.gd-puzzle-slot')?.getAttribute('data-slot')).toBe('tale');
+    expect(strip.querySelector('.gd-puzzle-slot__place')?.textContent).toBe('Deck, 2nd');
   });
 });
 

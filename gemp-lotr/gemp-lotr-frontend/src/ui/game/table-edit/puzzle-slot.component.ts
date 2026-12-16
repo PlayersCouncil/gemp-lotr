@@ -28,16 +28,16 @@ export class PressSlot extends CardActions {
  * A puzzle's slot on the table: an open spot (the glowing card-shaped +) while it is empty, the card in it once one is
  * chosen (with the page's hover zoom and card information); either way its label on it, and what its card comes with
  * (tokens, wounds). Pressing it opens its chooser by it (PuzzlePopups), to fill, change or empty it. A host (a row of
- * the table, the slots strip) sizes it as its cards (`--gd-card-height`); `place` adds where its card goes under it,
+ * the table, the slots strip) sizes it as its cards (`--gd-card-height`); `place` adds where its card goes at its head,
  * for a slot shown away from its place. `site` draws it as a site where the adventure path puts it: as large as its
  * host, its open spot site-shaped with the site's number in a corner (the path's own open spot's look).
  *
  * DOM contract: `gd-puzzle-slot` holding `.gd-puzzle-slot` (`data-slot`, `data-zone`, `data-seat`, `data-filled` when
- * it has a card, `data-shape=site` with `site`) with `.gd-puzzle-slot__face` holding either
+ * it has a card, `data-shape=site` with `site`, `data-place` with `place`) with `.gd-puzzle-slot__face` holding either
  * `button.gd-open-spot.gd-puzzle-slot__open` (`aria-label` "Fill …", `aria-expanded`; with `site`, `data-shape=site`
  * and `.gd-open-spot__number`) or `button.gd-card.gd-puzzle-slot__card[data-blueprint]` (`aria-expanded`), then
- * `.gd-puzzle-slot__label` and `.gd-puzzle-slot__comes` when it comes with something; then `.gd-puzzle-slot__place`
- * with `place`.
+ * `.gd-puzzle-slot__label`, `.gd-puzzle-slot__place` with `place`, and `.gd-puzzle-slot__comes` when it comes with
+ * something.
  *
  * On the author's table (level `author`) a slot the game in hand has no card in is drawn the same way, and pressing it
  * opens the slot's form in the Board tab (AuthorBackend.showSlot).
@@ -56,6 +56,7 @@ export class PressSlot extends CardActions {
       [attr.data-seat]="filled.slot.seat"
       [attr.data-filled]="filled.card ? '' : null"
       [attr.data-shape]="site() ? 'site' : null"
+      [attr.data-place]="place() ? '' : null"
     >
       <div class="gd-puzzle-slot__face">
         @if (view(); as card) {
@@ -84,13 +85,13 @@ export class PressSlot extends CardActions {
           </button>
         }
         <span class="gd-puzzle-slot__label" [title]="filled.slot.bound">{{ label() }}</span>
+        @if (place()) {
+          <span class="gd-puzzle-slot__place">{{ where() }}</span>
+        }
         @if (comes(); as comes) {
           <span class="gd-puzzle-slot__comes" [title]="'Comes with ' + comes">{{ comes }}</span>
         }
       </div>
-      @if (place()) {
-        <span class="gd-puzzle-slot__place">{{ where() }}</span>
-      }
     </div>
   `,
 })
