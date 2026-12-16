@@ -90,4 +90,21 @@ public class BotServiceSettingsTest {
         assertNull(BotProfile.GOBLIN.sites());
         assertNull(BotProfile.SNAGA.sites());
     }
+
+    /** The harness tries a profile out with some dials set otherwise; a name that is not a dial is refused. */
+    @Test
+    public void aProfileWithDialsSetOtherwise() {
+        BotProfile tried = BotProfile.URUK.with(java.util.Map.of("notes", "0", "assigns", "0", "sites", "none"));
+        assertFalse(tried.notes());
+        assertFalse(tried.assigns());
+        assertTrue(tried.mulligans());
+        assertNull(tried.sites());
+        assertEquals(BotProfile.URUK.council(), tried.council());
+        assertEquals(BotProfile.URUK.name(), tried.name());
+        assertNull(BotProfile.URUK.with(java.util.Map.of("council", "none")).council());
+        assertEquals("", BotProfile.SNAGA.with(java.util.Map.of("council", "all")).council());
+        assertEquals("sites=1", BotProfile.SNAGA.with(java.util.Map.of("sites", "1")).sites());
+        assertEquals(BotProfile.GOBLIN, BotProfile.GOBLIN.with(java.util.Map.of()));
+        assertThrows(IllegalArgumentException.class, () -> BotProfile.URUK.with(java.util.Map.of("note", "0")));
+    }
 }

@@ -153,7 +153,41 @@ public class BotVsBot {
         return opts;
     }
 
+    /** What follows a kind's first "?": "server@~Uruk-bot?models=dir&notes=0" gives {models=dir, notes=0}. */
+    static Map<String, String> optionsAfterName(String kind) {
+        Map<String, String> opts = new java.util.LinkedHashMap<>();
+        int q = kind.indexOf('?');
+        if (q >= 0)
+            for (String pair : kind.substring(q + 1).split("&"))
+                if (pair.contains("="))
+                    opts.put(pair.substring(0, pair.indexOf('=')), pair.substring(pair.indexOf('=') + 1));
+        return opts;
+    }
+
+    /**
+     * The server's own maker of bots on that model directory (null: the shipped bot-models/), one a run. It is
+     * given a player database that keeps nothing: the harness registers nobody.
+     */
+    private static com.gempukku.lotro.bots.BotService server(Context ctx, String models) {
+        return (com.gempukku.lotro.bots.BotService) ctx.cache().computeIfAbsent("server:" + models, k -> {
+            var nobody = (com.gempukku.lotro.db.PlayerDAO) java.lang.reflect.Proxy.newProxyInstance(
+                    com.gempukku.lotro.db.PlayerDAO.class.getClassLoader(), new Class<?>[]{com.gempukku.lotro.db.PlayerDAO.class},
+                    (proxy, method, args) -> method.getReturnType() == boolean.class ? Boolean.FALSE
+                            : method.getReturnType() == int.class ? Integer.valueOf(0) : null);
+            return new com.gempukku.lotro.bots.BotService(ctx.library(), ctx.formats(), nobody, models.isEmpty() ? null : Path.of(models));
+        });
+    }
+
     static BotPlayer bot(String kind, String name, Context ctx) {
+        if (kind.startsWith("server@")) {
+            // The bot the server seats under that name, made by BotService from its BotProfile: server@~Uruk-bot.
+            // After a "?": models=<dir> is BOT_MODELS (one directory a process; none is the shipped bot-models/),
+            // and BotProfile.with's dials try a profile out: server@~Uruk-bot?models=dir&notes=0&mulligans=0
+            Map<String, String> opts = optionsAfterName(kind);
+            String models = opts.containsKey("models") ? opts.remove("models") : "";
+            String botName = kind.substring("server@".length()).replaceFirst("\\?.*", "");
+            return server(ctx, models).seated(name, com.gempukku.lotro.bots.BotProfile.of(botName).with(opts));
+        }
         if (kind.startsWith("notes@")) {
             // the shipped bot, answering from a council's notes on cards where it has them (NotesBot);
             // -Dnotes.least (5) and -Dnotes.worth (0) say when a note is gone by, -Dnotes.inner (fotr) what it wraps
@@ -283,6 +317,10 @@ public class BotVsBot {
         if (kind.startsWith("split[") || kind.startsWith("eager[") || kind.startsWith("dare[") || kind.startsWith("stay[") || kind.startsWith("trial[") || kind.startsWith("start[") || kind.startsWith("tally[") || kind.startsWith("sites[") || kind.startsWith("audit[") || kind.startsWith("mull[") || kind.startsWith("seat[") || kind.startsWith("patch[") || kind.startsWith("heed[")) {
             List<String> parts = bracketed(kind);
             return !parts.isEmpty() && (!kind.startsWith("split[") || parts.size() >= 2) && parts.stream().allMatch(BotVsBot::knownKind);
+        }
+        if (kind.startsWith("server@")) {
+            String models = optionsAfterName(kind).get("models");
+            return kind.length() > "server@".length() && (models == null || Files.isDirectory(Path.of(models)));
         }
         int at = kind.indexOf('@');
         if (at > 0)

@@ -106,6 +106,33 @@ What was learned, shortest first:
    fellowship, bidding to go second against an equal, context outside the skirmish, climbing among
    assignments, a Fellowship-only training round.
 
+## On another set of models: sp-m12 (15 December)
+
+Josnun's sp-m12 models, seated as the server seats them (`BOT_MODELS`; BotVsBot's `server@<bot name>` kind builds
+the bot through `BotService` itself, `?models=<dir>` for the model directory and `BotProfile.with`'s dials to try
+a profile out). Held-out decks, seed 1, the first bot's wins, +- two standard errors:
+
+| | Fellowship block | Movie block | Expanded |
+|---|---|---|---|
+| Snaga on sp-m12 v Snaga on the shipped models (128 games) | 86.7 +- 5.9 | 91.4 +- 4.7 | 93.0 +- 4.3 |
+| Goblin v Snaga, both on sp-m12 (128) | 26.6 +- 6.9 | 23.4 +- 6.9 | 34.4 +- 6.9 |
+| Uruk v Snaga, both on sp-m12 (32) | 50.0 +- 15.5 | | |
+| Uruk without the notes v Snaga, both on sp-m12 (48) | 64.6 +- 13.5 | | |
+
+Goblin's layers one at a time on sp-m12, against plain sp-m12, Fellowship block, 128 games each: the mulligan rule
+50.0 +- 3.1; the notes 23.4 +- 6.2; the notes and the assignment weights 22.7 +- 6.5; the regroup check for a
+second move 53.1 +- 7.5.
+
+So on sp-m12 the bots as profiled are in the wrong order: Goblin loses three games in four to Snaga and Uruk is
+level with it. It is the notes. They are what councils of the *shipped* bot found each card's actions worth, a
+number by card, action, phase and side with nothing of the board but how the skirmish stands, and a bot with notes
+answers from them wherever a card was tried five times. That is better than the shipped models' own answer and
+worse than sp-m12's. (Which part of the notes costs most, actions, choices, cards picked or never moving twice,
+was not separated.) The council is worth to sp-m12 about what it is worth to the shipped bot once the notes are
+out of its copies. On sp-m12 it thought 130 to 137 ms a decision, the longest 1.6 seconds, none cut short.
+
+`scripts/council_notes_readable.py` writes the notes out with the cards' names (22,000 lines).
+
 ## The three bots against each other (10 December)
 
 Snaga, Goblin and Uruk as `BotProfile` has them (in the harness: `heed[fotr]`; `mull[council@...?skip=<every

@@ -65,6 +65,30 @@ public record BotProfile(String name, String label, boolean heeds, boolean notes
         return new BotProfile(name, name, SNAGA.heeds, SNAGA.notes, SNAGA.assigns, SNAGA.mulligans, SNAGA.sites, SNAGA.council);
     }
 
+    /**
+     * This profile with some dials set otherwise, for trying a bot out in the harness before it is written here:
+     * {@code heeds}, {@code notes}, {@code assigns} and {@code mulligans} take 1 or 0; {@code sites} takes a site
+     * number or "none"; {@code council} takes "none" or "all" (every decision, the defaults). A name that is not
+     * a dial is refused.
+     */
+    public BotProfile with(java.util.Map<String, String> dials) {
+        boolean heeds = this.heeds, notes = this.notes, assigns = this.assigns, mulligans = this.mulligans;
+        String sites = this.sites, council = this.council;
+        for (java.util.Map.Entry<String, String> dial : dials.entrySet()) {
+            String value = dial.getValue();
+            switch (dial.getKey()) {
+                case "heeds" -> heeds = value.equals("1");
+                case "notes" -> notes = value.equals("1");
+                case "assigns" -> assigns = value.equals("1");
+                case "mulligans" -> mulligans = value.equals("1");
+                case "sites" -> sites = value.equals("none") ? null : "sites=" + value;
+                case "council" -> council = value.equals("none") ? null : value.equals("all") ? "" : this.council;
+                default -> throw new IllegalArgumentException("Not a dial of a bot's profile: " + dial.getKey());
+            }
+        }
+        return new BotProfile(name, label, heeds, notes, assigns, mulligans, sites, council);
+    }
+
     /** Whether this is the name of one of {@link #ALL}: a bot that plays whatever deck it is given. */
     public static boolean isNamed(String name) {
         return ALL.stream().anyMatch(profile -> profile.name.equals(name));

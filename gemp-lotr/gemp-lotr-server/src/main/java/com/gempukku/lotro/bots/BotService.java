@@ -217,7 +217,14 @@ public class BotService {
      * BOT_MODELS what BotVsBot's general@ kind builds, extensions on), then the notes, then the council.
      */
     private BotPlayer newBot(String name) {
-        BotProfile profile = BotProfile.of(name);
+        return seated(name, BotProfile.of(name));
+    }
+
+    /**
+     * A bot of that name playing by that profile, made as every bot at a table is. For the harness (BotVsBot's
+     * server@ kind), so that what is measured there is what the server seats.
+     */
+    public BotPlayer seated(String name, BotProfile profile) {
         BotPlayer bot = notedBot(name, profile);
         if (profile.council() != null) {
             CouncilBot.Options options = CouncilBot.Options.DEFAULT.with(councilOptions(profile.council()));
