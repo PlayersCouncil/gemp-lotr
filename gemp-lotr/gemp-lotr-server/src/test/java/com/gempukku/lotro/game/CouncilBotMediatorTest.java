@@ -227,22 +227,40 @@ public class CouncilBotMediatorTest {
 
     @Test
     public void urukSatByTheServerAnswersInTimeAndPlaysTheGameOut() throws Exception {
-        satByTheServer(com.gempukku.lotro.bots.BotProfile.URUK.name());
+        satByTheServer(com.gempukku.lotro.bots.BotProfile.URUK.name(), null);
     }
 
     /** The same for the bot whose council only checks a second move in the regroup phase. */
     @Test
     public void goblinSatByTheServerAnswersInTimeAndPlaysTheGameOut() throws Exception {
-        satByTheServer(com.gempukku.lotro.bots.BotProfile.GOBLIN.name());
+        satByTheServer(com.gempukku.lotro.bots.BotProfile.GOBLIN.name(), null);
     }
 
-    private static void satByTheServer(String botName) throws Exception {
+    /** Uruk as it is released, on the sp-m12 models; skipped on a machine that has not got them. */
+    @Test
+    public void urukOnItsOwnModelsSatByTheServerAnswersInTimeAndPlaysTheGameOut() throws Exception {
+        org.junit.Assume.assumeNotNull(com.gempukku.lotro.bots.ExternalModels.spM12());
+        satByTheServer(com.gempukku.lotro.bots.BotProfile.URUK.name(), com.gempukku.lotro.bots.ExternalModels.spM12());
+    }
+
+    /** Goblin as it is released: the sp-m12 models and no council. */
+    @Test
+    public void goblinOnItsOwnModelsSatByTheServerPlaysTheGameOut() throws Exception {
+        org.junit.Assume.assumeNotNull(com.gempukku.lotro.bots.ExternalModels.spM12());
+        satByTheServer(com.gempukku.lotro.bots.BotProfile.GOBLIN.name(), com.gempukku.lotro.bots.ExternalModels.spM12());
+    }
+
+    /**
+     * {@code external}: the set of models Goblin and Uruk are profiled on, or null for a server that has not got
+     * it, where they play on the shipped models as they did before.
+     */
+    private static void satByTheServer(String botName, java.nio.file.Path external) throws Exception {
         File judge = new File("../bot-models/bot-notes/council-race.json");
         if (!judge.exists())
             judge = new File("bot-models/bot-notes/council-race.json");
         System.setProperty("bot.files", judge.getParent());
         BotService service = new BotService(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary,
-                org.mockito.Mockito.mock(com.gempukku.lotro.db.PlayerDAO.class));
+                org.mockito.Mockito.mock(com.gempukku.lotro.db.PlayerDAO.class), external);
         // the server finds its models in the folder it is started in; a test is started somewhere else
         java.lang.reflect.Field registry = BotService.class.getDeclaredField("modelRegistry");
         registry.setAccessible(true);
@@ -304,11 +322,13 @@ public class CouncilBotMediatorTest {
         assertTrue("the game did not end", mediator.isFinished());
         assertEquals(endings.toString(), 1, endings.size());
         assertFalse(endings.get(0), endings.get(0).contains("stuck") || endings.get(0).contains("loop"));
-        // a council that only checks second moves thinks over nothing else
-        if (com.gempukku.lotro.bots.BotProfile.of(botName).council().isEmpty())
+        // a council that only checks second moves thinks over nothing else, and a bot without one nothing at all
+        String council = com.gempukku.lotro.bots.BotProfile.of(botName).on(external != null).council();
+        if (council != null && council.isEmpty())
             assertTrue("the council hardly sat", CouncilBot.considered.get() > consideredBefore + 2);
         else
-            assertEquals("a council told to think in no phase thought one over", consideredBefore, CouncilBot.considered.get());
+            assertEquals("a bot that has no council, or one told to think in no phase, thought a decision over",
+                    consideredBefore, CouncilBot.considered.get());
         assertEquals("copies of the game that could not be played", failedBefore, CouncilBot.failed.get());
         assertTrue("a decision was thought over for longer than a table waits", CouncilBot.longest.get() < 4_000_000_000L);
     }

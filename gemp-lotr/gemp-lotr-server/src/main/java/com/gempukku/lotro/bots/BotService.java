@@ -50,23 +50,29 @@ import java.util.*;
 /**
  * The bots people play on the server: ~bot, which plays any deck, and the starter bots offered per format.
  * <p>
- * How each plays is its {@link BotProfile}: set in code, a bot at a time. By default they are the FotR starters bot
- * on the models shipped in bot-models/snaga, read relative to the working directory. Two things are the server's and
- * not the bot's, and are set in docker/.env (each a property of the same name in lower case with dots in
- * gemp-lotr.properties; see {@link #setting}): BOT_MODELS, a model directory to play in place of bot-models/snaga, with
- * which the bots are what BotVsBot calls {@code general@<model directory>} (FotrStarterBot with its extensions on,
- * read through {@link ModelDirectory} exactly as the harness reads them, markers and all); and
- * BOT_COUNCIL_TRANSCRIPT, a file a council's decisions are written out to.
- * A directory that is missing a required model, or does not exist, stops the server at startup rather than playing a
- * bot that answers every decision of that kind with the fallback.
+ * How each plays is its {@link BotProfile}: set in code, a bot at a time, the model weights it plays on among the
+ * rest. Two sets of weights are read at start. The ones that come with the game (bot-models/snaga, read relative
+ * to the working directory) are always there, and Snaga, ~bot and the starter bots play on them as the FotR
+ * starters bot. The other is a set from outside the repository, which the profiles that name it play on as what
+ * BotVsBot calls {@code general@<model directory>} (FotrStarterBot with its extensions on, read through
+ * {@link ModelDirectory} exactly as the harness reads them, markers and all); a machine that has not got it seats
+ * those bots on the shipped weights by the profile they had there ({@link #externalModelDirectory},
+ * {@link BotProfile#on}).
  * <p>
- * Only one model directory per process: EffectProbe's value model and copier are process-wide (see ModelDirectory).
+ * Two things are the server's and not the bot's, and are set in docker/.env (each a property of the same name in
+ * lower case with dots in gemp-lotr.properties; see {@link #setting}): BOT_MODELS, the folder of that set where it
+ * is not in its usual place, and BOT_COUNCIL_TRANSCRIPT, a file a council's decisions are written out to.
+ * A set that is missing a required model, or a BOT_MODELS folder that does not exist, stops the server at startup
+ * rather than playing a bot that answers every decision of that kind with the fallback.
+ * <p>
+ * Only one set from outside per process: EffectProbe's value model and copier are process-wide (see
+ * ModelDirectory). The shipped models use neither.
  */
 public class BotService {
     private static final boolean START_SIMULATIONS_AT_STARTUP = false;
     private static final boolean LOAD_MODELS_FROM_FILES = true;
 
-    /** The setting (BOT_MODELS) naming a model directory to play instead of bot-models/snaga; see the class comment. */
+    /** The setting (BOT_MODELS) naming the folder of the set of models from outside; see {@link #externalModelDirectory}. */
     public static final String MODELS_PROPERTY = "bot.models";
 
     /**
@@ -117,9 +123,14 @@ public class BotService {
     private final Map<String, List<BotWithDeck>> formatBotsMap = new HashMap<>();
 
     private final ReplayBuffer replayBuffer = new ReplayBuffer(100_000);
+    /** The models that come with the game (bot-models/snaga): every bot whose profile names no other set plays on them. */
     private final ModelRegistry modelRegistry;
-    /** The BOT_MODELS directory the bots play from, or null for the shipped bot-models/snaga. */
-    private final Path modelDirectory;
+    /**
+     * The set of models from outside the repository that the profiles naming one play on, and where it was read
+     * from; both null on a machine that has not got it, where those bots play by {@link BotProfile#without}.
+     */
+    private final ModelRegistry externalModels;
+    private final Path externalDirectory;
     /** What a council needs, read when the first bot that sits as one is seated ({@link #council()}). */
     private Council council;
     /** The notes, read when the first bot that plays from them is seated ({@link #notes()}). */
@@ -131,27 +142,30 @@ public class BotService {
     }
 
     public BotService(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary, PlayerDAO playerDAO) {
-        this(library, formatLibrary, playerDAO, configuredModelDirectory());
+        this(library, formatLibrary, playerDAO, externalModelDirectory());
     }
 
-    /** {@code modelDirectory} as BOT_MODELS would give it; null plays the shipped bot-models/snaga. */
+    /**
+     * {@code externalDirectory}: the set of models from outside the repository ({@link #externalModelDirectory}),
+     * or null for a server that has none. The shipped models are read either way.
+     */
     public BotService(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary, PlayerDAO playerDAO,
-                      Path modelDirectory) {
+                      Path externalDirectory) {
         this.library = library;
         CardFeatures.init(library);
         this.formatLibrary = formatLibrary;
         this.playerDAO = playerDAO;
-        this.modelDirectory = modelDirectory;
+        this.externalDirectory = externalDirectory;
         // before the bots are made: each holds the registry it was given
-        this.modelRegistry = modelDirectory == null ? new ModelRegistry() : loadModelDirectory(library, formatLibrary,
-                modelDirectory);
+        this.modelRegistry = new ModelRegistry();
+        this.externalModels = externalDirectory == null ? null : loadModelDirectory(library, formatLibrary, externalDirectory);
+        if (externalDirectory != null)
+            System.out.println("Bot decision models ready, from " + externalDirectory.toAbsolutePath());
 
         fillBotParticipantList();
 
 
-        if (modelDirectory != null) {
-            System.out.println("Bot decision models ready, from " + modelDirectory.toAbsolutePath());
-        } else if (START_SIMULATIONS_AT_STARTUP) {
+        if (START_SIMULATIONS_AT_STARTUP) {
             runSelfPlayTrainingLoop(5, 10000);
         } else {
             System.out.println("Loading bot models");
@@ -178,9 +192,25 @@ public class BotService {
         }
     }
 
-    private static Path configuredModelDirectory() {
+    /**
+     * Where the set of models is that the profiles naming one play on, or null on a machine that has not got it.
+     * BOT_MODELS names the folder, and one named has to be there. Unnamed, it is looked for under the name the
+     * profiles give it among the sets from outside ({@link BotFiles#EXTERNAL_MODELS}); not being there is no
+     * fault, the set does not come with the game, and those bots then play as they did on the shipped models.
+     */
+    public static Path externalModelDirectory() {
         String dir = setting(MODELS_PROPERTY);
-        return dir == null ? null : Path.of(dir);
+        if (dir != null)
+            return Path.of(dir);
+        String set = BotProfile.externalSet();
+        if (set == null)
+            return null;
+        Path usual = BotFiles.EXTERNAL_MODELS.resolve(set);
+        if (Files.isDirectory(usual))
+            return usual;
+        System.out.println("Bot models " + usual.toAbsolutePath() + " are not there: the bots profiled on " + set
+                + " play on the shipped models, as they did before they had it");
+        return null;
     }
 
     private static ModelRegistry loadModelDirectory(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary,
@@ -220,11 +250,17 @@ public class BotService {
         return seated(name, BotProfile.of(name));
     }
 
+    /** Whether this server has the set of models from outside that some profiles name. */
+    public boolean hasExternalModels() {
+        return externalModels != null;
+    }
+
     /**
      * A bot of that name playing by that profile, made as every bot at a table is. For the harness (BotVsBot's
      * server@ kind), so that what is measured there is what the server seats.
      */
-    public BotPlayer seated(String name, BotProfile profile) {
+    public BotPlayer seated(String name, BotProfile asProfiled) {
+        BotProfile profile = asProfiled.on(externalModels != null);
         BotPlayer bot = notedBot(name, profile);
         if (profile.council() != null) {
             CouncilBot.Options options = CouncilBot.Options.DEFAULT.with(councilOptions(profile.council()));
@@ -252,7 +288,7 @@ public class BotService {
      * Intentions 1_304 with no Hobbit in the skirmish).
      */
     private BotPlayer notedBot(String name, BotProfile profile) {
-        BotPlayer bot = plainBot(name);
+        BotPlayer bot = plainBot(name, profile.models() != null);
         if (profile.notes())
             bot = new com.gempukku.lotro.bots.council.NotesBot(bot, notes(), 5, 0, profile.assigns());
         return profile.heeds() ? new com.gempukku.lotro.bots.shape.Heed(bot, Map.of()) : bot;
@@ -334,10 +370,11 @@ public class BotService {
         }
     }
 
-    private FotrStarterBot plainBot(String name) {
-        if (modelDirectory == null)
+    /** The bot of the models alone: the shipped ones, or the set from outside ({@code external}), which is played as BotVsBot's general bot. */
+    private FotrStarterBot plainBot(String name, boolean external) {
+        if (!external)
             return new FotrStarterBot(new FotrStartersRLGameStateFeatures(), name, modelRegistry, null);
-        return new FotrStarterBot(new FotrStartersRLGameStateFeatures(), name, modelRegistry, null, 0.0, true);
+        return new FotrStarterBot(new FotrStartersRLGameStateFeatures(), name, externalModels, null, 0.0, true);
     }
 
     /**
@@ -479,7 +516,8 @@ public class BotService {
         // The listed bots are shared by every game they play, and FotrStarterBot keeps loop-detection state across
         // decisions; BotVsBot, whose numbers a model directory comes with, plays every game with a fresh one.
         // A council bot counts the decisions it has thought over in its game.
-        if (modelDirectory != null || BotProfile.of(bot.getBotPlayer().getName()).council() != null)
+        BotProfile profile = BotProfile.of(bot.getBotPlayer().getName()).on(externalModels != null);
+        if (profile.models() != null || profile.council() != null)
             return new BotWithDeck(newBot(bot.getBotPlayer().getName()), bot.getLotroDeck());
         return bot;
     }

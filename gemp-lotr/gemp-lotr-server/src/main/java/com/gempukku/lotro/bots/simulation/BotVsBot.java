@@ -165,8 +165,9 @@ public class BotVsBot {
     }
 
     /**
-     * The server's own maker of bots on that model directory (null: the shipped bot-models/snaga), one a run. It is
-     * given a player database that keeps nothing: the harness registers nobody.
+     * The server's own maker of bots, one a run for each {@code models}: "" finds the set from outside as a server
+     * does (BOT_MODELS, or its usual place), "none" is a server that has not got it, anything else is its folder.
+     * It is given a player database that keeps nothing: the harness registers nobody.
      */
     private static com.gempukku.lotro.bots.BotService server(Context ctx, String models) {
         return (com.gempukku.lotro.bots.BotService) ctx.cache().computeIfAbsent("server:" + models, k -> {
@@ -174,19 +175,23 @@ public class BotVsBot {
                     com.gempukku.lotro.db.PlayerDAO.class.getClassLoader(), new Class<?>[]{com.gempukku.lotro.db.PlayerDAO.class},
                     (proxy, method, args) -> method.getReturnType() == boolean.class ? Boolean.FALSE
                             : method.getReturnType() == int.class ? Integer.valueOf(0) : null);
-            return new com.gempukku.lotro.bots.BotService(ctx.library(), ctx.formats(), nobody, models.isEmpty() ? null : Path.of(models));
+            Path external = models.isEmpty() ? com.gempukku.lotro.bots.BotService.externalModelDirectory()
+                    : models.equals("none") ? null : Path.of(models);
+            return new com.gempukku.lotro.bots.BotService(ctx.library(), ctx.formats(), nobody, external);
         });
     }
 
     static BotPlayer bot(String kind, String name, Context ctx) {
         if (kind.startsWith("server@")) {
             // The bot the server seats under that name, made by BotService from its BotProfile: server@~Uruk-bot.
-            // After a "?": models=<dir> is BOT_MODELS (one directory a process; none is the shipped bot-models/snaga),
-            // and BotProfile.with's dials try a profile out: server@~Uruk-bot?models=dir&notes=0&mulligans=0
+            // After a "?": models=<dir> is the set from outside, as BOT_MODELS names it (one a process), and
+            // models=none a server without it, which seats the bot as it was on the shipped models; and
+            // BotProfile.with's dials try a profile out: server@~Uruk-bot?models=none&notes=0&mulligans=0
             Map<String, String> opts = optionsAfterName(kind);
             String models = opts.containsKey("models") ? opts.remove("models") : "";
             String botName = kind.substring("server@".length()).replaceFirst("\\?.*", "");
-            return server(ctx, models).seated(name, com.gempukku.lotro.bots.BotProfile.of(botName).with(opts));
+            com.gempukku.lotro.bots.BotService server = server(ctx, models);
+            return server.seated(name, com.gempukku.lotro.bots.BotProfile.of(botName).on(server.hasExternalModels()).with(opts));
         }
         if (kind.startsWith("notes@")) {
             // the shipped bot, answering from a council's notes on cards where it has them (NotesBot);
@@ -320,7 +325,8 @@ public class BotVsBot {
         }
         if (kind.startsWith("server@")) {
             String models = optionsAfterName(kind).get("models");
-            return kind.length() > "server@".length() && (models == null || Files.isDirectory(Path.of(models)));
+            return kind.length() > "server@".length()
+                    && (models == null || models.equals("none") || Files.isDirectory(Path.of(models)));
         }
         int at = kind.indexOf('@');
         if (at > 0)

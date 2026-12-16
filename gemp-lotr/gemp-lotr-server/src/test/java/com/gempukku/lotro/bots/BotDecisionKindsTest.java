@@ -65,6 +65,10 @@ public class BotDecisionKindsTest {
     private static final String OPPONENT = "Opponent";
 
     private static BotService service;
+    /** A server that has the sp-m12 models, or null on a machine without them. */
+    private static BotService withTheSet;
+    /** The server that seats the bots of the test that is running. */
+    private static BotService seating;
 
     /** A test table whose two players are seated under the names given. */
     private static final class Table extends VirtualTableScenario {
@@ -97,16 +101,36 @@ public class BotDecisionKindsTest {
         if (!judge.exists())
             judge = new File("bot-models/bot-notes/council-race.json");
         System.setProperty("bot.files", judge.getParent());
-        service = new BotService(Table.library(), Table.formats(), org.mockito.Mockito.mock(PlayerDAO.class));
-        // the server finds its models in the folder it is started in; a test is started somewhere else
+        File models = new File(judge.getParentFile().getParentFile(), "snaga");
+        // a server without the set of models Goblin and Uruk are profiled on: they play on the shipped ones
+        service = withShippedModels(new BotService(Table.library(), Table.formats(), org.mockito.Mockito.mock(PlayerDAO.class),
+                null), models);
+        if (ExternalModels.spM12() != null)
+            withTheSet = withShippedModels(new BotService(Table.library(), Table.formats(),
+                    org.mockito.Mockito.mock(PlayerDAO.class), ExternalModels.spM12()), models);
+    }
+
+    /** The server finds its shipped models in the folder it is started in; a test is started somewhere else. */
+    private static BotService withShippedModels(BotService service, File models) throws Exception {
         Field registry = BotService.class.getDeclaredField("modelRegistry");
         registry.setAccessible(true);
-        File models = new File(judge.getParentFile().getParentFile(), "snaga");
         for (var trainer : BotService.allTrainers()) {
             var model = ModelIO.loadModel(models, trainer.getClass());
             if (model != null)
                 ((ModelRegistry) registry.get(service)).registerModel(trainer.getClass(), model);
         }
+        return service;
+    }
+
+    /** From here the test's bots are seated by a server that has the set, or the test is skipped where it is not. */
+    private static void onTheSet() {
+        org.junit.Assume.assumeNotNull(withTheSet);
+        seating = withTheSet;
+    }
+
+    @org.junit.Before
+    public void seatedWithoutTheSetUnlessTheTestSaysOtherwise() {
+        seating = service;
     }
 
     @Test
@@ -124,6 +148,18 @@ public class BotDecisionKindsTest {
         everyKind(BotProfile.URUK.name());
     }
 
+    @Test
+    public void goblinOnItsOwnModelsAnswersEveryKindOfDecision() throws Exception {
+        onTheSet();
+        everyKind(BotProfile.GOBLIN.name());
+    }
+
+    @Test
+    public void urukOnItsOwnModelsAnswersEveryKindOfDecision() throws Exception {
+        onTheSet();
+        everyKind(BotProfile.URUK.name());
+    }
+
     // ---- an action the game marks as doing nothing (Ketura, 2026-12-10)
 
     @Test
@@ -138,6 +174,18 @@ public class BotDecisionKindsTest {
 
     @Test
     public void urukDoesNotTakeAnActionTheGameMarksAsDoingNothing() throws Exception {
+        noMarkedActionIsTaken(BotProfile.URUK.name());
+    }
+
+    @Test
+    public void goblinOnItsOwnModelsDoesNotTakeAnActionTheGameMarksAsDoingNothing() throws Exception {
+        onTheSet();
+        noMarkedActionIsTaken(BotProfile.GOBLIN.name());
+    }
+
+    @Test
+    public void urukOnItsOwnModelsDoesNotTakeAnActionTheGameMarksAsDoingNothing() throws Exception {
+        onTheSet();
         noMarkedActionIsTaken(BotProfile.URUK.name());
     }
 
@@ -396,7 +444,7 @@ public class BotDecisionKindsTest {
     // ---- asking
 
     private static BotPlayer bot(String name) {
-        return service.getBotForDeck(name, new LotroDeck(name + "'s deck")).getBotPlayer();
+        return seating.getBotForDeck(name, new LotroDeck(name + "'s deck")).getBotPlayer();
     }
 
     /**

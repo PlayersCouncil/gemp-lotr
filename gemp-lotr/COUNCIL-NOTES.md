@@ -740,13 +740,33 @@ After a `?`, options for that bot alone: `belief=seen|deck|file:<usual-cards.jso
 `assignments=7`, `margin=0.02`, `perGame=400`, `millis=0`, `inner=fotr`, `policy=fotr`.
 
 On the server each bot plays by its `BotProfile` (`bots/BotProfile.java`): the dials are set there, in code, a
-bot at a time, and nothing about how a bot plays is read from the environment.
+bot at a time, the model weights it plays on among them, and nothing about how a bot plays is read from the
+environment. The bots as released on 16 December (Ketura: Snaga as it is, Goblin the sp-m12 models alone, Uruk
+the Uruk3 of the trial above):
 
-| bot, as the Play screen lists it | heeds the no-effect mark | notes | assignment weights | people's mulligan | council |
+| bot, as the Play screen lists it | models | heeds the no-effect mark | notes and their assignment weights | people's mulligan | council |
 |---|---|---|---|---|---|
-| `~Snaga-bot`, "Snaga - Pathetic" (and `~bot` and the starter bots, under their own names) | yes | no | no | no | none |
-| `~Goblin-bot`, "Goblin - Easy" | yes | yes | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
-| `~Uruk-bot`, "Uruk - Medium" | yes | yes | yes | yes | every decision of both its sides (the defaults); and, as a rule outside the council, the first site's action once a turn (`sites=1`) |
+| `~Snaga-bot`, "Snaga - Pathetic" (and `~bot` and the starter bots, under their own names) | shipped (`bot-models/snaga`) | yes | no | no | none |
+| `~Goblin-bot`, "Goblin - Easy" | sp-m12 | yes | no | no | none |
+| `~Uruk-bot`, "Uruk - Medium" | sp-m12 | yes | no | yes | every decision of both its sides (the defaults); and, as a rule outside the council, the first site's action once a turn (`sites=1`) |
+
+sp-m12 does not come with the game (150 MB). `BotService` reads it at start beside the shipped models, from
+`bot-models-exp/sp-m12` (in docker, the `external-bot-models` folder beside the repository) or from the folder
+`BOT_MODELS` names. On a machine that has not got it the server says so and Goblin and Uruk play on the shipped
+models by the profiles they had there (`BotProfile.on`), so every bot is always seated:
+
+| without sp-m12 | models | notes and their assignment weights | people's mulligan | council |
+|---|---|---|---|---|
+| `~Goblin-bot` | shipped | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
+| `~Uruk-bot` | shipped | yes | yes | every decision of both its sides; `sites=1` |
+
+In the harness `server@~Uruk-bot` is the bot a server seats, with sp-m12 if the machine has it, and
+`server@~Uruk-bot?models=none` the one a server without it seats. Each reproduces the trial game for game
+(Fellowship block, seed 1, against Snaga): Goblin 111 to 17 as plain sp-m12 did, Uruk 61 to 3 as Uruk3 did, and
+without the set Goblin 88 to 40 and Uruk 58 to 6 as they did before. The tests that seat the bots through
+`BotService` (`BotDecisionKindsTest`, `CouncilBotMediatorTest`) do it both ways, and the ones on sp-m12 are
+skipped where the set is not on the machine. A harness process held about 540 MB of heap with sp-m12 read and
+about 255 MB without, mid-run after a collection.
 
 Heeding, the mulligan rule and the site rule are the other instance's (`bots/shape`, SHAPE-NOTES.md). The site
 rule as written takes the action of whatever site the bot stands at, which is wrong or idle on the later paths;
@@ -763,14 +783,14 @@ first player wins) and the starting fellowship by size (which cost the notes bot
 A profile's council is `CouncilBot.Options` as the harness writes them after a `?` (`side=fp`, `skip=<phases>`,
 `run=never|price`, `millis`); a name that is not an option is refused. `BotService` adds `millis=1500` where a
 profile gives none. The notes (`bot-models/bot-notes/council-notes.json`), the judge (`council-race.json`) and the usual
-cards (`council-usual-cards.json`) are read from `bot-models/` the first time a bot that needs them is seated,
+cards (`council-usual-cards.json`) are read from `bot-models/bot-notes/` the first time a bot that needs them is seated,
 and a profile's bot is given its account then too. `LotroGameMediator` seats a participant with a profile's name
 as it seats `~bot`. Play > Play Against Bots has a Choose Bot field with the three, sent to `/hall/solo` as
 `botName`; a client that sends none (the legacy hall) gets the bot it always got. `db/2026-12-10_bot-names.sql`
 gives the three their accounts.
 
-What `docker/.env` still holds is where files are, not how anything plays: `BOT_MODELS` (a model directory in
-place of `bot-models/`) and `BOT_COUNCIL_TRANSCRIPT` (a file every decision a council thinks over is written out
+What `docker/.env` still holds is where files are, not how anything plays: `BOT_MODELS` (the folder of the
+sp-m12 set, where it is not in its usual place) and `BOT_COUNCIL_TRANSCRIPT` (a file every decision a council thinks over is written out
 to, in words). `AppConfigTest` fails if `gemp-lotr.properties` reads a variable `docker/.env.example` does not
 list. The harness's `-D` flags (`council.worlds`, `notes.least` and the like) are experiment settings for
 `bot-vs-bot.sh`.

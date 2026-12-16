@@ -41,9 +41,9 @@ services:
          source: ../../scenarios
          target: /etc/gemp-lotr/scenarios
          consistency: consistent
-        # Sets of bot models that are not in the repository, a folder each, where the bot tools look for them
-        # (gemp-lotr/bot-models-exp). BOT_MODELS in .env names the one to play. The folder has to be there, empty
-        # or not, like the others beside the repository.
+        # Sets of bot models that are not in the repository, a folder each, where the server and the bot tools
+        # look for them (gemp-lotr/bot-models-exp): Goblin and Uruk play on external-bot-models/sp-m12. The folder
+        # has to be there, empty or not, like the others beside the repository.
        - type: bind
          source: ../../external-bot-models
          target: /etc/gemp-lotr/bot-models-exp
