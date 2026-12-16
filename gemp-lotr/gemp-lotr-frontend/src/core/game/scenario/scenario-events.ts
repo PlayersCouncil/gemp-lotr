@@ -10,7 +10,7 @@ import { listOf, parseJson, stringsOf } from '../../api/json';
 import { legacyRelativeImages } from '../../platform/app-paths';
 import { editLevel, EditLevel, editMode, EditMode, editTools } from '../table-edit/edit-board';
 import { EditTool } from '../table-edit/edit-ops';
-import { PuzzleSlot, readPuzzleSlots } from '../table-edit/puzzle-slots';
+import { PuzzleSlot, readPuzzleSlots, readStripRow, SlotRow } from '../table-edit/puzzle-slots';
 import { readScenarioScore, ScenarioScore } from './scenario-score';
 import { OtherSeat, readOtherSeat, readOtherSeats, readSeat } from '../table-edit/table-seat';
 
@@ -76,6 +76,11 @@ export interface ScenarioInfo {
   // (a puzzle's `slots` and `undo` come here too: the puzzle page reads them)
   /** A puzzle's slots (empty for a scenario without), each with the card in it as the game was built. */
   slots?: readonly PuzzleSlot[];
+  /**
+   * The row of the table that shows a puzzle's slots with no place on the table (the slots strip: the file's
+   * `options.additionalCards`); the person's own support row where the server does not say.
+   */
+  additionalCards?: SlotRow;
   /** Whether the game can be taken back (the scenario's `options.undo`); null where the server does not say. */
   undo?: boolean | null;
   // (flip table, ef-notes Part 2 E: always filled by the parser; optional so other specs' literals stay valid)
@@ -371,6 +376,7 @@ function info(value: Json): ScenarioInfo | null {
     canStop: boolean(value['canStop']) ?? false,
     canStart: boolean(value['canStart']) ?? false,
     slots: readPuzzleSlots(value['slots']),
+    additionalCards: readStripRow(value['additionalCards']),
     undo: boolean(value['undo']),
     human: string(value['human']),
     seat: readSeat(value['seat']) ?? oneOf<ScenarioSeat>(value['humanSeat'], ['freeps', 'shadow'], 'freeps'),

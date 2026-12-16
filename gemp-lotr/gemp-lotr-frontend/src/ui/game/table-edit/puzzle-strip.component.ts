@@ -23,8 +23,9 @@ export function stripFit(count: number): FitCard {
  * The slots strip: a puzzle's slots that have no place on the table (a place in a draw deck, a pile, on a card, a site
  * not on the adventure path, the opponent's hand), in a bordered box headed "Deck Cards" when every one is a place in a
  * draw deck, "Additional Cards" otherwise, each labelled at its head with where its card goes ("Deck, 3rd"). A row of
- * the table draws it after its cards and slots, half a card's width from them (gd-game-cards `strip`: the person's own
- * support row), its slots as high as the row's cards: the row's fit keeps room for it
+ * the table draws it after its cards and slots, half a card's width from them (gd-game-cards `strip`: the row the
+ * puzzle's `options.additionalCards` names, by default the person's own support row; an empty row as well), its slots
+ * as high as the row's cards: the row's fit keeps room for it
  * (stripFit), so its slots and the row's cards shrink or wrap together and never cover one another. Its heading lies
  * on the row's top border, as a fieldset's legend on its border, so that it takes none of the row's height (see the
  * stylesheet for a strip the row wraps to a later line).

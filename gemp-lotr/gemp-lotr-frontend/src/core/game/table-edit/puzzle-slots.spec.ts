@@ -8,6 +8,7 @@ import {
   slotLabel,
   slotPlace,
   slotRow,
+  readStripRow,
   slotSearch,
   stripHeading,
   stripSlots,
@@ -139,6 +140,14 @@ describe('a slot on the page', () => {
     expect(stripHeading([deck, site7])).toBe('Additional Cards');
     expect(stripHeading([slot({ zone: 'hand', seat: 'opponent' })])).toBe('Additional Cards');
     expect(stripHeading([])).toBe('Additional Cards');
+  });
+
+  it("draws the strip in the row the puzzle names, as the solver sees the table; else in the solver's support row", () => {
+    expect(
+      ['support', 'characters', 'minions', 'hand', 'opponentSupport', 'opponentCharacters'].map(readStripRow),
+    ).toEqual(['supportPlayer', 'charactersPlayer', 'minions', 'hand', 'supportOpponent', 'charactersOpponent']);
+    expect(readStripRow(undefined)).toBe('supportPlayer');
+    expect(readStripRow('deck')).toBe('supportPlayer');
   });
 
   it("never leaves a slot in the solver's own hand to the strip: it is drawn in the hand's row", () => {
