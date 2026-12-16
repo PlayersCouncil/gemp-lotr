@@ -21,6 +21,15 @@ import { launchBrowser } from '../browser.mjs';
 import { gameCheckServer, SCENARIOS_DIR } from './check-server.mjs';
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
+import {
+  expectQuietChat,
+  expectRow,
+  expectSpectator,
+  followed,
+  hallRow,
+  pageFor,
+  watcherSession,
+} from './watching.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
@@ -681,6 +690,49 @@ const CHECKS = {
   },
 
   /** Fill from the search, from Recent; replace; empty; Submit only once all are filled; Submit plays with the picks. */
+  /**
+   * Another player watches the puzzle held for its cards (watching.mjs): a table being played in the hall ("Puzzle",
+   * its title, "Choosing cards"), Spectate opens it; the spectator sees the board and none of the player's own (no
+   * slot, no bar), has no field to talk in (and the server refuses their message), and their coming says nothing in
+   * the player's chat. The player fills the slots and submits: the spectator is taken along to the game built with
+   * them.
+   */
+  async watch(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    await seat.open(await bring(table, 10, 'watch'));
+    const held = seat.gameId();
+    const watcher = await watcherSession(server, password);
+    const stands = await pageFor(browser, server, watcher.who, DEVICES.pc, table.theme);
+    table.cleanup.push(() => stands.context().close());
+    stands.on('pageerror', (error) => problems.push(`spectator's page error: ${error.message.split('\n')[0]}`));
+    const shot = (step) => stands.screenshot({ path: path.join(OUT, `${seat.check}-spectator-${step}.png`) });
+
+    const row = await hallRow(stands, server, held);
+    await shot('hall');
+    expectRow(row, { kind: 'Puzzle', title: 'Defending the Keep', player: PLAYER, gameId: held }, problems);
+    if (row && row.cells[2] !== 'Choosing cards') problems.push(`the held puzzle's status says "${row.cells[2]}"`);
+    if (!row?.href) return;
+    await expectSpectator(stands, server, watcher.who, held, row.href, problems);
+    await shot('watching');
+    await expectQuietChat(page, watcher.name, problems);
+
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.shot('watched');
+    await seat.submit();
+    const there = await followed(stands, held);
+    if (there !== seat.gameId()) problems.push(`after Submit the spectator is at game ${there}, not ${seat.gameId()}`);
+    else await stands.locator('gemp-game[data-spectator]').waitFor({ timeout: 15000 });
+    await sleep(1500);
+    for (const blueprint of [PARAPET, ALDOR]) {
+      if ((await stands.locator(ui.card(blueprint)).count()) === 0)
+        problems.push(`the spectator does not see ${blueprint} after Submit`);
+    }
+    await shot('followed');
+    table.note = `watched game ${held}, followed to ${there}`;
+  },
+
   async fill(table, problems) {
     const { seat } = table;
     const { page } = seat;

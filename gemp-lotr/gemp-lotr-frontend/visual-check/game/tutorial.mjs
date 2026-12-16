@@ -24,6 +24,15 @@ import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
 import { parseGameXml } from './protocol.mjs';
 import { LEFT_OUT, PAGE, REAL_OPENING, TWO_SIDED_FIRST, TWO_SIDED_SECOND } from './tutorial-scenarios.mjs';
+import {
+  expectQuietChat,
+  expectRow,
+  expectSpectator,
+  followed,
+  hallRow,
+  pageFor,
+  watcherSession,
+} from './watching.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
@@ -1050,6 +1059,53 @@ const CHECKS = {
     table.note = `game ${game.gameId} → ${newId}, then the hall`;
     // The hall's own errors are not the scripted game's
     seat.errors = seat.errors.filter((error) => !/hall/i.test(error));
+  },
+
+  /**
+   * Another player watches (watching.mjs): the tutorial is a table being played in the hall ("Tutorial", its title,
+   * the player first), Spectate opens it; while the player reads a bubble the spectator sees the table and nothing of
+   * the scenario's own, has no field to talk in (and the server refuses their message), and their coming says nothing
+   * in the player's chat nor takes the bubble away; Start again takes the spectator along to the new game.
+   */
+  async watch(table, problems) {
+    const { seat, who, player } = table;
+    const page = seat.page;
+    const game = await startTutorial(who, await bring(table, 'page', PAGE));
+    table.gameId = game.gameId;
+    await page.goto(`${server}${ui.path}?gameId=${game.gameId}`);
+    const reading = await seat.firstMessage();
+    const watcher = await watcherSession(server, password);
+    const stands = await pageFor(browser, server, watcher.who, DEVICES.pc, table.theme);
+    table.cleanup.push(() => stands.context().close());
+    stands.on('pageerror', (error) => problems.push(`spectator's page error: ${error.message.split('\n')[0]}`));
+    const shot = (step) => stands.screenshot({ path: path.join(OUT, `${seat.check}-spectator-${step}.png`) });
+
+    const row = await hallRow(stands, server, game.gameId);
+    await shot('hall');
+    expectRow(row, { kind: 'Tutorial', title: PAGE.title, player, gameId: game.gameId }, problems);
+    if (!row?.href) return;
+    await expectSpectator(stands, server, watcher.who, game.gameId, row.href, problems);
+    await shot('watching');
+    await seat.shot('watched');
+    const still = await seat.read();
+    if (still.bubble?.text !== reading.bubble?.text)
+      problems.push("the player's message changed as the spectator came");
+    await expectQuietChat(page, watcher.name, problems);
+
+    await page.locator(ui.menuButton('restart')).click();
+    await page.locator(ui.confirm).waitFor({ timeout: 3000 });
+    await page.locator(ui.confirmButton('ok')).click();
+    const fresh = await until(
+      async () => (seat.gameId() && seat.gameId() !== game.gameId ? seat.gameId() : null),
+      'a new game after Start again',
+      15000,
+    );
+    table.gameId = fresh;
+    const there = await followed(stands, game.gameId);
+    if (there !== fresh) problems.push(`after Start again the spectator is at game ${there}, not ${fresh}`);
+    else await stands.locator('gemp-game[data-spectator]').waitFor({ timeout: 15000 });
+    await shot('followed');
+    table.note = `watched game ${game.gameId}, followed to ${there}`;
   },
 
   /** A window under 1000×600 shows the "bigger screen" panel; "Carry on anyway" takes it away. */

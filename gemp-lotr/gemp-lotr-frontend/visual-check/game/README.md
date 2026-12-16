@@ -281,6 +281,7 @@ plays as a player's game: no authoring panel, and "Back to checkpoint" starts it
   the page's own dialog (Cancel changes nothing), and OK opens a new game at the checkpoint's message.
 - **left-out**: a step whose middle message's condition fails says the other two, counted "1 / 2" and "2 / 2", each
   once in the chat; the one left out never shows.
+- **watch**: another player watches (`watching.mjs`, see "Watching a scripted game").
 - **play** (only by name, with `--scenario <id>`): any scenario the player can start played through the same way, to
   whatever end panel it shows.
 
@@ -308,6 +309,19 @@ The report is `report-tutorial/` (`--out`): a screenshot of every step worth see
 something, a card shown large, a choice, the page's dialogs, the end), a text file per check with what it found and
 every move it made, and `summary.txt`. `--page angular` (the default) is the only page in `PAGES`: game.html's
 overlay would need an entry of its own.
+
+## Watching a scripted game
+
+The tutorial and puzzle checks' **watch** (`watching.mjs`, shared by both): while the player plays, the watcher of
+`players.mjs` (`GameWatcher0`) opens the Angular hall, where the game is a row of Playing Tables
+(`tr[data-key="table:scripted-<gameId>"]`: its kind where the format goes, its title, the player first among the
+players, Spectate leading to its game). Spectate's page is a spectator's (`gemp-game[data-spectator]`) with the table
+on it and nothing that is the player's (no bubble, scenario menu, outline, panel, puzzle bar or slot, sandbox bar, or
+decision button), and no field to talk in once the chat has answered; a message the watcher sends anyway is refused
+by the server (403). The player's chat names the watcher nowhere (no "joined the room"), and the player's bubble is
+as it was. When the player moves on to another game at the table (Start again, Submit), the spectator's page follows
+(the game's notice `moved`). The watcher is an admin, as every player of the game check is: the server's tests cover
+a spectator who is not.
 
 ## The sandbox checks
 
@@ -452,6 +466,9 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"); it covers no card and no slot of it is
   covered, it stays inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's
   slot instead, it is headed "Additional Cards" and that slot says "Discard".
+- **watch**: another player watches puzzle 10 held for its cards (`watching.mjs`, see "Watching a scripted game"):
+  its status in the hall says "Choosing cards"; the player fills both slots and submits, and the spectator is taken
+  along to the game built with them (Parapet and Aldor on its table).
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
