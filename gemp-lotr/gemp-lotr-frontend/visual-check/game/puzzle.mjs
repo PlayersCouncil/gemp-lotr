@@ -45,6 +45,8 @@ const PUZZLES = {
   8: '08-ambush-of-the-southrons.hjson',
   3: '03-like-this-would-happen-2b.hjson',
 };
+/** What the page says under a puzzle's objective while its slots are filled (ScenarioGuide's SUBMIT_LINE). */
+const SUBMIT_LINE = 'Click Submit to check your answer.';
 const PARAPET = '5_87';
 const ARMORY = '5_79';
 const ALDOR = '4_262';
@@ -112,6 +114,7 @@ const ui = {
   briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
   parked: 'section.gd-scenario-parked',
   parkedFold: 'section.gd-scenario-parked button.gd-scenario-parked__fold',
+  bubbleSubmit: 'section.gd-scenario-bubble .gd-scenario-bubble__submit',
   author: 'gd-game-author',
   authorTab: (name) => `gd-game-author [data-tab="${name}"]`,
   authorSlot: (id) => `gd-game-author .gd-author-slot[data-slot="${id}"]`,
@@ -562,7 +565,25 @@ async function parkedNote(page) {
         );
       })
       .map((element) => element.getAttribute('data-card-id') ?? element.getAttribute('data-slot') ?? element.tagName);
+    // (what it points at: under its arrow's tip, or at the far end of its line)
+    const arrow = note.querySelector('.gd-scenario-parked__arrow')?.getBoundingClientRect();
+    const line = document.querySelector('svg.gd-scenario-parked__pointer line');
+    const tip = arrow
+      ? { x: arrow.left + arrow.width / 2, y: arrow.top + 2 }
+      : line
+        ? { x: Number(line.getAttribute('x2')), y: Number(line.getAttribute('y2')) }
+        : null;
+    const submit = document.querySelector('gd-puzzle-bar button[data-puzzle-bar="submit"]')?.getBoundingClientRect();
+    const near = (rect, point) =>
+      !!rect &&
+      !!point &&
+      point.x >= rect.left - 2 &&
+      point.x <= rect.right + 2 &&
+      point.y >= rect.top - 16 &&
+      point.y <= rect.bottom + 16;
     return {
+      pointer: arrow ? 'arrow' : line ? 'line' : null,
+      atSubmit: near(submit, tip),
       hidden: note.hidden,
       folded: note.hasAttribute('data-folded'),
       placed: note.hasAttribute('data-placed'),
@@ -689,6 +710,14 @@ const CHECKS = {
     }, 'the objective');
     if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Continue')
       problems.push(`the last bubble's button is not Continue (${last})`);
+    // (the page says to Submit under the last message: no author writes it)
+    const said = (
+      await page
+        .locator(ui.bubbleSubmit)
+        .textContent()
+        .catch(() => null)
+    )?.trim();
+    if (said !== SUBMIT_LINE) problems.push(`the last bubble says "${said}" under its words, not the Submit line`);
     await seat.shot('briefing-last');
     await page.locator(ui.bubbleNext).click();
     await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone');
@@ -697,6 +726,9 @@ const CHECKS = {
     const parked = await expectParked(page, problems, 'after the opening', 'The objective');
     if (parked && !parked.body?.startsWith('Choose the condition and the ally'))
       problems.push(`the parked note says "${parked.body}"`);
+    if (parked && parked.foot !== SUBMIT_LINE) problems.push(`the parked note's footer is "${parked.foot}"`);
+    if (parked && (!parked.pointer || !parked.atSubmit))
+      problems.push(`the parked note points ${parked.pointer ? 'elsewhere' : 'nowhere'}, not at Submit`);
     await seat.shot('briefing-parked');
     await clickThroughParked(page, problems, 'condition');
     // Again from the menu (the parked note giving way while it is read)
@@ -717,7 +749,8 @@ const CHECKS = {
       const read = await parkedNote(page);
       return read?.folded && read.placed ? read : null;
     }, 'the parked note folded');
-    if (folded.body !== null) problems.push('the folded parked note still shows its words');
+    if (folded.body !== null || folded.foot !== null) problems.push('the folded parked note still shows its words');
+    if (folded.pointer) problems.push('the folded parked note still points at Submit');
     if (folded.over.length > 0) problems.push(`the folded parked note lies over ${folded.over.join(', ')}`);
     await seat.shot('briefing-parked-folded');
     // A reload is another arrival at the held puzzle
@@ -742,7 +775,9 @@ const CHECKS = {
       problems.push(`the opening was shown again after Submit ("${after}")`);
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while playing');
     // (the objective is still parked in the game built with the picks)
-    await expectParked(page, problems, 'in play', 'The objective');
+    const inPlay = await expectParked(page, problems, 'in play', 'The objective');
+    if (inPlay && (inPlay.foot !== null || inPlay.pointer))
+      problems.push(`in play the parked note says "${inPlay.foot}" and points ${inPlay.pointer ?? 'nowhere'}`);
     await seat.shot('briefing-after-submit');
     await page.locator(ui.briefing).click();
     const playing = await until(() => bubbleSays(page), 'the opening from Briefing in play');
@@ -797,6 +832,12 @@ const CHECKS = {
     if ((await page.locator('.gd-game__table [data-mark]').count()) > 0)
       problems.push('cards are offered to be played');
     if ((await page.locator('.gd-scenario-bubble').count()) > 0) problems.push('a bubble is up');
+    // (no opening: the parked note is the Submit line alone, pointing at Submit)
+    const hint = await expectParked(page, problems, 'with no opening');
+    if (hint && (hint.body !== null || hint.foot !== SUBMIT_LINE || !hint.atSubmit))
+      problems.push(
+        `with no opening the parked note says "${hint.body}" / "${hint.foot}", at Submit: ${hint.atSubmit}`,
+      );
     // Undo is off in a puzzle (as the file leaves it)
     if ((await page.locator(ui.undoButton).count()) > 0) problems.push('the Undo button shows');
     await page.locator(ui.tab('options')).click();

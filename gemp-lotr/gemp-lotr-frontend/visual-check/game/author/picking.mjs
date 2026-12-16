@@ -81,6 +81,7 @@ export const checks = {
     const twilight = await box(page.locator('[data-game="twilight"]'));
     const pass = await box(page.locator(ui.decisionButton('Pass')));
     const deck = await box(page.locator('[data-stat^="deck"]').first());
+    const startAgain = await box(page.locator('nav.gd-scenario-menu button[data-scenario-menu="restart"]'));
     const centre = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
     const targets = [
       ['card:ring', { x: ring.left + 4, y: ring.top + ring.height / 2 }],
@@ -88,6 +89,7 @@ export const checks = {
       ['zone:self.characters', { x: row.right - 30, y: row.top + 10 }],
       ['ui:twilightPool', centre(twilight)],
       ['ui:button:pass', centre(pass)],
+      ['ui:menu:startAgain', centre(startAgain)],
       [/^pile:(self|opp)\.deck$/, centre(deck)],
     ];
     const picked = [];

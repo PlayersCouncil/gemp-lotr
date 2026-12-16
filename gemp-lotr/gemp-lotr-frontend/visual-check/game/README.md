@@ -407,17 +407,20 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
 
 - **held**: puzzle 10 opened without picks: the page in edit mode, the bar says Choosing with Submit off (its title
   names both empty slots), both slots in the support row labelled as the file calls them, no sandbox open spots, no
-  slots strip, no decision text or buttons, no card offered, no bubble, no Start again; no Undo button and no Revert;
+  slots strip, no decision text or buttons, no card offered, no bubble (the parked note is "Click Submit to check your
+  answer." alone, pointing at Submit, over nothing), no Start again; no Undo button and no Revert;
   right-click on a card is its details (no card menu); the server's info says `mode: edit`, `level: puzzle`, 2 slots.
 - **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
   Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
   `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
   Continue; then Choosing with no bubble, the last message parked (`section.gd-scenario-parked`, headed "The
-  objective", over no card, slot, button or counter); put over the condition slot, the slot is what lies under its
+  objective", over no card, slot, button or counter, its footer "Click Submit to check your answer.", which the last
+  bubble said under its words too, and pointing at Submit); put over the condition slot, the slot is what lies under its
   words and a click there opens the slot's chooser, to which the note gives way, coming back out of the way once it
   closes; Briefing in the scenario's menu reads it again from the first (no parked note meanwhile); folded to a tab
-  (over nothing either), it stays folded after a reload, which shows the opening again; filled and Submitted, the
-  game built with the picks shows no bubble by itself, still has the objective parked, and still has Briefing, which
+  (over nothing either, pointing at nothing), it stays folded after a reload, which shows the opening again; filled and Submitted, the
+  game built with the picks shows no bubble by itself, still has the objective parked (with no Submit line and no
+  pointer), and still has Briefing, which
   reads it; played on to the end, Change cards opens the held puzzle without it.
 - **bound**: the condition slot's search window: its bound labelled "a Rohan condition", its title a line each for
   the pool (`set:1-6`), the bound (`culture:ROHAN cardtype:CONDITION`) and the place's kinds; no Card Type field
@@ -735,8 +738,8 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
 - **opponent-assign**: the opponent's assignment, made in the tab (a minion to a character), is written as `assign(…)`.
 - **picking**: Pick on the table from a message's anchor fields: the crosshair, the notice, the box and label round
   what the pointer is on; a click takes it (and a part of the card); Escape and a click in the panel take nothing;
-  `+ Pick` adds a card under another, a site, a row, a pile, the twilight pool and a button to the outlines, each then
-  drawn round where it was picked.
+  `+ Pick` adds a card under another, a site, a row, a pile, the twilight pool, a decision's button and the menu's
+  Start again (`ui:menu:startAgain`) to the outlines, each then drawn round where it was picked.
 - **start-late**: where the story starts set in the Board tab (site 3, the maneuver phase, twilight 4): a fresh game
   with three sites on the table's path, both markers, the pool and the phase; `startAt` in the file's text; the same
   once the page loads again.
