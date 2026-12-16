@@ -1,4 +1,6 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { gamePageUrl } from '../../platform/app-paths';
+import { PageCues } from '../../platform/page-cues';
 import { PageLifetime } from '../../platform/page-lifetime.service';
 import { GameApi } from '../api/game-api.service';
 import { DecisionGates } from '../decision/decision-gate';
@@ -42,7 +44,9 @@ export interface UndoBanner {
  * - the list of every place (Revert...), each green one an undo and each yellow or red one asked of the opponent;
  * - a request waiting: the asker may withdraw it, the player asked approves, declines or declines everything; while it
  *   waits nothing in the game is answered (`frozen`: it is one of the page's DecisionGates), and it counts down;
- * - the game taken back: GameSession reads it again from nothing, and the banner says so.
+ * - the game taken back: GameSession reads it again from nothing, and the banner says so;
+ * - a scripted game watched whose player has moved on to their next game at the table (a puzzle submitted, Start
+ *   again, the next scenario): a spectator's page follows them there (the notice `moved`, with the new `gameId`).
  *
  * Started by the page once the game has opened (`start`), never for a replay. Page-scoped.
  */
@@ -51,6 +55,7 @@ export class GameUndo {
   private readonly api = inject(GameApi);
   private readonly session = inject(GameSession);
   private readonly lifetime = inject(PageLifetime);
+  private readonly cues = inject(PageCues);
 
   /** What the game allows, as last heard (null until then). */
   readonly policy = signal<UndoPolicy | null>(null);
@@ -283,6 +288,10 @@ export class GameUndo {
           // Something the player must hear of while looking at a decision (the game ended): the game's news, once
           this.session.pollOnce();
         }
+        break;
+      case 'moved':
+        // The table's game is now another: a spectator follows (the player's own page goes there by itself)
+        if (this.session.model().spectator && fields['gameId']) this.cues.go(gamePageUrl(fields['gameId']));
         break;
       case 'undoRequested':
         this.showPending(pendingOf(notice));

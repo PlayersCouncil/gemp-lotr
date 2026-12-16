@@ -309,6 +309,39 @@ describe('GamePageComponent', () => {
     expect(el.querySelector('[data-clock][data-own]')).toBeNull();
   });
 
+  it('gives a spectator of a scripted game no field to talk in: the room says they only read it', async () => {
+    const { el, stable } = await open(
+      state('<ge type="P" participantId="carol" allParticipantIds="alice,~Scenario" discardPublic="true"/>' + STATS),
+    );
+    expect(el.querySelector('[data-chat-input]')).not.toBeNull();
+    backend
+      .expectOne((r) => r.url === CHAT && r.method === 'GET')
+      .flush(
+        '<chat roomName="Game7" canPost="false"><message from="alice" date="2">hi</message><user>alice</user></chat>',
+      );
+    await stable();
+    expect(el.querySelector('[data-chat-input]')).toBeNull();
+    expect(el.querySelector('.gd-game-chat__line[data-kind="chat"]')?.textContent).toContain('hi');
+  });
+
+  it('shows a spectator the scripted opponent by the name the game shows it by, from the names everybody is sent', async () => {
+    const names = JSON.stringify({ type: 'names', opponent: '~Scenario', opponentName: 'The Shadow' });
+    const { el } = await open(
+      state(
+        '<ge type="P" participantId="carol" allParticipantIds="alice,~Scenario" discardPublic="true"/>' +
+          '<ge type="M" message="~Scenario passes"/>' +
+          `<ge type="S" scenario="${names.replace(/"/g, '&quot;')}"/>` +
+          STATS,
+      ),
+    );
+    expect(el.hasAttribute('data-spectator')).toBe(true);
+    const shown = el.textContent ?? '';
+    expect(shown).toContain('The Shadow');
+    expect(shown).not.toContain('~Scenario');
+    // Nothing else of the scenario: no bubble, menu or panel
+    expect(el.querySelector('.gd-scenario-bubble, nav.gd-scenario-menu, .gd-scenario-panel')).toBeNull();
+  });
+
   it('lists the chat lines and game messages oldest first in the modern theme by default, and stays at the newest', async () => {
     const { el, stable, news } = await open(state(TABLE), '?gameId=7', true, 'modern');
     backend

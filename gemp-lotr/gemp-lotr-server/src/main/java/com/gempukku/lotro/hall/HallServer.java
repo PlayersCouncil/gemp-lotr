@@ -702,7 +702,7 @@ public class HallServer extends AbstractServer {
      * every queue, and every game being played at a table is conceded, so that nobody is left sitting across from
      * an empty seat. A running tournament keeps the player: the game in hand is lost, and the rounds to come are
      * there to log back in for. Games played alone (a scenario, a puzzle, the sandbox, a draft being written) are
-     * not at the hall's tables and are left as they are.
+     * not at the hall's tables (the hall only shows them) and are left as they are.
      */
     public void playerLoggedOut(Player player) throws SQLException, IOException {
         List<LotroGameMediator> playing;
@@ -911,6 +911,7 @@ public class HallServer extends AbstractServer {
             visitor.shutdownMode(_shutdown);
 
             tableHolder.processTables(isAdmin, player, visitor);
+            tableHolder.processScriptedTables(isAdmin, player, _lotroServer.scriptedTables(), visitor);
             _tournamentService.processTournamentsForHall(_formatLibrary, player, visitor);
 
         } finally {
@@ -1132,11 +1133,21 @@ public class HallServer extends AbstractServer {
     }
 
     private int _tickCounter = 60;
+    /** The scripted games the hall last listed (see cleanup), by game id. */
+    private Set<String> _scriptedShown = Set.of();
 
     public void cleanup(boolean forceRefresh) throws SQLException, IOException {
         _hallDataAccessLock.writeLock().lock();
         try {
             boolean changed = tableHolder.removeFinishedGames();
+            //The scripted games are not the hall's tables: it looks for one begun or ended each time round
+            Set<String> scripted = new HashSet<>();
+            for (LotroServer.ScriptedTable table : _lotroServer.scriptedTables())
+                scripted.add(table.gameId());
+            if (!scripted.equals(_scriptedShown)) {
+                _scriptedShown = scripted;
+                changed = true;
+            }
 
             long currentTime = System.currentTimeMillis();
             Map<Player, HallCommunicationChannel> visitCopy = new LinkedHashMap<>(_playerChannelCommunication);

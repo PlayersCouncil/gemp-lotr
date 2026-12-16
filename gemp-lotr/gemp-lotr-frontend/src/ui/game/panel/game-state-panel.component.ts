@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { GameClocks } from '../../../core/game/clock/game-clocks.service';
-import { displayName } from '../../../core/game/scenario/scenario-state';
+import { displayName, namingOf } from '../../../core/game/scenario/scenario-state';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { handRevealed, PileName } from '../../../core/game/table/game-table';
 import { GameViewState } from '../../../core/game/session/game-view-state';
@@ -261,7 +261,7 @@ export class GameStatePanelComponent {
       return {
         index,
         name,
-        shown: displayName(model.scenario, name),
+        shown: displayName(namingOf(model), name),
         current: name === model.currentPlayer,
         own,
         clock: seconds === undefined ? null : clockText(seconds),

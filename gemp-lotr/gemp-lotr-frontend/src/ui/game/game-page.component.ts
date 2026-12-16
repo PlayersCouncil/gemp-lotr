@@ -2,6 +2,7 @@ import { GameThemeButtonComponent } from './panel/game-theme-button.component';
 import { GAME_THEME_PICKER, ThemeService } from '../../core/platform/theme.service';
 import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { namingOf } from '../../core/game/scenario/scenario-state';
 import { ChatRoom } from '../../core/chat/chat-room.service';
 import { provideCardInteractions } from '../../core/cards/card-interactions';
 import { GameAttention } from '../../core/game/clock/game-attention.service';
@@ -233,7 +234,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
         }
       </div>
     } @else if (model().preGame; as preGame) {
-      <gd-game-pregame class="gd-game__pregame" [info]="preGame" [scenario]="model().scenario" />
+      <gd-game-pregame class="gd-game__pregame" [info]="preGame" [naming]="naming()" />
     }
     @if (!phone()) {
       <gd-game-tabs class="gd-game__tabs" />
@@ -286,6 +287,8 @@ export class GamePageComponent {
   protected readonly settings = inject(GameSettings);
   protected readonly decisions = inject(GameDecisions);
   protected readonly model = this.session.model;
+  /** How the scripted opponent is named, in a scripted game (the pre-game panel's names). */
+  protected readonly naming = computed(() => namingOf(this.model()));
   protected readonly table = inject(GameTableState).table;
   /** The theme button (GAME_THEME_PICKER, on). */
   protected readonly themePicker = inject(GAME_THEME_PICKER);

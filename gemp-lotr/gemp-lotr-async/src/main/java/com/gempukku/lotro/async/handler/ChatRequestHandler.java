@@ -166,12 +166,16 @@ public class ChatRequestHandler extends LotroServerRequestHandler implements Uri
      * The room's messages and user list.  Each {@code <user>} carries the bare player name as its text; roles travel
      * as attributes: {@code role="admin"} or {@code role="leagueAdmin"} (absent otherwise), and on the viewer's own
      * entry {@code self="true"} plus {@code incognito="true|false"}.  The viewer's own entry comes first and is listed
-     * even while they are incognito (which otherwise hides them from everyone but admins).
+     * even while they are incognito (which otherwise hides them from everyone but admins).  {@code canPost="false"}
+     * on {@code <chat>} says the viewer only reads the room (ChatRoomMediator.canPost); absent, they may post.
      */
     private void serializeChatRoomData(String room, List<ChatMessage> chatMessages, Collection<String> usersInRoom,
                                        String viewer, ChatRoomMediator chatRoom, Document doc) {
         Element chatElem = doc.createElement("chat");
         chatElem.setAttribute("roomName", room);
+        //(only where the viewer may not: a scripted game's room, for its spectators)
+        if (viewer != null && !chatRoom.canPost(viewer))
+            chatElem.setAttribute("canPost", "false");
         doc.appendChild(chatElem);
 
         for (ChatMessage chatMessage : chatMessages) {

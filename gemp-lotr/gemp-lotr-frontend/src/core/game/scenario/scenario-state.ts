@@ -6,6 +6,7 @@
 import {
   ScenarioBriefing,
   ScenarioEnd,
+  ScenarioNames,
   ScenarioEvent,
   ScenarioInfo,
   ScenarioOffScript,
@@ -99,18 +100,27 @@ export function noticeRead(state: ScenarioState | null): ScenarioState | null {
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** Who the scripted opponent is and the name it goes by: the info's (the player's), or the names everybody is sent. */
+export type OpponentNaming = Pick<ScenarioNames, 'opponent' | 'opponentName'> | null | undefined;
+
+/**
+ * How a game names its scripted opponent: as the scenario's info says, for the person playing it; as the names
+ * everybody at the game is sent say, for a spectator, who gets nothing else of the scenario. Nothing in an ordinary game.
+ */
+export function namingOf(model: { scenario: ScenarioState | null; named?: ScenarioNames | null }): OpponentNaming {
+  return model.scenario?.info ?? model.named ?? null;
+}
+
 /**
  * A participant's name as the page shows it: the scripted opponent plays under one account for every scenario, and
  * each scenario gives it a name of its own.
  */
-export function displayName(state: ScenarioState | null, participantId: string): string {
-  const info = state?.info;
-  return info && info.opponent !== '' && participantId === info.opponent ? info.opponentName : participantId;
+export function displayName(naming: OpponentNaming, participantId: string): string {
+  return naming && naming.opponent !== '' && participantId === naming.opponent ? naming.opponentName : participantId;
 }
 
 /** The server's HTML (a log line, a dialog's title) with the scripted opponent under its shown name. */
-export function renameOpponent(state: ScenarioState | null, html: string): string {
-  const info = state?.info;
-  if (!info || info.opponent === '' || info.opponent === info.opponentName) return html;
-  return html.split(info.opponent).join(escapeHtml(info.opponentName));
+export function renameOpponent(naming: OpponentNaming, html: string): string {
+  if (!naming || naming.opponent === '' || naming.opponent === naming.opponentName) return html;
+  return html.split(naming.opponent).join(escapeHtml(naming.opponentName));
 }

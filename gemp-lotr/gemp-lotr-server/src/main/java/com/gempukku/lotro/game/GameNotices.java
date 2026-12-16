@@ -24,6 +24,8 @@ public class GameNotices {
     public static final String UNDO_REQUESTED = "undoRequested";
     public static final String UNDO_RESOLVED = "undoResolved";
     public static final String RESYNC = "resync";
+    /** The table's game is now another (gameId): a scripted game replaced by its player's next one. */
+    public static final String MOVED = "moved";
 
     public record Notice(int number, String type, Map<String, String> fields) { }
 

@@ -1,6 +1,6 @@
 import { computed, inject, Injectable } from '@angular/core';
 import { ScenarioGuide } from '../scenario/scenario-guide.service';
-import { displayName } from '../scenario/scenario-state';
+import { displayName, namingOf } from '../scenario/scenario-state';
 import { GameSession } from '../session/game-session.service';
 import { EditSeat } from './edit-ops';
 import { editSeats, EditSeats } from './edit-seats';
@@ -31,8 +31,8 @@ export class EditSeating {
 
   readonly names = computed<Readonly<Record<EditSeat, string>>>(() => {
     const { players } = this.seats();
-    const scenario = this.session.model().scenario;
-    const name = (seat: EditSeat) => (players[seat] === '' ? SEAT_WORDS[seat] : displayName(scenario, players[seat]));
+    const naming = namingOf(this.session.model());
+    const name = (seat: EditSeat) => (players[seat] === '' ? SEAT_WORDS[seat] : displayName(naming, players[seat]));
     return { freeps: name('freeps'), shadow: name('shadow') };
   });
 }

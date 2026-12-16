@@ -76,7 +76,8 @@ function lineOf(entry: GameLogEntry, name: string | null): LineView {
  * DOM contract: `gd-game-chat` holding `.gd-game-chat__lines` with one `.gd-game-chat__line` per line (`data-kind`
  * chat, system, message, warning; `data-mention` ping or mention when it names the player; `data-said` on a line the
  * page put in a player's mouth, a scripted game's message; the game page shows no times), and
- * `input[data-chat-input]`.
+ * `input[data-chat-input]` (not in a replay, nor where the room says the player only reads it: a spectator of a
+ * scripted game).
  */
 @Component({
   selector: 'gd-game-chat',
@@ -114,7 +115,7 @@ function lineOf(entry: GameLogEntry, name: string | null): LineView {
         }
       }
     </div>
-    @if (!replaying()) {
+    @if (!replaying() && canPost()) {
       <input
         type="text"
         class="gd-game-chat__talk"
@@ -132,6 +133,8 @@ export class GameChatComponent {
   private readonly viewState = inject(GameViewState);
   /** A replay has no room to say anything in. */
   protected readonly replaying = inject(GameSession).replaying;
+  /** Nor has a spectator of a scripted game: only its player talks in its room. */
+  protected readonly canPost = this.chat.canPost;
   private readonly settings = inject(GameSettings);
   /**
    * The modern theme can list the newest lines first, the field to say something above them (Settings › Display, the

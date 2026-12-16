@@ -93,6 +93,8 @@ public class GameState {
     private final Map<String, AwaitingDecision> _playerDecisions = new HashMap<>();
     /** Scenario games: what the scenario is showing each player at the moment, by player and then by kind. */
     private final Map<String, Map<String, String>> _scenarioEvents = new HashMap<>();
+    /** Scenario games: what the scenario is showing everybody at the game, spectators included, by kind. */
+    private final Map<String, String> _sharedScenarioEvents = new LinkedHashMap<>();
     private boolean _finished = false;
 
     private LotroGame _lotroGame;
@@ -547,6 +549,8 @@ public class GameState {
             listener.initializePregameBoard(_preGameInfo);
         }
 
+        for (String json : _sharedScenarioEvents.values())
+            listener.sharedScenarioEvent(json);
         for (String json : _scenarioEvents.getOrDefault(playerId, Map.of()).values())
             listener.scenarioEvent(playerId, json);
 
@@ -621,6 +625,20 @@ public class GameState {
         events.put(kind, json);
         for (GameStateListener listener : getAllGameStateListeners())
             listener.scenarioEvent(playerId, json);
+    }
+
+    /**
+     * Shows everybody at the game something on a scenario's behalf (spectators too), and keeps it so that it is shown
+     * again to whoever connects.  Only for what the table shows anyway: anything of the scenario that is the person's
+     * alone goes through showScenarioEvent.  One thing of each kind at a time.
+     * @param kind What sort of thing it is ("names").
+     * @param json What the client is to be sent.
+     */
+    public void showSharedScenarioEvent(String kind, String json) {
+        _sharedScenarioEvents.remove(kind);
+        _sharedScenarioEvents.put(kind, json);
+        for (GameStateListener listener : getAllGameStateListeners())
+            listener.sharedScenarioEvent(json);
     }
 
     /**

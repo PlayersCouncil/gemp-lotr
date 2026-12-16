@@ -388,6 +388,17 @@ public class LotroGameMediator {
     }
 
     /**
+     * A scripted game whose player has moved on to another game at the same table (a puzzle submitted, Start again,
+     * the next scenario): everybody watching it, and nobody playing it, is told the game that took its place, so that
+     * their pages can follow.  The player's own page goes there by itself.
+     */
+    public void replacedBy(String gameId) {
+        for (String person : _notices.people())
+            if (!_playersPlaying.contains(person))
+                _notices.send(person, GameNotices.MOVED, Map.of("gameId", gameId));
+    }
+
+    /**
      * For a scenario's game that is not going to be used after all: stops it doing anything further.  Nobody has
      * been told about the game, so there is nobody to tell that it is over.
      */

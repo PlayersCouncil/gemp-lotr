@@ -271,6 +271,11 @@ public class GameCommunicationChannel implements GameStateListener, LongPollable
     }
 
     @Override
+    public void sharedScenarioEvent(String json) {
+        appendEvent(new GameEvent(SCENARIO).scenario(json));
+    }
+
+    @Override
     public void sendWarning(String playerId, String warning) {
         if (playerId.equals(_self))
             appendEvent(new GameEvent(SEND_WARNING).message(warning));
