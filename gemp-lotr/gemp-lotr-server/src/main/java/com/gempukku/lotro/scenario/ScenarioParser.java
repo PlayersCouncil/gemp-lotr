@@ -139,6 +139,11 @@ import java.util.regex.Pattern;
  *             label: a Gondor condition
  *         }                           (trap: hand says just where.)  Nothing in setup can name a slot: its slot places it.
  *     }
+ *     options: { additionalCards: minions }    where the page shows the slots with no place on the table (a place in
+ *                                     a draw deck, a pile, on a card, the opponent's hand, a site off the path) while the
+ *                                     solver picks: in a box after the cards of a row of the table, as the solver sees it:
+ *                                     support (the default: their own support area), characters, hand, minions,
+ *                                     opponentSupport or opponentCharacters
  *     solutions: [                    the author's solutions: what fills the slots, and what the person does where the
  *         {                           script leaves the choice to them
  *             name: published
@@ -224,7 +229,7 @@ public final class ScenarioParser {
         JsonObject options = optionalObject(object, "options", "scenario");
         if (options != null) {
             checkFields(options, "options", "autoPass", "autoAccept", "autoDismissDeckReveal", "animationSpeed", "rngDefault", "opponentDelayMs", "runnerLevel", "bubbleGap",
-                    "tools", "undo", "otherSeat");
+                    "tools", "undo", "otherSeat", "additionalCards");
             JsonValue autoPass = get(options, "autoPass");
             if (autoPass != null && autoPass.isObject()) {
                 //For each role the person can play: { freeps: fellowship, regroup  shadow: shadow, maneuver }
@@ -254,6 +259,7 @@ public final class ScenarioParser {
                 def.tools = tools(get(options, "tools"));
             def.undo = undo(optionalString(options, "undo", null, "options"));
             def.otherSeat = optionalEnum(options, "otherSeat", ScenarioDefinition.OtherSeat.class, null, "options");
+            def.additionalCards = additionalCards(optionalString(options, "additionalCards", null, "options"));
         }
 
         parseCards(def, requireObject(object, "cards", "scenario"));
@@ -1767,6 +1773,23 @@ public final class ScenarioParser {
             default -> throw new ScenarioFormatException("options.undo: has to be on (the person may take back what they have done) or off "
                     + "(they may not); left out, it is off in a puzzle and on in anything else");
         };
+    }
+
+    /** options.additionalCards: a row of the table as the solver sees it (see ScenarioDefinition.AdditionalCards). */
+    private static ScenarioDefinition.AdditionalCards additionalCards(String written) throws ScenarioFormatException {
+        if (written == null)
+            return null;
+        ScenarioDefinition.AdditionalCards row = ScenarioDefinition.AdditionalCards.of(written);
+        if (row == null) {
+            List<String> names = new ArrayList<>();
+            for (ScenarioDefinition.AdditionalCards one : ScenarioDefinition.AdditionalCards.values())
+                names.add(one.written);
+            throw new ScenarioFormatException("options.additionalCards: '" + written.trim() + "' is not a row of the table.  It says "
+                    + "where the slots with no place on the table (a place in a draw deck, a pile, on a card, the opponent's hand) "
+                    + "are shown while the puzzle is set up, and has to be one of " + String.join(", ", names)
+                    + "; left out, it is support (your own support area)");
+        }
+        return row;
     }
 
     /**

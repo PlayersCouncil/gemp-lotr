@@ -1413,7 +1413,8 @@ public class LiveScenario implements ScenarioSession.Listener {
     /**
      * What the page is told of a puzzle in the info event: mode ("edit" while it waits for its picks, otherwise
      * "play"), level ("puzzle" for a puzzle with slots, otherwise "none"), undo (whether taking back is allowed), and
-     * for a puzzle with slots, each slot (see slotInfo).
+     * for a puzzle with slots, each slot (see slotInfo) and additionalCards (the row of the table, as the solver sees
+     * it, that shows the slots with no place on the table: ScenarioDefinition.AdditionalCards' written name).
      */
     private void puzzleInfo(Map<String, Object> event) {
         //(a sandbox has said its own mode and level: see infoEvent)
@@ -1422,8 +1423,10 @@ public class LiveScenario implements ScenarioSession.Listener {
         if (!_def.slots.isEmpty())
             event.put("level", "puzzle");
         event.put("undo", _def.undoAllowed());
-        if (!_def.slots.isEmpty())
+        if (!_def.slots.isEmpty()) {
             event.put("slots", slotInfo(_def, _picks, _library));
+            event.put("additionalCards", _def.additionalCardsInForce().written);
+        }
     }
 
     /**

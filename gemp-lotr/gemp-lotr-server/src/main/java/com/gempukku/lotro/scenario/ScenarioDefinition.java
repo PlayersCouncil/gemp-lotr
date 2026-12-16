@@ -803,6 +803,40 @@ public final class ScenarioDefinition {
         return undo != null ? undo : kind != Kind.PUZZLE;
     }
 
+    /**
+     * The row of the table, as the solver sees it, that a puzzle's page draws the box of slots in whose places the
+     * table has no row for (a place in a draw deck, a pile, on a card, the opponent's hand, a site off the path), after
+     * that row's cards: the solver's own support area (SUPPORT), characters or hand, the minions, or the opponent's
+     * support area or characters.  Each is written in the file as `written` (options.additionalCards).
+     */
+    public enum AdditionalCards {
+        SUPPORT("support"), CHARACTERS("characters"), MINIONS("minions"), HAND("hand"),
+        OPPONENT_SUPPORT("opponentSupport"), OPPONENT_CHARACTERS("opponentCharacters");
+
+        /** How the file writes it, and the page and the authoring tool name it. */
+        public final String written;
+
+        AdditionalCards(String written) {
+            this.written = written;
+        }
+
+        /** The one written so (in any case), or null for none. */
+        public static AdditionalCards of(String written) {
+            for (AdditionalCards one : values())
+                if (one.written.equalsIgnoreCase(written.trim()))
+                    return one;
+            return null;
+        }
+    }
+
+    /** options.additionalCards; null where the file does not say, which is SUPPORT. */
+    public AdditionalCards additionalCards;
+
+    /** The row the box of slots with no place on the table is drawn in: options.additionalCards, or the support area. */
+    public AdditionalCards additionalCardsInForce() {
+        return additionalCards != null ? additionalCards : AdditionalCards.SUPPORT;
+    }
+
     /** Where a slot's card sits when the game begins: any place setup can put a card, and a site of the path. */
     public enum SlotZone { CHARACTERS, SUPPORT, MINIONS, HAND, DECK, DISCARD, DEAD_PILE, ATTACHED, STACKED, SITE }
 
