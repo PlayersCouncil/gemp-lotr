@@ -36,12 +36,13 @@ import {
 import { MyScenarios } from '../../../core/hall/account/my-scenarios.service';
 import { scenarioSlug } from '../../../core/hall/account/scenario-shelf';
 import { DialogComponent } from '../../shared/dialog/dialog.component';
+import { MyCampaignsComponent } from './my-campaigns.component';
 import { ShelfQuestionComponent } from './shelf-question.component';
 
 /**
  * My Account > My Scenarios (myScenarios.html, scenarioShelf.js MyScenariosUI; scenarioShelf.css): the intro, the
  * draft open in the authoring tool, the new scenario's fields and Copy Public..., the status line, and the player's
- * scenarios by kind and campaign, each with its tags, notes and buttons; the questions in the shelf's own box and the
+ * scenarios by kind and campaign, each with its tags, notes and buttons; their campaigns (gd-account-campaigns); the questions in the shelf's own box and the
  * Copy Public dialog. A copy just made is picked out and scrolled to.
  *
  * DOM contract: `gd-account-scenarios.gd-account-scenarios` holding `h1`, two `p.gd-account-scenarios__intro` (bold
@@ -53,12 +54,13 @@ import { ShelfQuestionComponent } from './shelf-question.component';
  * `div.gd-account-scenarios__row` per scenario (`data-path`, `data-picked`; `span.gd-account-scenarios__title`,
  * `span.gd-account-scenarios__dim`, `span.gd-account-scenarios__tag[data-kind]` with `title`,
  * `div.gd-account-scenarios__notes`, `div.gd-account-scenarios__feedback`, and buttons `[data-action=edit|play|copy|
- * submit|delete]` with `title`); `gd-shelf-question`; and `gd-dialog[data-dialog=copy-public]`.
+ * submit|delete]` with `title`); `gd-account-campaigns` (the player's campaigns, once the list has come and there is a
+ * folder to keep them in); `gd-shelf-question`; and `gd-dialog[data-dialog=copy-public]`.
  */
 @Component({
   selector: 'gd-account-scenarios',
   styleUrl: './my-scenarios.component.css',
-  imports: [DialogComponent, ShelfQuestionComponent],
+  imports: [DialogComponent, MyCampaignsComponent, ShelfQuestionComponent],
   host: { class: 'gd-account-scenarios' },
   template: `
     <h1>{{ heading }}</h1>
@@ -238,6 +240,9 @@ import { ShelfQuestionComponent } from './shelf-question.component';
         }
       }
     </div>
+    @if (shelf.loaded() && shelf.ownFolder()) {
+      <gd-account-campaigns />
+    }
     <gd-shelf-question [question]="shelf.question()" (answered)="shelf.answer($event)" />
     <gd-dialog
       name="copy-public"

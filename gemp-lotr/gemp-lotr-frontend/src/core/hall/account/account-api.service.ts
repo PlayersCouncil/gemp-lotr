@@ -93,6 +93,14 @@ export class AccountApi {
     return this.post('mine/submit', { path }).pipe(map(() => undefined));
   }
 
+  /**
+   * POST /scenarios/mine/campaign: one change to one of the player's own campaigns (`op` create, rename, delete, add,
+   * remove, up, down; `campaign` its id, `id` a scenario's full id, `title`).
+   */
+  campaign(op: string, fields: { campaign?: string; id?: string; title?: string }): Observable<void> {
+    return this.post('mine/campaign', { op, ...fields }).pipe(map(() => undefined));
+  }
+
   /** Something that cannot be done is a 400 whose `{error}` is the server's reason (ApiError.said). */
   private post(what: string, data: FormData): Observable<unknown> {
     return this.http.postText(`/scenarios/${what}`, data).pipe(map(readJson));

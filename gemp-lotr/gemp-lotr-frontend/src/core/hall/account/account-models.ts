@@ -147,8 +147,23 @@ export interface AuthoringDraft {
 }
 
 /** GET /scenarios/mine. */
+/** One of a player's own campaigns (ScenarioShelf.campaigns), its scenarios in their order. */
+export interface OwnCampaign {
+  /** The campaign's own id (without the player's name). */
+  readonly id: string;
+  readonly title: string;
+  /** Where it comes among the campaigns: lower first. */
+  readonly order: number;
+  /** The kind of its scenarios; null while it has none. */
+  readonly kind: string | null;
+  /** Each by its full id; title and kind null for a scenario the player no longer has. */
+  readonly scenarios: readonly { readonly id: string; readonly title: string | null; readonly kind: string | null }[];
+}
+
 export interface MyScenariosAnswer {
   readonly scenarios: readonly OwnScenario[];
+  /** The player's own campaigns, in their order. */
+  readonly campaigns: readonly OwnCampaign[];
   readonly limit: number;
   /** The server has a folder for players' own scenarios (scenarios.user.path). */
   readonly ownFolder: boolean;
