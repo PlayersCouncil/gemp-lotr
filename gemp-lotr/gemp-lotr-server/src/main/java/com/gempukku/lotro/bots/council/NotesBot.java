@@ -35,8 +35,6 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
     /** -Dnotes.assign=inner leaves assignments to the wrapped bot even where the notes have weights for them. */
     private static final boolean ASSIGNS = !"inner".equals(System.getProperty("notes.assign"));
     private final boolean assigns;
-    /** -Dnotes.run=inner leaves "another move?" to the wrapped bot; otherwise the notes bot answers no. */
-    private static final boolean STAYS = !"inner".equals(System.getProperty("notes.run"));
 
     /**
      * @param least how many times a note must have been taken to be gone by
@@ -135,8 +133,12 @@ public final class NotesBot implements BotPlayer, ReadsLiveGame {
                 return best != null ? best : ownKnown ? "" : null;
             }
             case MULTIPLE_CHOICE -> {
-                if (MoveAgain.isAsked(d)) // stays, unless told to leave it to the wrapped bot: its fellowship does not survive two sites
-                    return STAYS ? MoveAgain.answer(d, false) : null;
+                // The notes have no say on a second move: whether a fellowship can afford one is a matter of the
+                // board, which a council's regroup check tries (CouncilBot.moveAgain); without a council the wrapped
+                // bot answers. (Until 2026-12-15 a bot with notes answered no; Ketura: the point is to check whether
+                // moving again kills the fellowship, not never to move.)
+                if (MoveAgain.isAsked(d))
+                    return null;
                 String[] results = p.get("results");
                 if (results == null || results.length < 2)
                     return null;

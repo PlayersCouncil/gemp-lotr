@@ -11,7 +11,8 @@ import java.util.List;
  *     put the Ring on again and again for a burden each time. It stands outside the notes, which do not read the
  *     mark, and a council does not try a marked action.</li>
  * <li>{@code notes}: it answers from the council's notes on cards (bot-models/council-notes.json, NotesBot) where
- *     they have a view, and does not move twice in a turn of its own accord.</li>
+ *     they have a view. They have none on a second move: that is the council's regroup check, or without a
+ *     council the models' own answer.</li>
  * <li>{@code assigns}: as the Free Peoples player it picks who fights whom by the weights in those notes
  *     (AssignmentIdeas.byWeights). Means nothing without {@code notes}.</li>
  * <li>{@code mulligans}: it keeps or sends back its opening hand as people do, by the side it opens on
