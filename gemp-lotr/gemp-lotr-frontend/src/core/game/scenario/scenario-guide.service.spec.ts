@@ -26,6 +26,7 @@ import {
   PARKED_FOLDED_KEY,
   PARKED_HEADER,
   STOCK_NOT_NOW,
+  SUBMIT_LINE,
   STOCK_OFF_SCRIPT,
 } from './scenario-guide.service';
 
@@ -827,13 +828,15 @@ describe('ScenarioGuide', () => {
       parts: {},
     });
 
-    it('is the last message, once the opening is read', () => {
+    it('is the last message, with the Submit line while choosing, once the opening is read; the briefing ends with it', () => {
       open(S(PUZZLE) + S(opening(true)));
       expect(guide.parked()).toBeNull();
+      expect(guide.briefingFoot()).toBeNull();
       guide.next();
+      expect(guide.briefingFoot()).toBe(SUBMIT_LINE);
       guide.next();
       expect(guide.message()).toBeNull();
-      expect(guide.parked()).toEqual({ header: 'Objective', html: '<p>Objective</p>' });
+      expect(guide.parked()).toEqual({ header: 'Objective', html: '<p>Objective</p>', submit: SUBMIT_LINE });
       // (Briefing reads it all again from the first, the parked one giving way meanwhile)
       guide.openBriefing();
       expect(header()).toBe('Title');
@@ -843,9 +846,10 @@ describe('ScenarioGuide', () => {
       expect(guide.parked()?.header).toBe('Objective');
     });
 
-    it('stays in the game built with the picks, and gives way to a step and to the end', () => {
+    it('stays in the game built with the picks, without the Submit line, and gives way to a step and to the end', () => {
       open(S(PLAYING) + S(opening(false)));
-      expect(guide.parked()).toEqual({ header: 'Objective', html: '<p>Objective</p>' });
+      expect(guide.parked()).toEqual({ header: 'Objective', html: '<p>Objective</p>', submit: null });
+      expect(guide.briefingFoot()).toBeNull();
       vi.advanceTimersByTime(POLL_DELAY_MS);
       news(S(step({ messages: [message('Now', { advance: 'decision' })], allow: allow(['12']) })) + CARD_ACTIONS);
       expect(header()).toBe('Now');
@@ -857,8 +861,13 @@ describe('ScenarioGuide', () => {
       expect(guide.parked()).toBeNull();
     });
 
-    it('is nothing for a puzzle with no opening; headed Objective where its message is not', () => {
+    it('is the Submit line alone for a puzzle with slots and no opening; headed Objective where its message is not', () => {
       open(S(PUZZLE));
+      expect(guide.parked()).toEqual({ header: null, html: '', submit: SUBMIT_LINE });
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(S(PLAYING));
       expect(guide.parked()).toBeNull();
 
       TestBed.resetTestingModule();
@@ -882,7 +891,7 @@ describe('ScenarioGuide', () => {
       TestBed.resetTestingModule();
       setUp();
       open(S({ ...PUZZLE, draftTest: true }) + S(opening(false)));
-      expect(guide.parked()?.header).toBe('Objective');
+      expect(guide.parked()?.submit).toBe(SUBMIT_LINE);
     });
 
     it('is folded and unfolded, and stays so for the sitting (the next game of the same puzzle, after a reload)', () => {

@@ -91,8 +91,9 @@ const PAGE_QUESTION =
 const PICTURE_WAIT_MS = 1200;
 /** How often the parked note is measured again (ms): it moves only when what is on the table does. */
 const PARKED_MS = 250;
-/** The parked note keeps this far below the scenario's menu (px). */
+/** The parked note keeps this far below the scenario's menu (px); and from Submit, its arrow between them. */
 const PARKED_GAP = 10;
+const PARKED_ARROW_GAP = 14;
 /** What the parked note lies over nothing of: what the page shows and takes clicks on. */
 const PARKED_CLEAR = [
   'gemp-game [data-card-id]',
@@ -115,12 +116,16 @@ const PARKED_CLEAR = [
  */
 const PARKED_AWAY = `.gd-edit-chooser, .gd-edit-menu, dialog[open][data-dialog="edit-search"], ${PAGE_QUESTION}`;
 
-/** Where the parked note is drawn: its place (null until measured), and whether it is out of sight for now. */
+/**
+ * Where the parked note is drawn: its place (null until measured), whether it is out of sight for now, and how it is
+ * joined to Submit while it points there.
+ */
 interface Parked {
   place: { left: number; top: number } | null;
   away: boolean;
+  pointer: Pointer;
 }
-const NOT_PARKED: Parked = { place: null, away: false };
+const NOT_PARKED: Parked = { place: null, away: false, pointer: { kind: 'none' } };
 
 /** An outline stands this far off what it is round (px). */
 const OUTLINE_PAD = 4;
@@ -157,9 +162,16 @@ const px = (value: number) => `${Math.round(value)}px`;
  * `section.gd-scenario-parked` (`data-folded` while folded to a tab, `data-placed` once it has its place, `hidden` while
  * it gives way to what needs the page: the slot's chooser and search window, a card's menu, the page's questions) with
  * `header.gd-scenario-parked__head` (`.gd-scenario-parked__title`, `button.gd-scenario-parked__fold`) and, unfolded,
- * `.gd-scenario-parked__body` (`data-scrolls` when it is too long to show whole). It lies over nothing the page shows and takes clicks on, nearest
- * the top right under the scenario's menu (`parkBubble`), measured again every PARKED_MS; and lets clicks through
- * all but its head, its links and its card names, so that a card that comes under it can still be clicked.
+ * `.gd-scenario-parked__body` (`data-scrolls` when it is too long to show whole) and
+ * `footer.gd-scenario-parked__foot` (the Submit line, while the slots are being filled). It lies over nothing the page
+ * shows and takes clicks on, nearest the top right under the scenario's menu (`parkBubble`), measured again every
+ * PARKED_MS; and lets clicks through all but its head, its links and its card names, so that a card that comes under
+ * it can still be clicked. With the Submit line, unfolded, it points at the menu's Submit (`ui:menu:submit`): right
+ * under it, by `.gd-scenario-parked__arrow` (`data-edge=top`), where that lies over nothing; from anywhere else by
+ * `svg.gd-scenario-parked__pointer`'s line.
+ *
+ * The last message of the opening, read while the slots are being filled, says the Submit line too
+ * (`.gd-scenario-bubble__submit`, after its words: ScenarioGuide.briefingFoot).
  */
 @Component({
   selector: 'gd-game-scenario',
@@ -281,6 +293,9 @@ const px = (value: number) => `${Math.round(value)}px`;
               </button>
             </header>
             <div class="gd-scenario-bubble__body" gdCardHints [innerHTML]="message.html"></div>
+            @if (guide.briefingFoot(); as foot) {
+              <p class="gd-scenario-bubble__submit">{{ foot }}</p>
+            }
             @if (message.choices.length > 0 || guide.nextLabel()) {
               <footer class="gd-scenario-bubble__foot" [attr.data-nudge]="nudge()">
                 @for (choice of message.choices; track choice.name) {
@@ -313,13 +328,22 @@ const px = (value: number) => `${Math.round(value)}px`;
           <section
             #parkedBox
             class="gd-scenario-parked"
-            [attr.aria-label]="note.header"
+            [attr.aria-label]="note.header ?? 'Submit'"
             [attr.data-folded]="guide.parkedFolded() ? '' : null"
             [attr.data-placed]="parkedAt().place ? '' : null"
             [hidden]="parkedAt().away"
             [style.--gd-left]="px(parkedAt().place?.left ?? 0)"
             [style.--gd-top]="px(parkedAt().place?.top ?? 0)"
           >
+            @if (parkedAt().pointer; as pointer) {
+              @if (pointer.kind === 'arrow') {
+                <span
+                  class="gd-scenario-parked__arrow"
+                  [attr.data-edge]="pointer.edge"
+                  [style.--gd-along]="px(pointer.along)"
+                ></span>
+              }
+            }
             <header class="gd-scenario-parked__head">
               <span class="gd-scenario-parked__title">{{ note.header }}</span>
               <button
@@ -333,15 +357,33 @@ const px = (value: number) => `${Math.round(value)}px`;
               </button>
             </header>
             @if (!guide.parkedFolded()) {
-              <div
-                #parkedBody
-                class="gd-scenario-parked__body"
-                gdCardHints
-                [attr.data-scrolls]="parkedScrolls() ? '' : null"
-                [innerHTML]="note.html"
-              ></div>
+              @if (note.html) {
+                <div
+                  #parkedBody
+                  class="gd-scenario-parked__body"
+                  gdCardHints
+                  [attr.data-scrolls]="parkedScrolls() ? '' : null"
+                  [innerHTML]="note.html"
+                ></div>
+              }
+              @if (note.submit) {
+                <footer class="gd-scenario-parked__foot">{{ note.submit }}</footer>
+              }
             }
           </section>
+        }
+        @if (parkedLines(); as lines) {
+          <svg class="gd-scenario-pointer gd-scenario-parked__pointer" aria-hidden="true">
+            @for (line of lines; track $index) {
+              <line
+                class="gd-scenario-pointer__line"
+                [attr.x1]="line.x1"
+                [attr.y1]="line.y1"
+                [attr.x2]="line.x2"
+                [attr.y2]="line.y2"
+              />
+            }
+          </svg>
         }
         @if (guide.hint(); as hint) {
           <div
@@ -375,6 +417,11 @@ export class ScenarioLayerComponent {
 
   /** Where the parked note is (see the DOM contract). */
   protected readonly parkedAt = signal<Parked>(NOT_PARKED);
+  /** The line from the parked note to Submit, where it does not sit right under it. */
+  protected readonly parkedLines = computed(() => {
+    const at = this.parkedAt();
+    return at.pointer.kind === 'lines' && !at.away ? at.pointer.lines : null;
+  });
   /** The parked note's message is too long to show whole: it scrolls, and takes the pointer for that. */
   protected readonly parkedScrolls = signal(false);
   private parkedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -726,25 +773,37 @@ export class ScenarioLayerComponent {
     const viewWidth = this.document.documentElement.clientWidth - this.room.reservedRight();
     const viewHeight = this.document.documentElement.clientHeight;
     const menu = rectOf(this.document.querySelector('.gd-scenario-menu'));
+    // (pointing at Submit while it says to press it)
+    const note = this.guide.parked();
+    const target = note?.submit && !this.guide.parkedFolded() ? resolveAnchor(this.context(), 'ui:menu:submit') : null;
     const keepClear = [...this.document.querySelectorAll(PARKED_CLEAR)].flatMap((element) => {
       const rect = box.contains(element) ? null : rectOf(element);
       return rect ? [rect] : [];
     });
+    const size = { width: box.offsetWidth, height: box.offsetHeight };
     const placed = parkBubble({
-      width: box.offsetWidth,
-      height: box.offsetHeight,
+      ...size,
       viewWidth,
       viewHeight,
       home: {
         right: menu ? menu.left + menu.width : viewWidth,
         top: (menu ? menu.top + menu.height : 0) + PARKED_GAP,
       },
+      target,
+      gap: PARKED_ARROW_GAP,
       keepClear,
     });
     const place = { left: Math.round(placed.left), top: Math.round(placed.top) };
-    if (was.away || was.place?.left !== place.left || was.place.top !== place.top) {
-      this.parkedAt.set({ place, away: false });
-    }
+    const pointer: Pointer = target
+      ? pointerFor(
+          { ...place, ...size },
+          [target],
+          placed.side === 'none' ? null : placed.side,
+          arrowReach(viewWidth, viewHeight),
+        )
+      : { kind: 'none' };
+    const next: Parked = { place, away: false, pointer };
+    if (JSON.stringify(next) !== JSON.stringify(was)) this.parkedAt.set(next);
   }
 
   /**

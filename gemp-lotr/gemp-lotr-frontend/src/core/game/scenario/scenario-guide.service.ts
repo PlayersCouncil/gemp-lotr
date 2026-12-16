@@ -67,6 +67,11 @@ export const ACKNOWLEDGE_RETRY_MS = 2000;
 /** Asked before "Change cards" in the middle of a puzzle's game. */
 export const CHANGE_QUESTION = 'Start this puzzle again with its slots empty? This game is given up.';
 export const CHANGE_WORDS = { title: 'Change cards', ok: 'Change cards', cancel: 'Keep playing' } as const;
+/**
+ * Said under the last message of a puzzle's opening while its slots are being filled, and pointed at Submit: the page
+ * says it, so that no author has to (Ketura).
+ */
+export const SUBMIT_LINE = 'Click Submit to check your answer.';
 /** The heading of the parked message when its own message has none. */
 export const PARKED_HEADER = 'Objective';
 /** Where the folded state of a scenario's parked message is kept for the sitting (the tab's session storage). */
@@ -74,12 +79,14 @@ export const PARKED_FOLDED_KEY = 'gemp-scenario-parked-folded';
 
 /**
  * What stays on the page of a puzzle while the solver is at it, once its opening has been read (`parked`): the
- * opening's last message, which states the objective.
+ * opening's last message, which states the objective, and while the slots are being filled the line saying to Submit.
  */
 export interface ParkedNote {
-  header: string;
-  /** The opening's last message (HTML). */
+  header: string | null;
+  /** The opening's last message (HTML); empty for a puzzle with slots and no opening, which has only `submit`. */
   html: string;
+  /** SUBMIT_LINE while the slots are being filled (the page points the note at Submit then); null in play. */
+  submit: string | null;
 }
 
 /** Conceding is given this long to reach the server before the page leaves for the hall (ms). */
@@ -215,9 +222,27 @@ export class ScenarioGuide implements DecisionGate {
     this.briefingUp() ? (this.briefing()?.parts ?? {}) : (this.step()?.parts ?? {}),
   );
   /**
+   * The slots of a puzzle are being filled (it is held, Choosing): the scenario's menu has Submit. Not in a draft being
+   * written, whose menu is the author's.
+   */
+  readonly choosing = computed(() => {
+    const info = this.info();
+    return this.playing() && info?.level === 'puzzle' && info.mode === 'edit' && !info.author;
+  });
+  /** The briefing is up at its last message (where it ends, SUBMIT_LINE is said under it while choosing). */
+  readonly briefingAtLast = computed(() => {
+    const read = this.briefingRead();
+    const briefing = this.briefing();
+    return this.briefingUp() && read !== null && briefing !== null && read.at === briefing.messages.length - 1;
+  });
+  /** The line said under the briefing's last message while it is up: SUBMIT_LINE while choosing, else null. */
+  readonly briefingFoot = computed(() => (this.briefingAtLast() && this.choosing() ? SUBMIT_LINE : null));
+
+  /**
    * PARKED: what stays on the page of a puzzle (kind puzzle) while the solver is at it, choosing its cards and then
    * playing the game built with them (Ketura: "the last instructional bubble should persist, so that the last
-   * instructions can be glanced at"): its opening's last message, once the opening is not being read. It holds nothing (the page
+   * instructions can be glanced at"): its opening's last message, once the opening is not being read, with SUBMIT_LINE
+   * while choosing; a puzzle with slots and no opening has SUBMIT_LINE alone while choosing. It holds nothing (the page
    * draws it out of the way and lets clicks through it), and gives way to everything else that needs the page: the
    * opening read again, a step's own messages, a notice, the end. Not in a tutorial or a sandbox (their steps say what
    * to do as it comes; Briefing reads the opening again), and not in a draft being written (the author has the panel).
@@ -228,7 +253,9 @@ export class ScenarioGuide implements DecisionGate {
     if (!this.playing() || info?.kind !== 'puzzle' || info.author) return null;
     if (this.end() || this.session.model().ended || this.message() !== null || this.picking()) return null;
     const last = this.briefing()?.messages.at(-1) ?? null;
-    return last ? { header: last.header ?? PARKED_HEADER, html: last.html } : null;
+    const submit = this.choosing() ? SUBMIT_LINE : null;
+    if (!last && !submit) return null;
+    return { header: last ? (last.header ?? PARKED_HEADER) : null, html: last?.html ?? '', submit };
   });
   /** The parked note is folded to a tab: the solver's choice, kept for the sitting (the tab's session, per scenario). */
   readonly parkedFolded = computed(() => {

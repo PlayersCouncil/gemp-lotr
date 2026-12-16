@@ -115,6 +115,14 @@ const BUTTONS: Readonly<Record<string, readonly string[]>> = {
   reset: ['Reset choice', 'Clear selection'],
 };
 
+/** The controls of the scenario's menu, by the name an anchor gives them in lower case (`ui:menu:startAgain`). */
+const MENU: Readonly<Record<string, string>> = {
+  submit: 'gd-puzzle-bar button[data-puzzle-bar="submit"]',
+  briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
+  startagain: 'nav.gd-scenario-menu button[data-scenario-menu="restart"]',
+  changecards: 'gd-puzzle-bar button[data-puzzle-bar="change"]',
+};
+
 /** The rectangle an element takes on the screen; null when it takes none (hidden, or not laid out). */
 export function rectOf(element: Element | null | undefined): Rect | null {
   if (!element) return null;
@@ -246,6 +254,10 @@ function piece(context: AnchorContext, name: string, rest: readonly string[]): R
     case 'button': {
       const labels = BUTTONS[(rest[0] ?? '').toLowerCase()] ?? [];
       return all(root, labels.map((label) => `button[data-decision-button="${label}"]`).join(', ') || 'none');
+    }
+    case 'menu': {
+      const selector = MENU[(rest[0] ?? '').toLowerCase()];
+      return selector === undefined ? null : all(root, selector);
     }
     case 'assignment': {
       const cardId = context.cards[rest[0] ?? ''];

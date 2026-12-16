@@ -102,6 +102,17 @@
   overflow-y: auto;
 }
 
+.gd-scenario-bubble__submit,
+.gd-scenario-parked__foot {
+  color: var(--theme-game-scenario-strong);
+  font-weight: bold;
+}
+
+.gd-scenario-bubble__submit {
+  margin: 0;
+  padding: 0 14px 11px;
+}
+
 .gd-scenario-bubble__foot {
   display: flex;
   flex-wrap: wrap;
@@ -114,7 +125,8 @@
   width: auto;
 }
 
-.gd-scenario-bubble[data-collapsed] :is(.gd-scenario-bubble__body, .gd-scenario-bubble__foot) {
+.gd-scenario-bubble[data-collapsed]
+  :is(.gd-scenario-bubble__body, .gd-scenario-bubble__submit, .gd-scenario-bubble__foot) {
   display: none;
 }
 
@@ -217,6 +229,17 @@
   width: auto;
 }
 
+/* Right under Submit while it says to press it: a small arrow up at it */
+.gd-scenario-parked__arrow {
+  position: absolute;
+  top: -19px;
+  left: calc(var(--gd-along) - 9px);
+  width: 0;
+  height: 0;
+  border: 9px solid transparent;
+  border-bottom-color: var(--theme-game-scenario-quiet-border);
+}
+
 .gd-scenario-parked__head {
   display: flex;
   align-items: baseline;
@@ -228,7 +251,18 @@
   pointer-events: auto;
 }
 
-.gd-scenario-parked[data-folded] .gd-scenario-parked__head {
+.gd-scenario-parked[data-folded] /* Right under Submit while it says to press it: a small arrow up at it */
+.gd-scenario-parked__arrow {
+  position: absolute;
+  top: -19px;
+  left: calc(var(--gd-along) - 9px);
+  width: 0;
+  height: 0;
+  border: 9px solid transparent;
+  border-bottom-color: var(--theme-game-scenario-quiet-border);
+}
+
+.gd-scenario-parked__head {
   padding-bottom: 5px;
 }
 
@@ -260,6 +294,11 @@
 .gd-scenario-parked__body :is(a, .cardHint),
 .gd-scenario-parked__body[data-scrolls] {
   pointer-events: auto;
+}
+
+.gd-scenario-parked__foot {
+  padding: 6px 11px 8px;
+  border-top: 1px solid var(--theme-game-scenario-grip);
 }
 
 /* ---- what a message says: the bubble's, and a hint's ---- */

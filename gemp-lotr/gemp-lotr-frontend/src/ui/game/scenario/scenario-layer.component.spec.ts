@@ -4,7 +4,13 @@ import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { ScenarioInfo, ScenarioMessage, ScenarioZoom } from '../../../core/game/scenario/scenario-events';
-import { GuideHint, NextClicks, ParkedNote, ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
+import {
+  GuideHint,
+  NextClicks,
+  ParkedNote,
+  ScenarioGuide,
+  SUBMIT_LINE,
+} from '../../../core/game/scenario/scenario-guide.service';
 import { ScenarioRoom } from '../../../core/game/scenario/scenario-room';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameCardViews } from '../../../core/game/table/game-card-views';
@@ -87,6 +93,7 @@ describe('ScenarioLayerComponent', () => {
     next: vi.fn(),
     choose: vi.fn(),
     briefing: signal<{ messages: ScenarioMessage[] } | null>(null),
+    briefingFoot: signal<string | null>(null),
     parked: signal<ParkedNote | null>(null),
     parkedFolded: signal(false),
     foldParked: vi.fn((folded: boolean) => guide.parkedFolded.set(folded)),
@@ -144,6 +151,7 @@ describe('ScenarioLayerComponent', () => {
     guide.playing.set(true);
     guide.next.mockClear();
     guide.choose.mockClear();
+    guide.briefingFoot.set(null);
     guide.parked.set(null);
     guide.parkedFolded.set(false);
     guide.foldParked.mockClear();
@@ -810,7 +818,7 @@ describe('ScenarioLayerComponent', () => {
   });
 
   describe("a puzzle's parked objective", () => {
-    const NOTE: ParkedNote = { header: 'Objective', html: '<p>Win <a href="x">this</a>.</p>' };
+    const NOTE: ParkedNote = { header: 'Objective', html: '<p>Win <a href="x">this</a>.</p>', submit: SUBMIT_LINE };
     const parked = () => el.querySelector<HTMLElement>('section.gd-scenario-parked');
     const card = (box: string) => {
       const added = document.createElement('button');
@@ -836,6 +844,7 @@ describe('ScenarioLayerComponent', () => {
       expect(parked()?.hasAttribute('data-placed')).toBe(true);
       expect(el.querySelector('.gd-scenario-parked__title')?.textContent).toBe('Objective');
       expect(el.querySelector('.gd-scenario-parked__body')?.innerHTML).toBe('<p>Win <a href="x">this</a>.</p>');
+      expect(el.querySelector('.gd-scenario-parked__foot')?.textContent?.trim()).toBe(SUBMIT_LINE);
       // (its top right under the menu's right end would lie over card 11: left of it, as near as clears it)
       expect(placed(parked()!)).toEqual([880, 42]);
       // Nothing of the frame loop: it is measured every so often, not every frame
@@ -857,6 +866,7 @@ describe('ScenarioLayerComponent', () => {
       expect(guide.foldParked).toHaveBeenCalledWith(true);
       expect(parked()?.hasAttribute('data-folded')).toBe(true);
       expect(el.querySelector('.gd-scenario-parked__body')).toBeNull();
+      expect(el.querySelector('.gd-scenario-parked__foot')).toBeNull();
       fold.click();
       fixture.detectChanges();
       expect(guide.foldParked).toHaveBeenLastCalledWith(false);
@@ -881,10 +891,54 @@ describe('ScenarioLayerComponent', () => {
       vi.useRealTimers();
     });
 
-    it('is gone when the guide has nothing parked', () => {
+    it('points at Submit while it says to press it: right under it with an arrow, else by a line', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const bar = document.createElement('gd-puzzle-bar');
+      bar.innerHTML = '<button data-puzzle-bar="submit" data-box="1150,10,50,20"></button>';
+      page.querySelector('.gd-scenario-menu')?.append(bar);
       guide.parked.set(NOTE);
       fixture.detectChanges();
-      expect(parked()).not.toBeNull();
+      // (as near under its middle as the window lets it be, its arrow up at Submit's middle)
+      expect(placed(parked()!)).toEqual([1002, 44]);
+      const arrow = () => el.querySelector<HTMLElement>('.gd-scenario-parked__arrow');
+      expect(arrow()?.dataset['edge']).toBe('top');
+      expect(arrow()?.style.getPropertyValue('--gd-along')).toBe('173px');
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      // Under Submit is taken: elsewhere, with a line to it
+      card('960,40,320,60');
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(arrow()).toBeNull();
+      expect(el.querySelectorAll('svg.gd-scenario-parked__pointer line')).toHaveLength(1);
+      // Folded, it points at nothing
+      guide.parkedFolded.set(true);
+      fixture.detectChanges();
+      expect(arrow()).toBeNull();
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      // In play there is no Submit line, and nothing to point at
+      guide.parkedFolded.set(false);
+      guide.parked.set({ ...NOTE, submit: null });
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-parked__foot')).toBeNull();
+      expect(arrow()).toBeNull();
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      vi.useRealTimers();
+    });
+
+    it("says the Submit line under the opening's last message while the slots are being filled", () => {
+      guide.message.set(message({ anchors: [] }));
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-bubble__submit')).toBeNull();
+      guide.briefingFoot.set(SUBMIT_LINE);
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-bubble__submit')?.textContent?.trim()).toBe(SUBMIT_LINE);
+    });
+
+    it('is the Submit line alone where the puzzle has no opening, and gone when the guide has nothing parked', () => {
+      guide.parked.set({ header: null, html: '', submit: SUBMIT_LINE });
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario-parked__body')).toBeNull();
+      expect(el.querySelector('.gd-scenario-parked__foot')?.textContent?.trim()).toBe(SUBMIT_LINE);
       guide.parked.set(null);
       fixture.detectChanges();
       expect(el.querySelector('.gd-scenario')).toBeNull();

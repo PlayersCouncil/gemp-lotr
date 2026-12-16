@@ -263,17 +263,22 @@ export interface ParkInput {
    * Where it sits by default: its top right corner at this point (under the scenario's menu, at the window's right).
    */
   home: { right: number; top: number };
+  /** What it points at, if anything (the menu's Submit): it goes below that, if that leaves everything clear. */
+  target: Rect | null;
+  gap: number;
   /** Everything it is not to lie over: the cards, the slots, the controls, what is open. */
   keepClear: readonly Rect[];
 }
 
 /**
  * Where a parked bubble goes (a message kept on the page to be glanced at, ScenarioGuide.parked): out of the way,
- * over nothing the page needs: the place nearest its home (the top right, under the menu) that lies over nothing,
- * trying places down and leftwards; where every place lies over something, the one that lies over the least.
+ * over nothing the page needs. With a target, right below it (the arrow up at it), as near its middle as it can be;
+ * otherwise, or where that lies over something, the place nearest its home (the top right, under the menu) that lies
+ * over nothing, trying places down and leftwards; where every place lies over something, the one that lies over the
+ * least. `side` is `below` only for a place right below the target.
  */
 export function parkBubble(input: ParkInput): Placement {
-  const { width, height, viewWidth, viewHeight, home, keepClear } = input;
+  const { width, height, viewWidth, viewHeight, home, target, gap, keepClear } = input;
   const maxLeft = Math.max(MARGIN, viewWidth - width - MARGIN);
   const maxTop = Math.max(MARGIN, viewHeight - height - MARGIN);
   const clamp = (value: number, most: number) => Math.max(MARGIN, Math.min(value, most));
@@ -290,6 +295,16 @@ export function parkBubble(input: ParkInput): Placement {
     const cost = covered(left, top) * 4 + far;
     if (!beaten(cost)) found.best = { left, top, side, cost };
   };
+  if (target) {
+    const middle = target.left + target.width / 2;
+    const top = clamp(target.top + target.height + gap, maxTop);
+    // (the arrow stays on the bubble, clear of its corners)
+    for (let left = middle - width + ARROW_INSET * 2; left <= middle - ARROW_INSET * 2; left += PARK_STEP) {
+      const at = clamp(left, maxLeft);
+      if (middle - at < ARROW_INSET * 2 || at + width - middle < ARROW_INSET * 2) continue;
+      consider(at, top, 'below', Math.abs(at + width / 2 - middle) / 8);
+    }
+  }
   const startLeft = clamp(home.right - width, maxLeft);
   const startTop = clamp(home.top, maxTop);
   // (a step down is dearer than a step left: the top right is out of the way of most tables. A place no nearer than

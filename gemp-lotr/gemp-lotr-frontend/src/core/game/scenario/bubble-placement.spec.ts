@@ -201,6 +201,8 @@ describe('bubble placement', () => {
       viewWidth: 1000,
       viewHeight: 800,
       home: { right: 990, top: 40 },
+      target: null,
+      gap: 10,
       keepClear: [],
       ...extra,
     });
@@ -228,6 +230,22 @@ describe('bubble placement', () => {
       const placed = parkBubble(park({ keepClear: [rect(0, 0, 1000, 782), rect(0, 782, 500, 18)] }));
       expect(placed.top).toBe(800 - 100 - 8);
       expect(placed.left).toBeGreaterThanOrEqual(500);
+    });
+
+    it('goes right below its target, the arrow at its middle, where that lies over nothing', () => {
+      const submit = rect(900, 10, 60, 20);
+      const placed = parkBubble(park({ target: submit }));
+      expect(placed.side).toBe('below');
+      expect(placed.top).toBe(40);
+      expect(placed.left).toBeLessThan(930 - 28);
+      expect(placed.left + 200).toBeGreaterThan(930 + 28);
+      expect(placed.left + 200).toBeLessThanOrEqual(992);
+    });
+
+    it('goes elsewhere, not below its target, where below lies over something', () => {
+      const placed = parkBubble(park({ target: rect(900, 10, 60, 20), keepClear: [rect(600, 30, 400, 130)] }));
+      expect(placed.side).toBe('none');
+      expect(overlap({ ...placed, width: 200, height: 100 }, rect(600, 30, 400, 130))).toBe(0);
     });
   });
 });

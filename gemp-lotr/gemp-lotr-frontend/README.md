@@ -557,7 +557,10 @@ opens it on this page, which shows the script's messages over the game. `game.ht
   clear, else the nearest place that is), measured again every quarter second, lets clicks through all but its head,
   and gives way to the opening read again, a step's messages, the end, the chooser and the search window. It folds to a
   tab, remembered for the sitting (the tab's session storage). Not kept by a tutorial, a sandbox or a draft being
-  written.
+  written. While the slots are being filled the page adds "Click Submit to check your answer." under it (and under the
+  opening's last message as it is read: no author writes it), and points it at Submit: right under it with an arrow
+  where that lies over nothing, else by a line; a puzzle with slots and no opening has that line alone. The menu's
+  controls are anchors any message can point at (`ui:menu:submit`, `briefing`, `startAgain`, `changeCards`).
 
 ## Tests and the visual check
 
