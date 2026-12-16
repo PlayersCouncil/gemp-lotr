@@ -5,6 +5,7 @@ import { gamePageUrl } from '../../platform/app-paths';
 import { HallTab } from '../../platform/hall-tab.service';
 import { PageCues } from '../../platform/page-cues';
 import { PageLifetime } from '../../platform/page-lifetime.service';
+import { SessionStore, storedList } from '../../platform/session-store';
 import { DecisionGate, DecisionGates, DecisionGesture } from '../decision/decision-gate';
 import { DecisionButton } from '../decision/decision-view';
 import { GameDecisions } from '../decision/game-decisions.service';
@@ -66,6 +67,21 @@ export const ACKNOWLEDGE_RETRY_MS = 2000;
 /** Asked before "Change cards" in the middle of a puzzle's game. */
 export const CHANGE_QUESTION = 'Start this puzzle again with its slots empty? This game is given up.';
 export const CHANGE_WORDS = { title: 'Change cards', ok: 'Change cards', cancel: 'Keep playing' } as const;
+/** The heading of the parked message when its own message has none. */
+export const PARKED_HEADER = 'Objective';
+/** Where the folded state of a scenario's parked message is kept for the sitting (the tab's session storage). */
+export const PARKED_FOLDED_KEY = 'gemp-scenario-parked-folded';
+
+/**
+ * What stays on the page of a puzzle while the solver is at it, once its opening has been read (`parked`): the
+ * opening's last message, which states the objective.
+ */
+export interface ParkedNote {
+  header: string;
+  /** The opening's last message (HTML). */
+  html: string;
+}
+
 /** Conceding is given this long to reach the server before the page leaves for the hall (ms). */
 const LEAVE_MS = 300;
 
@@ -121,6 +137,7 @@ export class ScenarioGuide implements DecisionGate {
   private readonly hall = inject(HallTab);
   private readonly notifier = inject(Notifier);
   private readonly cardInfo = inject(CardInfoService);
+  private readonly store = inject(SessionStore);
 
   private readonly scenario = computed(() => this.session.model().scenario);
   /** Who the scenario is, or null in an ordinary game. */
@@ -197,6 +214,29 @@ export class ScenarioGuide implements DecisionGate {
   readonly parts = computed<Readonly<Record<string, PartRect>>>(() =>
     this.briefingUp() ? (this.briefing()?.parts ?? {}) : (this.step()?.parts ?? {}),
   );
+  /**
+   * PARKED: what stays on the page of a puzzle (kind puzzle) while the solver is at it, choosing its cards and then
+   * playing the game built with them (Ketura: "the last instructional bubble should persist, so that the last
+   * instructions can be glanced at"): its opening's last message, once the opening is not being read. It holds nothing (the page
+   * draws it out of the way and lets clicks through it), and gives way to everything else that needs the page: the
+   * opening read again, a step's own messages, a notice, the end. Not in a tutorial or a sandbox (their steps say what
+   * to do as it comes; Briefing reads the opening again), and not in a draft being written (the author has the panel).
+   * Null while there is nothing to show.
+   */
+  readonly parked = computed<ParkedNote | null>(() => {
+    const info = this.info();
+    if (!this.playing() || info?.kind !== 'puzzle' || info.author) return null;
+    if (this.end() || this.session.model().ended || this.message() !== null || this.picking()) return null;
+    const last = this.briefing()?.messages.at(-1) ?? null;
+    return last ? { header: last.header ?? PARKED_HEADER, html: last.html } : null;
+  });
+  /** The parked note is folded to a tab: the solver's choice, kept for the sitting (the tab's session, per scenario). */
+  readonly parkedFolded = computed(() => {
+    const id = this.info()?.id;
+    return id !== undefined && this.foldedParked().includes(id);
+  });
+  private readonly foldedParked = signal<readonly string[]>(this.readFoldedParked());
+
   /** The author put this message up to look at (preview): the decision can be answered meanwhile. */
   private readonly previewing = signal<ScenarioMessage | null>(null);
   /** Where the author is trying the shown message's bubble (tryPlace): that message, and the place. */
@@ -422,6 +462,20 @@ export class ScenarioGuide implements DecisionGate {
     this.hint.set(null);
     this.tried.set(null);
     this.briefingRead.set({ at: 0, to: briefing.messages.length });
+  }
+
+  /** Folds the parked note to a tab, or unfolds it; remembered for the sitting. */
+  foldParked(folded: boolean): void {
+    const id = this.info()?.id;
+    if (id === undefined) return;
+    const others = this.foldedParked().filter((one) => one !== id);
+    const now = folded ? [...others, id] : others;
+    this.foldedParked.set(now);
+    this.store.write(PARKED_FOLDED_KEY, now);
+  }
+
+  private readFoldedParked(): readonly string[] {
+    return (storedList(this.store.read(PARKED_FOLDED_KEY)) ?? []).filter((one) => typeof one === 'string');
   }
 
   /**

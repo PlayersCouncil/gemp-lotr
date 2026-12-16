@@ -4,6 +4,8 @@ import {
   edgePoint,
   gapPixels,
   overlap,
+  ParkInput,
+  parkBubble,
   placeBubble,
   PlacementInput,
   pointerFor,
@@ -189,5 +191,43 @@ describe('bubble placement', () => {
   it('counts a bubble as beside its target as close as the stock gap puts it, and never closer than 22px', () => {
     expect(arrowReach(1000, 800)).toBe(22);
     expect(arrowReach(2000, 2000)).toBeCloseTo(42);
+  });
+
+  describe('a parked bubble', () => {
+    /** A 200 by 100 bubble in a 1000 by 800 window, at home under a menu ending at 990 and 40. */
+    const park = (extra: Partial<ParkInput>): ParkInput => ({
+      width: 200,
+      height: 100,
+      viewWidth: 1000,
+      viewHeight: 800,
+      home: { right: 990, top: 40 },
+      keepClear: [],
+      ...extra,
+    });
+
+    it('goes home where that lies over nothing: its top right corner there', () => {
+      expect(parkBubble(park({}))).toEqual({ left: 790, top: 40, side: 'none' });
+    });
+
+    it('goes left rather than down, as far as clears what it would lie over', () => {
+      const placed = parkBubble(park({ keepClear: [rect(900, 0, 50, 300)] }));
+      expect(placed.top).toBe(40);
+      expect(placed.left + 200).toBeLessThanOrEqual(900);
+      expect(placed.left).toBeGreaterThan(880 - 200);
+    });
+
+    it('goes down where a whole row is taken at its height', () => {
+      const placed = parkBubble(park({ keepClear: [rect(0, 30, 1000, 100)] }));
+      expect(placed.top).toBeGreaterThanOrEqual(130);
+      expect(placed.top).toBeLessThan(130 + 12);
+      expect(placed.left).toBe(790);
+    });
+
+    it('lies over as little as it can where everything is taken', () => {
+      // (the bottom right: over 90px of its height, not its whole height, nor the strip at the bottom left)
+      const placed = parkBubble(park({ keepClear: [rect(0, 0, 1000, 782), rect(0, 782, 500, 18)] }));
+      expect(placed.top).toBe(800 - 100 - 8);
+      expect(placed.left).toBeGreaterThanOrEqual(500);
+    });
   });
 });

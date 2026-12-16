@@ -241,3 +241,67 @@ export function pointerFor(
 export function arrowReach(viewWidth: number, viewHeight: number): number {
   return Math.max(22, (Number.parseFloat(STOCK_GAP) * Math.min(viewWidth, viewHeight)) / 100 + 6);
 }
+
+/** How far apart the places tried for a parked bubble are (px). */
+const PARK_STEP = 12;
+
+/** From `from` towards `to` by `step`, and `to` itself last (the edge of the window is a place too). */
+function steps(from: number, to: number, step: number): number[] {
+  const all: number[] = [];
+  for (let at = from; step > 0 ? at < to : at > to; at += step) all.push(at);
+  all.push(to);
+  return all;
+}
+
+export interface ParkInput {
+  /** The bubble's size. */
+  width: number;
+  height: number;
+  viewWidth: number;
+  viewHeight: number;
+  /**
+   * Where it sits by default: its top right corner at this point (under the scenario's menu, at the window's right).
+   */
+  home: { right: number; top: number };
+  /** Everything it is not to lie over: the cards, the slots, the controls, what is open. */
+  keepClear: readonly Rect[];
+}
+
+/**
+ * Where a parked bubble goes (a message kept on the page to be glanced at, ScenarioGuide.parked): out of the way,
+ * over nothing the page needs: the place nearest its home (the top right, under the menu) that lies over nothing,
+ * trying places down and leftwards; where every place lies over something, the one that lies over the least.
+ */
+export function parkBubble(input: ParkInput): Placement {
+  const { width, height, viewWidth, viewHeight, home, keepClear } = input;
+  const maxLeft = Math.max(MARGIN, viewWidth - width - MARGIN);
+  const maxTop = Math.max(MARGIN, viewHeight - height - MARGIN);
+  const clamp = (value: number, most: number) => Math.max(MARGIN, Math.min(value, most));
+  const covered = (left: number, top: number) => {
+    let area = 0;
+    for (const rect of keepClear) area += overlap({ left, top, width, height }, rect);
+    return area;
+  };
+  const found: { best: (Placement & { cost: number }) | null } = { best: null };
+  const beaten = (cost: number) => found.best !== null && found.best.cost <= cost;
+  const consider = (left: number, top: number, side: PlacedSide, far: number) => {
+    if (beaten(far)) return;
+    // (lying over anything costs far more than going a long way off)
+    const cost = covered(left, top) * 4 + far;
+    if (!beaten(cost)) found.best = { left, top, side, cost };
+  };
+  const startLeft = clamp(home.right - width, maxLeft);
+  const startTop = clamp(home.top, maxTop);
+  // (a step down is dearer than a step left: the top right is out of the way of most tables. A place no nearer than
+  // the best found can't beat it, and the places after it in its row, or in the rows below, are further still)
+  const far = (left: number, top: number) => 20 + (startLeft - left) / 4 + (top - startTop) / 2;
+  for (const top of steps(startTop, maxTop, PARK_STEP)) {
+    if (beaten(far(startLeft, top))) break;
+    for (const left of steps(startLeft, MARGIN, -PARK_STEP)) {
+      if (beaten(far(left, top))) break;
+      consider(left, top, 'none', far(left, top));
+    }
+  }
+  const best = found.best;
+  return best ? { left: best.left, top: best.top, side: best.side } : { left: startLeft, top: startTop, side: 'none' };
+}

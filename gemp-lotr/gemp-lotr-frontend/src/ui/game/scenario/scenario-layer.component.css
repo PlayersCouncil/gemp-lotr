@@ -185,21 +185,98 @@
   border-top-color: var(--theme-game-scenario-border);
 }
 
+/* ---- the parked note: a puzzle's objective, kept out of the way to be glanced at ---- */
+
+/* It lies over nothing the page needs, and lets clicks through all but its head, its links and its card names: a card
+   that comes under it before it moves away can still be clicked */
+.gd-scenario-parked {
+  position: absolute;
+  left: var(--gd-left);
+  top: var(--gd-top);
+  width: 270px;
+  max-width: 70vw;
+  border: 1px solid var(--theme-game-scenario-quiet-border);
+  border-radius: 8px;
+  background: var(--theme-game-scenario-bg);
+  box-shadow: var(--theme-game-scenario-shadow);
+  color: var(--theme-game-scenario-text);
+  font-size: 13px;
+  line-height: 1.38;
+  visibility: hidden;
+}
+
+.gd-scenario-parked[data-placed] {
+  visibility: visible;
+}
+
+.gd-scenario-parked[hidden] {
+  display: none;
+}
+
+.gd-scenario-parked[data-folded] {
+  width: auto;
+}
+
+.gd-scenario-parked__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px 2px 11px;
+  color: var(--theme-game-scenario-heading);
+  font-weight: bold;
+  user-select: none;
+  pointer-events: auto;
+}
+
+.gd-scenario-parked[data-folded] .gd-scenario-parked__head {
+  padding-bottom: 5px;
+}
+
+.gd-scenario-parked__title {
+  flex: 1;
+}
+
+.gd-scenario-parked__fold {
+  padding: 0 3px;
+  border: 0;
+  background: none;
+  color: var(--theme-game-scenario-muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gd-scenario-parked__fold:hover {
+  color: var(--theme-game-scenario-text);
+}
+
+.gd-scenario-parked__body {
+  max-height: 40vh;
+  padding: 2px 11px 8px;
+  overflow-y: auto;
+}
+
+.gd-scenario-parked__body :is(a, .cardHint),
+.gd-scenario-parked__body[data-scrolls] {
+  pointer-events: auto;
+}
+
 /* ---- what a message says: the bubble's, and a hint's ---- */
 
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) p {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) p {
   margin: 0 0 8px;
 }
 
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) p:last-child {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) p:last-child {
   margin-bottom: 0;
 }
 
-.gd-scenario-bubble__body strong {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body) strong {
   color: var(--theme-game-scenario-strong);
 }
 
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) .cardHint {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) .cardHint {
   border-bottom: 1px dotted var(--theme-game-scenario-link);
   color: var(--theme-game-scenario-link);
   cursor: pointer;
@@ -207,17 +284,17 @@
 
 /* A link a message carries ([words](address)): in the scenario's link colour, not the browser's dark blue, which is
    lost on the bubble's dark ground. (The server opens another site's in a new tab: target _blank, rel noopener.) */
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) a:is(:link, :visited) {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) a:is(:link, :visited) {
   color: var(--theme-game-scenario-link);
   text-decoration: underline;
 }
 
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) a:is(:hover, :focus-visible) {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) a:is(:hover, :focus-visible) {
   color: var(--theme-game-scenario-strong);
 }
 
 /* Culture and twilight icons in a message ([gondor], (4)): the size of the text around them and in line with it */
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) img {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) img {
   display: inline;
   width: auto;
   height: 1.15em;
@@ -226,7 +303,7 @@
 }
 
 /* (the twilight icons are drawn dark, and a message is on a dark ground) */
-:is(.gd-scenario-bubble__body, .gd-scenario-hint) img[src*='/twilight_'] {
+:is(.gd-scenario-bubble__body, .gd-scenario-parked__body, .gd-scenario-hint) img[src*='/twilight_'] {
   filter: invert(1);
 }
 

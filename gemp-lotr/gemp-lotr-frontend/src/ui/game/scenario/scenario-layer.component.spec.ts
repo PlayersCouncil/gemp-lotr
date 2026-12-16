@@ -4,7 +4,7 @@ import { CardInfoService } from '../../../core/cards/card-info.service';
 import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { ScenarioInfo, ScenarioMessage, ScenarioZoom } from '../../../core/game/scenario/scenario-events';
-import { GuideHint, NextClicks, ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
+import { GuideHint, NextClicks, ParkedNote, ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
 import { ScenarioRoom } from '../../../core/game/scenario/scenario-room';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameCardViews } from '../../../core/game/table/game-card-views';
@@ -53,7 +53,11 @@ const PAGE = `
 `;
 
 /** How big the layer's own boxes are (jsdom lays nothing out). */
-const SIZES: Record<string, [number, number]> = { 'gd-scenario-bubble': [300, 120], 'gd-scenario-hint': [200, 40] };
+const SIZES: Record<string, [number, number]> = {
+  'gd-scenario-bubble': [300, 120],
+  'gd-scenario-hint': [200, 40],
+  'gd-scenario-parked': [270, 100],
+};
 
 describe('ScenarioLayerComponent', () => {
   let fixture: ComponentFixture<ScenarioLayerComponent>;
@@ -83,6 +87,9 @@ describe('ScenarioLayerComponent', () => {
     next: vi.fn(),
     choose: vi.fn(),
     briefing: signal<{ messages: ScenarioMessage[] } | null>(null),
+    parked: signal<ParkedNote | null>(null),
+    parkedFolded: signal(false),
+    foldParked: vi.fn((folded: boolean) => guide.parkedFolded.set(folded)),
     // (the step's, as the guide has them while no briefing is up)
     cards: () => guide.step()?.cards ?? {},
     parts: () => guide.step()?.parts ?? {},
@@ -137,6 +144,9 @@ describe('ScenarioLayerComponent', () => {
     guide.playing.set(true);
     guide.next.mockClear();
     guide.choose.mockClear();
+    guide.parked.set(null);
+    guide.parkedFolded.set(false);
+    guide.foldParked.mockClear();
     model.set({
       ...emptyGame(),
       participantId: 'asdf',
@@ -796,6 +806,88 @@ describe('ScenarioLayerComponent', () => {
       frame();
       expect(el.querySelector('.gd-scenario-zoom')).toBeNull();
       expect(bubble()).not.toBeNull();
+    });
+  });
+
+  describe("a puzzle's parked objective", () => {
+    const NOTE: ParkedNote = { header: 'Objective', html: '<p>Win <a href="x">this</a>.</p>' };
+    const parked = () => el.querySelector<HTMLElement>('section.gd-scenario-parked');
+    const card = (box: string) => {
+      const added = document.createElement('button');
+      added.setAttribute('data-card-id', '11');
+      added.setAttribute('data-box', box);
+      page.append(added);
+      return added;
+    };
+
+    beforeEach(() => {
+      const menu = document.createElement('nav');
+      menu.className = 'gd-scenario-menu';
+      menu.setAttribute('data-box', '1100,8,170,24');
+      page.append(menu);
+    });
+
+    it('is drawn under the menu at the right, over no card, and measured again as the table changes', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const moving = card('1150,50,60,80');
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario')).not.toBeNull();
+      expect(parked()?.hasAttribute('data-placed')).toBe(true);
+      expect(el.querySelector('.gd-scenario-parked__title')?.textContent).toBe('Objective');
+      expect(el.querySelector('.gd-scenario-parked__body')?.innerHTML).toBe('<p>Win <a href="x">this</a>.</p>');
+      // (its top right under the menu's right end would lie over card 11: left of it, as near as clears it)
+      expect(placed(parked()!)).toEqual([880, 42]);
+      // Nothing of the frame loop: it is measured every so often, not every frame
+      expect(frames.size).toBe(0);
+      moving.setAttribute('data-box', '700,600,60,80');
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(placed(parked()!)).toEqual([1000, 42]);
+      vi.useRealTimers();
+    });
+
+    it('folds to its head and unfolds by its button', () => {
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      const fold = el.querySelector<HTMLButtonElement>('button.gd-scenario-parked__fold')!;
+      expect(fold.getAttribute('aria-expanded')).toBe('true');
+      fold.click();
+      fixture.detectChanges();
+      expect(guide.foldParked).toHaveBeenCalledWith(true);
+      expect(parked()?.hasAttribute('data-folded')).toBe(true);
+      expect(el.querySelector('.gd-scenario-parked__body')).toBeNull();
+      fold.click();
+      fixture.detectChanges();
+      expect(guide.foldParked).toHaveBeenLastCalledWith(false);
+      expect(el.querySelector('.gd-scenario-parked__body')).not.toBeNull();
+    });
+
+    it("gives way to the slot's chooser while it is open, and comes back after", () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(false);
+      const chooser = document.createElement('div');
+      chooser.className = 'gd-edit-chooser';
+      page.append(chooser);
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(true);
+      chooser.remove();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it('is gone when the guide has nothing parked', () => {
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      expect(parked()).not.toBeNull();
+      guide.parked.set(null);
+      fixture.detectChanges();
+      expect(el.querySelector('.gd-scenario')).toBeNull();
     });
   });
 

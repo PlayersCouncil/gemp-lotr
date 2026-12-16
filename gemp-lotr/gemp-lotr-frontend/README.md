@@ -551,6 +551,13 @@ opens it on this page, which shows the script's messages over the game. `game.ht
   Undo's button follows the game's policy (off in a puzzle unless its file says `undo: on`). The authoring panel's
   Find… beside a slot's bound and the pool opens the same search window (`BoundFinder`), whose "Use as bound" hands its
   filter on. Checked by `npm run check:game:puzzle`.
+- **A puzzle's parked objective** (`ScenarioGuide.parked`, `parkBubble`): once a puzzle's opening has been read, its
+  last message stays on the page while the solver is at the puzzle, choosing and then playing, in a small note
+  (`section.gd-scenario-parked`) that lies over nothing the page shows (the top right under the menu where that is
+  clear, else the nearest place that is), measured again every quarter second, lets clicks through all but its head,
+  and gives way to the opening read again, a step's messages, the end, the chooser and the search window. It folds to a
+  tab, remembered for the sitting (the tab's session storage). Not kept by a tutorial, a sandbox or a draft being
+  written.
 
 ## Tests and the visual check
 
