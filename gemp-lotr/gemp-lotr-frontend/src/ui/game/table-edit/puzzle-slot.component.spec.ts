@@ -6,21 +6,31 @@ import { provideTestCardInteractions } from '../../../testing/card-interactions'
 import { fakeTableEdit, FakeTableEdit, PUZZLE_SLOTS } from '../../../testing/table-edit';
 import { PuzzlePopups } from './puzzle-popups';
 import { PuzzleSlotComponent } from './puzzle-slot.component';
+import { ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
 
 describe('PuzzleSlotComponent', () => {
   let edit: FakeTableEdit;
   let popups: PuzzlePopups;
   const [condition] = readPuzzleSlots(PUZZLE_SLOTS);
 
-  function render(filled: FilledSlot, place = false) {
+  let free = true;
+
+  function render(filled: FilledSlot, place = false, site = false) {
     edit = fakeTableEdit({ level: 'puzzle', tools: [] });
+    free = true;
     TestBed.configureTestingModule({
-      providers: [...provideTestCardInteractions(), PuzzlePopups, { provide: TableEdit, useValue: edit }],
+      providers: [
+        ...provideTestCardInteractions(),
+        PuzzlePopups,
+        { provide: TableEdit, useValue: edit },
+        { provide: ScenarioGuide, useValue: { tableFree: () => free } },
+      ],
     });
     popups = TestBed.inject(PuzzlePopups);
     const fixture = TestBed.createComponent(PuzzleSlotComponent);
     fixture.componentRef.setInput('slot', filled);
     fixture.componentRef.setInput('place', place);
+    fixture.componentRef.setInput('site', site);
     fixture.detectChanges();
     return { fixture, el: fixture.nativeElement as HTMLElement };
   }
@@ -40,6 +50,13 @@ describe('PuzzleSlotComponent', () => {
     expect(popups.chooser()?.slot).toBe('condition');
     expect(button.getAttribute('aria-expanded')).toBe('true');
     button.click();
+    expect(popups.chooser()).toBeNull();
+  });
+
+  it("opens nothing while the scenario's briefing is read", () => {
+    const { el } = render({ slot: condition!, card: null });
+    free = false;
+    el.querySelector<HTMLButtonElement>('button.gd-open-spot')!.click();
     expect(popups.chooser()).toBeNull();
   });
 
@@ -69,5 +86,19 @@ describe('PuzzleSlotComponent', () => {
     expect(el.querySelector('.gd-puzzle-slot__place')?.textContent).toBe('Deck, 3rd');
     card.click();
     expect(popups.chooser()?.slot).toBe('condition');
+  });
+
+  it("is drawn as a site on the path: site-shaped with the site's number, its card once one is picked", () => {
+    const site2 = { ...condition!, id: 'site2', zone: 'site', label: 'a Two Towers site 2', siteNumber: 2 };
+    let { el } = render({ slot: site2, card: null }, false, true);
+    expect(el.querySelector<HTMLElement>('.gd-puzzle-slot')?.dataset['shape']).toBe('site');
+    const spot = el.querySelector<HTMLButtonElement>('button.gd-open-spot')!;
+    expect(spot.dataset['shape']).toBe('site');
+    expect(spot.querySelector('.gd-open-spot__number')?.textContent).toBe('2');
+    expect(el.querySelector('.gd-puzzle-slot__label')?.textContent).toBe('a Two Towers site 2');
+    TestBed.resetTestingModule();
+    ({ el } = render({ slot: site2, card: { blueprintId: '4_330', name: 'Derndingle' } }, false, true));
+    expect(el.querySelector<HTMLButtonElement>('button.gd-puzzle-slot__card')?.dataset['blueprint']).toBe('4_330');
+    expect(el.querySelector('.gd-open-spot__number')).toBeNull();
   });
 });

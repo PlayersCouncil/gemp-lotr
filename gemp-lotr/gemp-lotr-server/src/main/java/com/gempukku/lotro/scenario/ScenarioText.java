@@ -61,6 +61,8 @@ public final class ScenarioText implements LiveScenario.TextRenderer {
      */
     public List<String> check(ScenarioDefinition def) {
         List<String> problems = new ArrayList<>();
+        for (int i = 0; i < def.opening.size(); i++)
+            check(def.opening.get(i), "opening[" + (i + 1) + "]", problems);
         for (Step step : def.allSteps()) {
             for (Message message : step.messages)
                 check(message, step.describe(), problems);

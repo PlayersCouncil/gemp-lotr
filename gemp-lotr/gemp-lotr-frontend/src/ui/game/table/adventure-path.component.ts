@@ -2,6 +2,8 @@ import { Component, computed, DestroyRef, ElementRef, inject, input, signal } fr
 import { GameCardViews } from '../../../core/game/table/game-card-views';
 import { attachedToSite, TableChild, TableSite } from '../../../core/game/table/game-table';
 import { CardComponent } from '../../shared/card/card.component';
+import { FilledSlot } from '../../../core/game/table-edit/puzzle-backend';
+import { PuzzleSlotComponent } from '../table-edit/puzzle-slot.component';
 import { SiteSpotComponent } from '../table-edit/site-spot.component';
 import { GameCardLayersComponent } from './game-card-layers.component';
 import { GameCardDirective } from './game-card.directive';
@@ -14,18 +16,21 @@ import { pathLayout } from './adventure-path-layout';
  * stacks on a site on the path (only on a controlled one, which lies in a support row).
  *
  * While the path is changed by hand (a sandbox stopped), the site not laid yet has an open spot after the sites
- * (`spot`: its number), counted with them.
+ * (`spot`: its number), counted with them. While a puzzle's slots are filled, a slot for a site (`slots`) is drawn in
+ * place of the site of its number that the board shows until one is picked (gd-puzzle-slot, as a site: its open spot
+ * or the card picked, its label, its chooser), where the open spot would be placed at that index.
  *
  * DOM contract: `gd-game-path` with `--gd-path-count` (the number of sites, and the open spot), holding one
  * `button.gd-card` per site with `--gd-path-index` (from 0) and, once the path is measured, `--gd-path-top`, each
  * after a `button.gd-card[data-under=attached]` per card attached to it (the same index, `--gd-attached-at`: its share
- * of the way across, and once measured `--gd-path-top` and `--gd-path-left`); then `gd-site-spot.gd-game-path__spot`
- * (the same two) while there is an open spot.
+ * of the way across, and once measured `--gd-path-top` and `--gd-path-left`); a site with a puzzle's slot is
+ * `gd-puzzle-slot.gd-game-path__spot` (`data-site`: its number; the same two) in place of its `button.gd-card`; then
+ * `gd-site-spot.gd-game-path__spot` (the same two) while there is an open spot.
  */
 @Component({
   selector: 'gd-game-path',
   styleUrl: './adventure-path.component.css',
-  imports: [CardComponent, GameCardDirective, GameCardLayersComponent, SiteSpotComponent],
+  imports: [CardComponent, GameCardDirective, GameCardLayersComponent, SiteSpotComponent, PuzzleSlotComponent],
   host: { '[style.--gd-path-count]': 'count()' },
   template: `
     @for (site of sites(); track site.card.id; let index = $index) {
@@ -42,14 +47,25 @@ import { pathLayout } from './adventure-path-layout';
           <gd-game-card-layers [card]="child.card" />
         </button>
       }
-      <button
-        [gdCard]="views.of(site.card)"
-        [gdGameCard]="site.card"
-        [style.--gd-path-index]="index"
-        [style.--gd-path-top.px]="places()[index]?.top ?? null"
-      >
-        <gd-game-card-layers [card]="site.card" [tokens]="markers(site)" />
-      </button>
+      @if (slotAt().get(site.card.index ?? 0); as filled) {
+        <gd-puzzle-slot
+          class="gd-game-path__spot"
+          [slot]="filled"
+          [site]="true"
+          [attr.data-site]="site.card.index"
+          [style.--gd-path-index]="index"
+          [style.--gd-path-top.px]="places()[index]?.top ?? null"
+        />
+      } @else {
+        <button
+          [gdCard]="views.of(site.card)"
+          [gdGameCard]="site.card"
+          [style.--gd-path-index]="index"
+          [style.--gd-path-top.px]="places()[index]?.top ?? null"
+        >
+          <gd-game-card-layers [card]="site.card" [tokens]="markers(site)" />
+        </button>
+      }
     }
     @if (spot(); as number) {
       <gd-site-spot
@@ -65,6 +81,17 @@ export class AdventurePathComponent {
   readonly sites = input.required<readonly TableSite[]>();
   /** The number of the site the path's open spot lays (a sandbox stopped), or null for none. */
   readonly spot = input<number | null>(null);
+  /** A puzzle's slots for sites on the path, while they are filled: each drawn in place of the site of its number. */
+  readonly slots = input<readonly FilledSlot[]>([]);
+  /** The slots by their site's number. */
+  protected readonly slotAt = computed(
+    () =>
+      new Map<number, FilledSlot>(
+        this.slots().flatMap((filled) =>
+          filled.slot.siteNumber === null ? [] : [[filled.slot.siteNumber, filled] as const],
+        ),
+      ),
+  );
   /** What the path holds: its sites, and the open spot. */
   protected readonly count = computed(() => this.sites().length + (this.spot() === null ? 0 : 1));
 

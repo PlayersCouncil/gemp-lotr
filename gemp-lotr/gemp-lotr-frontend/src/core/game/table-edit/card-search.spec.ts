@@ -205,6 +205,26 @@ describe('card search', () => {
       request.flush(PAGE);
     });
 
+    it('opens cleared for a puzzle slot, remembering nothing set there; opened otherwise, the remembered filters', () => {
+      search.open(null, { cleared: true });
+      backend.expectOne('/gemp-lotr-server/deck/formats').flush({ Formats: {} });
+      expect(search.fields()).toEqual({ ...EMPTY_FILTER, block: '', set: '' });
+      expect(asked().params.get('filter')).toBe('sort:name');
+      search.setField('name', 'parapet');
+      expect(asked().params.get('filter')).toBe('sort:name name:parapet');
+      expect(localStorage.getItem(SEARCH_KEY)).toBe(JSON.stringify({ name: 'legolas' }));
+      // (another slot's: cleared again, whatever the last one set)
+      search.open(null, { cleared: true });
+      expect(search.fields().name).toBe('');
+      asked();
+      search.open();
+      expect(search.fields().name).toBe('legolas');
+      expect(asked().params.get('filter')).toBe('sort:name name:legolas');
+      search.setField('name', 'aragorn');
+      asked();
+      expect((JSON.parse(localStorage.getItem(SEARCH_KEY)!) as { name: unknown }).name).toBe('aragorn');
+    });
+
     it('goes page by page, and changes the page size', () => {
       search.open();
       backend.expectOne('/gemp-lotr-server/deck/formats').flush({}, { status: 500, statusText: 'x' });

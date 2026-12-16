@@ -1,7 +1,8 @@
 /**
  * What a scripted game (a scenario: a tutorial, a puzzle) tells the page beside the game itself: who it is and how it
- * plays (`info`), what the script has to say about the decision at hand and which answers it takes (`step`), that the
- * game has left its script (`offscript`), and how it ended (`end`). The server sends each as JSON in the `scenario`
+ * plays (`info`), what the scenario is, read before anything is asked (`briefing`), what the script has to say about
+ * the decision at hand and which answers it takes (`step`), that the game has left its script (`offscript`), and how it
+ * ended (`end`). The server sends each as JSON in the `scenario`
  * attribute of a game event of type S, to the person playing only (LiveScenario.java builds them). Pure: read from
  * the JSON with every field checked, so the rest of the page can rely on the shapes.
  */
@@ -178,6 +179,23 @@ export interface ScenarioStep {
   cards: Readonly<Record<string, string>>;
 }
 
+/**
+ * The scenario's opening (its file's `opening`): what the scenario is and what the person is to do, read with Next
+ * over the board as it is laid out before anything is asked, and again from the scenario's menu (Briefing). It answers
+ * nothing. Sent once the game is laid out, and again to a page that connects again.
+ */
+export interface ScenarioBriefing {
+  type: 'briefing';
+  /** The page shows it by itself when it arrives: the person comes to the scenario here (not a game started again). */
+  shows: boolean;
+  /** Each waits for Next, or for a card's information to be opened or closed. Empty: the scenario has no opening. */
+  messages: readonly ScenarioMessage[];
+  /** Where a printed part of a card is on it, by "name:part" in lower case. */
+  parts: Readonly<Record<string, PartRect>>;
+  /** The card id of each name the messages point at that is on the table. */
+  cards: Readonly<Record<string, string>>;
+}
+
 export interface ScenarioOffScript {
   type: 'offscript';
   message: string | null;
@@ -210,7 +228,7 @@ export interface ScenarioEnd {
   unlisted?: boolean;
 }
 
-export type ScenarioEvent = ScenarioInfo | ScenarioStep | ScenarioOffScript | ScenarioEnd;
+export type ScenarioEvent = ScenarioInfo | ScenarioStep | ScenarioBriefing | ScenarioOffScript | ScenarioEnd;
 
 type Json = Record<string, unknown>;
 
@@ -363,11 +381,38 @@ function info(value: Json): ScenarioInfo | null {
   };
 }
 
+/** Where printed parts of cards are, by "name:part" in lower case. */
+function parts(value: unknown): Record<string, PartRect> {
+  return Object.fromEntries(
+    Object.entries(isObject(value) ? value : {}).flatMap(([name, rect]) => {
+      const parsed = partRect(rect);
+      return parsed ? [[name.toLowerCase(), parsed] as const] : [];
+    }),
+  );
+}
+
+/** The card id of each name (the game's card ids are numbers to the server and text to the page). */
+function cardIds(value: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(isObject(value) ? value : {}).flatMap(([name, id]) =>
+      typeof id === 'number' || typeof id === 'string' ? [[name, String(id)] as const] : [],
+    ),
+  );
+}
+
+function briefing(value: Json): ScenarioBriefing {
+  return {
+    type: 'briefing',
+    shows: boolean(value['shows']) ?? false,
+    messages: messages(value['messages']),
+    parts: parts(value['parts']),
+    cards: cardIds(value['cards']),
+  };
+}
+
 function step(value: Json): ScenarioStep | null {
   const stepNumber = number(value['step']);
   if (stepNumber === null) return null;
-  const parts = isObject(value['parts']) ? value['parts'] : {};
-  const cards = isObject(value['cards']) ? value['cards'] : {};
   return {
     type: 'step',
     step: stepNumber,
@@ -379,19 +424,9 @@ function step(value: Json): ScenarioStep | null {
     turn: number(value['turn']),
     lastCheckpoint: number(value['lastCheckpoint']),
     messages: messages(value['messages']),
-    parts: Object.fromEntries(
-      Object.entries(parts).flatMap(([name, rect]) => {
-        const parsed = partRect(rect);
-        return parsed ? [[name.toLowerCase(), parsed] as const] : [];
-      }),
-    ),
+    parts: parts(value['parts']),
     allow: allow(value['allow']),
-    // (the game's card ids are numbers to the server and text to the page)
-    cards: Object.fromEntries(
-      Object.entries(cards).flatMap(([name, id]) =>
-        typeof id === 'number' || typeof id === 'string' ? [[name, String(id)] as const] : [],
-      ),
-    ),
+    cards: cardIds(value['cards']),
   };
 }
 
@@ -438,6 +473,8 @@ export function parseScenarioEvent(json: string): ScenarioEvent | null {
       return info(value);
     case 'step':
       return step(value);
+    case 'briefing':
+      return briefing(value);
     case 'offscript':
       return { type: 'offscript', message: html(value['message']) };
     case 'end':

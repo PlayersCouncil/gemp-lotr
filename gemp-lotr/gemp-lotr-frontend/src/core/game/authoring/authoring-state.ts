@@ -242,6 +242,11 @@ export interface Draft {
     /** A number read from the game: a template ("strength:smeagol") or a card definition's value object. */
     score?: { value: string | Readonly<Record<string, unknown>>; better?: 'higher' | 'lower'; label?: string };
   };
+  /**
+   * What the scenario is, read over the board before anything is asked (the briefing): messages written as a step's
+   * are, with nothing that waits for a decision. Absent: none.
+   */
+  opening?: readonly DraftMessageValue[] | DraftMessageValue;
   /** The server always sends it; the panel treats a missing one as none. */
   steps?: readonly DraftStep[];
   /** A puzzle's filter every slot's card passes (the deck builder's filter text). */

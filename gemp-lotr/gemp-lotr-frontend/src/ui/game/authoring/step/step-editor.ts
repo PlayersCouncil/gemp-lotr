@@ -17,6 +17,7 @@ import { messagesOf } from '../../../../core/game/authoring/steps';
 import { valueAt } from '../../../../core/game/authoring/step-model';
 import { WhenFacts, whenFacts } from '../../../../core/game/authoring/terms';
 import { WhenHost } from './when-host';
+import { MessageHost } from './message-host';
 
 /** Where the form's unsent parts are kept while the page goes to a fresh game (the next page's form takes them). */
 export const STEP_CARRY_KEY = 'gemp-author-step-unsent';
@@ -47,7 +48,8 @@ export interface FormPlace {
  * "messages.0.text"); `data-field` on each says which it is.
  */
 @Injectable()
-export class StepEditor implements WhenHost {
+export class StepEditor implements WhenHost, MessageHost {
+  readonly of = 'step' as const;
   readonly authoring = inject(Authoring);
   private readonly store = inject(SessionStore);
   private readonly document = inject(DOCUMENT);

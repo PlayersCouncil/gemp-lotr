@@ -60,7 +60,10 @@ describe('PathEditComponent', () => {
     popups.openSearch();
     fixture.detectChanges();
     expect(el.querySelector('dialog[data-dialog="edit-search"]')?.textContent).toContain('Site 3');
-    expect(open).toHaveBeenLastCalledWith({ filter: 'cardType:SITE siteNumber:3', label: 'Site 3' });
+    expect(open).toHaveBeenLastCalledWith(
+      { filter: 'cardType:SITE siteNumber:3', label: 'Site 3' },
+      { cleared: false },
+    );
     const window = fixture.debugElement.query(
       (node) => (node.componentInstance as unknown) instanceof SearchWindowComponent,
     );
@@ -76,7 +79,7 @@ describe('PathEditComponent', () => {
     popups.openChooserAt(5, { left: 10, top: 20, right: 30, bottom: 40 }, null, false);
     popups.openSearch();
     fixture.detectChanges();
-    expect(open).toHaveBeenLastCalledWith({ filter: 'cardType:SITE', label: 'Sites' });
+    expect(open).toHaveBeenLastCalledWith({ filter: 'cardType:SITE', label: 'Sites' }, { cleared: false });
     const window = fixture.debugElement.query(
       (node) => (node.componentInstance as unknown) instanceof SearchWindowComponent,
     );

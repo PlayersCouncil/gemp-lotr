@@ -32,8 +32,7 @@ describe('PuzzleLayerComponent', () => {
     TestBed.overrideComponent(PuzzleLayerComponent, {
       set: {
         imports: [],
-        template: `<i class="bound">{{ bound()?.pool }}|{{ bound()?.filter }}|{{ bound()?.label }}|{{ heading() }}|{{ said() }}</i>
-          @for (filled of strip(); track filled.slot.id) {<b>{{ filled.slot.id }}</b>}`,
+        template: `<i class="bound">{{ bound()?.pool }}|{{ bound()?.filter }}|{{ bound()?.label }}|{{ heading() }}|{{ said() }}</i>`,
       },
     });
     popups = TestBed.inject(PuzzlePopups);
@@ -69,10 +68,5 @@ describe('PuzzleLayerComponent', () => {
     edit.apply.mockResolvedValueOnce(false);
     await layer.chosen(PARAPET);
     expect(popups.search()).toBe('condition');
-  });
-
-  it('lists in the strip the slots the table has no row for', () => {
-    const { el } = render([...PUZZLE_SLOTS, { id: 'tale1', zone: 'deck', position: 3 }, { id: 'site2', zone: 'site' }]);
-    expect([...el.querySelectorAll('b')].map((b) => b.textContent)).toEqual(['tale1', 'site2']);
   });
 });

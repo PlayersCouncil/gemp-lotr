@@ -409,12 +409,21 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   names both empty slots), both slots in the support row labelled as the file calls them, no sandbox open spots, no
   slots strip, no decision text or buttons, no card offered, no bubble, no Start again; no Undo button and no Revert;
   right-click on a card is its details (no card menu); the server's info says `mode: edit`, `level: puzzle`, 2 slots.
+- **briefing**: a copy of puzzle 10 with an `opening` of two messages: opened held, the first bubble ("Defending the
+  Keep", 1 / 2) is up over the board, its link in the theme's scenario link colour with target `_blank` and rel
+  `noopener` and opening a new page while the game's stays, and a slot pressed opens no chooser; Next, then the last ("The objective") with
+  Continue; then Choosing with no bubble, and Briefing in the scenario's menu reads it again from the first; a reload
+  shows it again; filled and Submitted, the game built with the picks shows no bubble by itself and still has
+  Briefing, which reads it; played on to the end, Change cards opens the held puzzle without it.
 - **bound**: the condition slot's search window: its bound labelled "a Rohan condition", its title a line each for
   the pool (`set:1-6`), the bound (`culture:ROHAN cardtype:CONDITION`) and the place's kinds; no Card Type field
   (the bound fixes it), the Set and Block fields offered (the server searches inside the pool and the bound, each by
   itself, so they can only narrow it); Aldor (a Rohan ally) is not found; the same pick sent anyway (the page's own request
   carrying Aldor) is refused in the server's own words, shown in the window, and nothing is put in; with Aldor and
   Parapet in Recent, the condition slot's chooser offers Parapet only (the server's word on each).
+- **fresh**: each slot's search opens with every filter cleared: the condition's narrowed to Parapet by its name, the
+  ally's opened next has an empty name and finds the Rohan allies (Aldor among them); the device's remembered filters
+  (`gemp-edit-search`, the sandbox's and the authoring tool's) are what they were.
 - **fill**: Aldor from the search into the ally slot (Submit still off, its title names the condition); Armory, then
   Parapet over it, from the search; the ally slot emptied (Submit off again) and filled from Recent (only Aldor
   offered); a filled slot's card shows its details on right-click; Submit: a fresh game with Parapet and Aldor on the
@@ -430,13 +439,19 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   slot is in the hand's row; Ithilien Trap and Defend It and Hope from the search, Submit, the left-out solution's
   answers clicked on the page (no Undo button after the first choices): Complete, and the panel says "You found a
   solution the author did not list."
-- **score**: puzzle 03: eight slots in the hand's row and the site slot in the strip ("Site 2"); the site's search is
-  held to the pool `set:1-5`, the bound `set:4 cardtype:SITE` and the place `cardtype:SITE sitenumber:2` (the seven
+- **score**: puzzle 03: eight slots in the hand's row and the site slot on the adventure path in site 2's place
+  (below site 1, the board's site 2 not drawn; a site-shaped open spot numbered 2, labelled as the file calls it), no
+  slots strip; the site's search is held to the pool `set:1-5`, the bound `set:4 cardtype:SITE` and the place `cardtype:SITE sitenumber:2` (the seven
   site 2s of set 4, Derndingle and Fangorn Forest among them);
-  Derndingle and eight Stout and Sturdy, Submit, then a short line (the troll assigned to Sméagol as the step asks,
+  Derndingle (then on the path in the slot) and eight Stout and Sturdy, Submit, then a short line (the troll assigned to Sméagol as the step asks,
   passes to the first skirmish's resolution) instead of the 362 answers of the published walkthrough: Sméagol's
   strength with its value, "Best" the same and "New best", titled "Higher is better"; Play it again: the same score,
   the best kept, no New best; `GET /scenarios` gives the best.
+- **strip**: a copy of puzzle 03 with its eight hand slots made places in the draw deck: the slots strip is in the
+  person's own support row after its fourteen cards (half a card's width off the last one where it shares its line),
+  headed "Deck Cards", each slot saying its place ("Deck, 1st" to "Deck, 8th"); it covers no card and no slot of it is
+  covered, it stays inside the row and the window, and a slot of it opens its chooser. With the eighth a discard's
+  slot instead, it is headed "Additional Cards" and that slot says "Discard".
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
@@ -684,6 +699,10 @@ panel's selectors, the author's page and the waiting helpers); `author.mjs` puts
 - **board-keep**: changes gathered are kept when the page loads again; Reset lets go of them.
 - **board-refused**: a submit refused part-way: to the setup, the card goes in, the board's changes stay gathered and
   the problem is said on the fresh game's page; to the board as it stands, the rest is let go of and the panel says so.
+- **scenario-opening**: the Scenario tab's Opening, in the Step tab's message editor: a message added and typed, a
+  second added and moved above it (into the draft, no fresh game; no Earlier, Later, Before… or once on its cards),
+  the message the author is in up on the table, Briefing in the scenario's menu reading both, the first taken out, and
+  the file with the opening before its steps.
 - **scenario-title**: a new title goes into the game in hand (no fresh game); the panel's head and the scenario's menu
   follow; a field half typed in is left alone.
 - **scenario-save**: a new draft saved from the Scenario tab (its file written, the saved notice, the star and the red

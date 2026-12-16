@@ -277,6 +277,60 @@ public class ScenarioSlotsTest {
         assertFalse(mediator.isFinished());
     }
 
+    /**
+     * The held game is the puzzle's board as its file lays it out, for as long as it is held: the person, with nothing
+     * to play and every phase passed through for them (autoPass), is not passed on to the next phase, nor the
+     * fellowship moved, nor the opponent let play its phase.
+     */
+    @Test
+    public void aHeldPuzzleStaysAtItsStartWhenThePersonHasNothingToPlay() throws Exception {
+        for (String phase : List.of("fellowship", "maneuver")) {
+            ScenarioDefinition def = ScenarioTesting.parse("""
+                    	kind: puzzle
+                    	coverage: guided
+                    	options: {
+                    		opponentDelayMs: 0
+                    		autoPass: true
+                    	}
+                    	opponent: {
+                    		fallback: pass
+                    	}
+                    	pool: set:1
+                    	slots: {
+                    		trick: {
+                    			zone: deck
+                    			filter: cardtype:EVENT
+                    		}
+                    	}
+                    	setup: {
+                    		startAt: {
+                    			site: 2
+                    			phase: %s
+                    		}
+                    		freeps: {
+                    			characters: servant1
+                    		}
+                    		shadow: {
+                    			minions: runner1
+                    		}
+                    	}
+                    """.formatted(phase));
+            LiveScenario held = ScenarioPuzzleTest.live(def, Map.of());
+            assertTrue(held.Holding());
+            LotroGameMediator mediator = new LotroGameMediator("1", held, LotroServer.SCENARIO_TIMER, false);
+            mediator.startGame();
+            ScenarioPuzzleTest.Client client = new ScenarioPuzzleTest.Client(mediator);
+            Thread.sleep(100);
+            client.poll();
+            var state = held.Table().gameState();
+            assertEquals(phase, com.gempukku.lotro.common.Phase.valueOf(phase.toUpperCase()), state.getCurrentPhase());
+            assertEquals(phase, 2, state.getCurrentSiteNumber());
+            assertEquals(phase, 0, state.getTwilightPool());
+            assertEquals(phase, 1, state.getTurnNumber());
+            assertEquals(phase, 0, client.decisionsSeen);
+        }
+    }
+
     @Test
     public void aGameWithPicksIsPlayedAndTakenBackWithThem() throws Exception {
         ScenarioDefinition def = ScenarioTesting.parse(SLOTS);

@@ -145,6 +145,11 @@ public class ScenarioTable extends VirtualTable implements PregameSetup {
         return card;
     }
 
+    /** Whether a card of that name is in the game now (Card would find it). */
+    public boolean HasCard(String alias) {
+        return _aliases.get(alias) != null;
+    }
+
     /**
      * @return The scenario alias of a card, or null if the scenario did not name it.
      */

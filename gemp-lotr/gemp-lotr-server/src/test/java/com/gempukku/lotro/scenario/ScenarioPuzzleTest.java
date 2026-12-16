@@ -12,6 +12,7 @@ import com.gempukku.lotro.logic.decisions.AwaitingDecision;
 import org.junit.AfterClass;
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -38,7 +39,9 @@ public class ScenarioPuzzleTest {
         final Player player = new Player(1, HUMAN, "", "u", null, null, null, null, false);
         int channel;
         GameEvent decision;
-        JSONObject step, end, info;
+        JSONObject step, end, info, briefing;
+        /** The kinds of scenario event, in the order they came. */
+        final List<String> kinds = new ArrayList<>();
         /** Answers to give, in order, to decisions no step restricts; then as little as can be. */
         final java.util.ArrayDeque<String> answers = new java.util.ArrayDeque<>();
         int decisionsSeen;
@@ -67,10 +70,12 @@ public class ScenarioPuzzleTest {
                 decisionsSeen++;
             } else if (event.getType() == GameEvent.Type.SCENARIO) {
                 JSONObject json = JSON.parseObject(event.getScenario());
+                kinds.add(json.getString("type"));
                 switch (json.getString("type")) {
                     case "step" -> step = json;
                     case "end" -> end = json;
                     case "info" -> info = json;
+                    case "briefing" -> briefing = json;
                     default -> { }
                 }
             }

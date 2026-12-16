@@ -98,7 +98,9 @@ public class ScenarioSession implements DecisionObserver, DecisionArbiter {
         _director = new ScenarioDirector(table);
         table.Observe(this);
         table.Arbitrate(this);
-        table.AskToPass(_director::asksToPass);
+        //(a held game stays where it was laid out: a phase a player would be passed through, having nothing to play,
+        // is put to them as a question nobody is asked, so nothing passes, moves or ends while it is held)
+        table.AskToPass((player, phase) -> _held || _director.asksToPass(player, phase));
         table.AutoPassed(this::autoPassed);
         table.OnNote(this::follow);
     }

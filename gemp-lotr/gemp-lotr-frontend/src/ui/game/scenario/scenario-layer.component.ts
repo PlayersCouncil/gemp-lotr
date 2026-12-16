@@ -380,9 +380,9 @@ export class ScenarioLayerComponent {
       untracked(() => afterNextRender({ read: () => this.measureNow() }, { injector: this.injector }));
     });
 
-    // The pictures the step's messages show large, loaded ahead: each is up at once, and its shape known
+    // The pictures the step's messages (and the briefing's) show large, loaded ahead: each is up at once, and its shape known
     effect(() => {
-      const messages = this.guide.step()?.messages ?? [];
+      const messages = [...(this.guide.briefing()?.messages ?? []), ...(this.guide.step()?.messages ?? [])];
       untracked(() => {
         for (const message of messages) {
           const picture = message.zoom ? this.pictureOf(message.zoom) : null;
@@ -461,10 +461,10 @@ export class ScenarioLayerComponent {
   }
 
   private context(): AnchorContext {
-    const step = this.guide.step();
     return pageAnchorContext(this.document, this.session.model(), {
-      cards: step?.cards ?? {},
-      parts: step?.parts ?? {},
+      // (the briefing's while it is up, else the step's)
+      cards: this.guide.cards(),
+      parts: this.guide.parts(),
       humanSeat: this.guide.info()?.humanSeat ?? 'freeps',
       humanRole: this.guide.role(),
       flipped: isFlipped(this.guide.info()),

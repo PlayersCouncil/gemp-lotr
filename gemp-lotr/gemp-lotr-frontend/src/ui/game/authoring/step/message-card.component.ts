@@ -9,7 +9,8 @@ import { AuthorButtonDirective } from '../widgets/author-button.directive';
 import { AuthorFieldComponent } from '../widgets/author-field.component';
 import { AuthorOption, AuthorSelectComponent } from '../widgets/author-select.component';
 import { PictureChooserComponent } from '../widgets/picture-chooser.component';
-import { FormPlace, StepEditor } from './step-editor';
+import { FormPlace } from './step-editor';
+import { MessageHost } from './message-host';
 import { StepForm } from '../../../../core/game/authoring/send-queue';
 import { DraftState } from '../../../../core/game/authoring/authoring-state';
 import { StepFieldDirective } from './step-field.directive';
@@ -20,6 +21,10 @@ import { SAY_IF_HINT, SAY_IF_PLACEHOLDER } from '../widgets/say-if';
 const TEXT_HINT =
   'What it says. **bold**, [[Card Name]] or [[alias]], [gondor], (2) for twilight, {strength:alias}, {twilight} and the like for numbers from the game ({…} puts one in at the caret).';
 const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const ADVANCE_HINT =
+  "Empty: Next, except the step's last message, which stays up while the decision is answered. inspect: the player opens a card's information window; close: they close it.";
+const OPENING_ADVANCE_HINT =
+  "Empty: Next. inspect: the player opens a card's information window; close: they close it. (Nothing is asked while the opening is read, so it has no decision to wait for.)";
 const PARTS =
   'strength, vitality, resistance, siteNumber, wounds, cost, title, culture, type, text, art, stats, signet, shadowNumber';
 
@@ -31,7 +36,8 @@ const PARTS =
  * what takes it away, when it is shown, what it shows large, its parts, how magnified, a pause's choice, its note. Its
  * fields are sent a moment after typing pauses, so that its bubble on the table shows them; the focus in it puts it
  * on the table (when its step is up). A closing message (Ends the scenario) has only its text and heading, sent when
- * a field is left.
+ * a field is left. A message of the scenario's opening (MessageHost.of) has no step either side and no decision behind
+ * it: no Earlier / Later or Before…, no once, no Say only if, no Shown when and no choice.
  *
  * DOM contract: `gd-author-message` holding `.gd-author-message` (`data-index`, `data-closing`) with
  * `.gd-author-message__head` (`.gd-author-message__num`, `button[data-act]`: insert, earlier, later, pause, up, down,
@@ -69,7 +75,7 @@ const PARTS =
           <button gdAuthorButton data-act="insert" title="A new message before this one" (click)="inserted.emit()">
             Insert
           </button>
-          @if (!closing()) {
+          @if (!closing() && !view.opening) {
             @if (view.script) {
               <button
                 gdAuthorButton
@@ -102,7 +108,7 @@ const PARTS =
           <button
             gdAuthorButton
             data-act="up"
-            title="Earlier in this step"
+            [title]="view.opening ? 'Read before the one above' : 'Earlier in this step'"
             [disabled]="index() === 0"
             (click)="move(-1)"
           >
@@ -111,7 +117,7 @@ const PARTS =
           <button
             gdAuthorButton
             data-act="down"
-            title="Later in this step"
+            [title]="view.opening ? 'Read after the one below' : 'Later in this step'"
             [disabled]="index() >= count() - 1"
             (click)="move(1)"
           >
@@ -156,13 +162,15 @@ const PARTS =
             ></textarea>
           </gd-author-field>
         } @else {
-          <label
-            class="gd-author-check"
-            title="Ticked: said the first time the step applies, and not when it applies again (a step that repeats, or a block's step that is not 'once'). Unticked: said every time."
-          >
-            <input type="checkbox" data-flag="once" [checked]="view.message.once !== false" (change)="once($event)" />
-            once
-          </label>
+          @if (!view.opening) {
+            <label
+              class="gd-author-check"
+              title="Ticked: said the first time the step applies, and not when it applies again (a step that repeats, or a block's step that is not 'once'). Unticked: said every time."
+            >
+              <input type="checkbox" data-flag="once" [checked]="view.message.once !== false" (change)="once($event)" />
+              once
+            </label>
+          }
           <gd-author-anchor
             data-field="anchor"
             label="Points at"
@@ -229,16 +237,18 @@ const PARTS =
             <gd-author-field label="Heading" hint="Most messages have none">
               <input class="gd-author-input" [gdStepField]="base() + '.header'" sends="typing" />
             </gd-author-field>
-            <gd-author-field label="Say only if" [hint]="requireHint">
-              <textarea
-                gdHjsonArea
-                rows="1"
-                [placeholder]="requirePlaceholder"
-                [gdStepField]="base() + '.require'"
-                [text]="view.message.require ?? ''"
-                [disabled]="view.choices !== null && (view.message.require ?? '') === ''"
-              ></textarea>
-            </gd-author-field>
+            @if (!view.opening) {
+              <gd-author-field label="Say only if" [hint]="requireHint">
+                <textarea
+                  gdHjsonArea
+                  rows="1"
+                  [placeholder]="requirePlaceholder"
+                  [gdStepField]="base() + '.require'"
+                  [text]="view.message.require ?? ''"
+                  [disabled]="view.choices !== null && (view.message.require ?? '') === ''"
+                ></textarea>
+              </gd-author-field>
+            }
             <gd-author-anchor
               data-field="avoid"
               label="Keeps clear of"
@@ -249,14 +259,13 @@ const PARTS =
               (typed)="typed('avoid', $event)"
               (committed)="put('avoid', $event)"
             />
-            <gd-author-field
-              label="Goes away on"
-              hint="Empty: Next, except the step's last message, which stays up while the decision is answered. inspect: the player opens a card's information window; close: they close it."
-            >
+            <gd-author-field label="Goes away on" [hint]="view.opening ? openingAdvanceHint : advanceHint">
               <!-- advance field: a card in inspect(card) may become gd-author-anchor -->
               <input
                 class="gd-author-input"
-                placeholder="next, decision, inspect, inspect(card), close"
+                [placeholder]="
+                  view.opening ? 'next, inspect, inspect(card), close' : 'next, decision, inspect, inspect(card), close'
+                "
                 [gdStepField]="base() + '.advance'"
                 sends="typing"
               />
@@ -394,9 +403,11 @@ export class MessageCardComponent {
   /** Insert: a new message before this one. */
   readonly inserted = output();
 
-  protected readonly editor = inject(StepEditor);
+  protected readonly editor = inject(MessageHost);
   protected readonly textHint = TEXT_HINT;
   protected readonly requireHint = SAY_IF_HINT;
+  protected readonly advanceHint = ADVANCE_HINT;
+  protected readonly openingAdvanceHint = OPENING_ADVANCE_HINT;
   protected readonly requirePlaceholder = SAY_IF_PLACEHOLDER;
   protected readonly parts = PARTS;
   protected readonly sides: readonly AuthorOption[] = [
@@ -424,6 +435,8 @@ export class MessageCardComponent {
     if (!form || !work || !place || !draft || !message) return null;
     const steps = stepsOf(draft);
     const pause = work.pause === true;
+    // (the scenario's opening, read before anything is asked: no step either side, no decision, nothing said again)
+    const briefing = this.editor.of === 'opening';
     const opening = isOpeningWork(work);
     const filled = (name: keyof WorkMessage) => {
       const value = message[name];
@@ -437,18 +450,19 @@ export class MessageCardComponent {
       work,
       message,
       // (from one step of the script to the next: the steps in a block come in no order to move it along)
-      script: place.sub < 0,
+      script: place.sub < 0 && !briefing,
+      opening: briefing,
       earlier: place.index > 0 && !isBlock(steps[place.index - 1]),
       later: place.index < steps.length - 1 && !isBlock(steps[place.index + 1]),
       stockGap: draft.draft.options?.bubbleGap ?? STOCK_GAP,
-      shownWhen: !pause && !opening,
+      shownWhen: !pause && !opening && !briefing,
       large: (message.zoom ?? '').trim() !== '',
       open:
         ['header', 'side', 'avoid', 'advance', 'on', 'zoom', 'note', 'require'].some((name) => filled(name)) ||
         Object.keys(choices).length > 0,
-      choices: pause && !this.closing() && this.index() === this.count() - 1 ? Object.keys(choices) : null,
+      choices: pause && !briefing && !this.closing() && this.index() === this.count() - 1 ? Object.keys(choices) : null,
       // (left out by the step on the table, its condition not holding: 'no'; perhaps: 'maybe')
-      said: this.closing() ? null : this.editor.leftOut(this.index()),
+      said: this.closing() || briefing ? null : this.editor.leftOut(this.index()),
     };
   });
 

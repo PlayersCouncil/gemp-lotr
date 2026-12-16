@@ -205,6 +205,17 @@
   cursor: pointer;
 }
 
+/* A link a message carries ([words](address)): in the scenario's link colour, not the browser's dark blue, which is
+   lost on the bubble's dark ground. (The server opens another site's in a new tab: target _blank, rel noopener.) */
+:is(.gd-scenario-bubble__body, .gd-scenario-hint) a:is(:link, :visited) {
+  color: var(--theme-game-scenario-link);
+  text-decoration: underline;
+}
+
+:is(.gd-scenario-bubble__body, .gd-scenario-hint) a:is(:hover, :focus-visible) {
+  color: var(--theme-game-scenario-strong);
+}
+
 /* Culture and twilight icons in a message ([gondor], (4)): the size of the text around them and in line with it */
 :is(.gd-scenario-bubble__body, .gd-scenario-hint) img {
   display: inline;

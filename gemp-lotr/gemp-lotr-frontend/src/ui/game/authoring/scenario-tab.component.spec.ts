@@ -1,3 +1,5 @@
+import { TablePicker } from './table-picker.service';
+import { TYPING_SEND_MS } from './widgets/author-send.directive';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -39,6 +41,8 @@ describe('ScenarioTabComponent', () => {
         { provide: PAGE_QUERY_STRING, useValue: '' },
         provideGameState(),
         CardInfoService,
+        // (what a message of the opening points at is picked on the table, as a step's is)
+        TablePicker,
         { provide: PageCues, useValue: { go: vi.fn() } },
         { provide: HallTab, useValue: hall },
         { provide: PageExit, useValue: { onLeave: () => () => undefined, beacon: () => true } },
@@ -130,6 +134,7 @@ describe('ScenarioTabComponent', () => {
     expect([...el.querySelectorAll('section[data-section]')].map((s) => s.getAttribute('data-section'))).toEqual([
       'file',
       'about',
+      'opening',
       'plays',
       'rules',
       'outcome',
@@ -140,6 +145,59 @@ describe('ScenarioTabComponent', () => {
   it('shows nothing without a draft', async () => {
     await open({ session: false } as unknown as DraftState);
     expect(el.querySelectorAll('section').length).toBe(0);
+  });
+
+  describe('the opening', () => {
+    const opening = () => el.querySelector('section[data-section="opening"]')!;
+    const cards = () => [...opening().querySelectorAll('.gd-author-message')];
+
+    it("is edited with the Step tab's message editor, without what only a step's messages have", async () => {
+      await open(withDraft({ opening: [{ header: 'Title', text: 'The scene' }, 'The objective'] }));
+      expect(cards().length).toBe(2);
+      const first = opening().querySelector('.gd-author-message[data-index="0"]')!;
+      const acts = [...first.querySelectorAll('.gd-author-message__head button[data-act]')].map((b) =>
+        b.getAttribute('data-act'),
+      );
+      expect(acts).toEqual(['insert', 'up', 'down', 'delete']);
+      expect(first.querySelector('input[data-flag="once"]')).toBeNull();
+      expect(first.querySelector('[data-field="messages.0.require"]')).toBeNull();
+      expect(first.querySelector('[data-field="messages.0.on"]')).toBeNull();
+      expect(first.querySelector<HTMLTextAreaElement>('[data-field="messages.0.text"]')!.value).toBe('The scene');
+      expect(first.querySelector<HTMLInputElement>('[data-field="messages.0.header"]')!.value).toBe('Title');
+    });
+
+    it('sends what is typed as the top-level opening, a moment after typing pauses', async () => {
+      await open(withDraft({ opening: ['The scene'] }));
+      const field = find<HTMLTextAreaElement>('section[data-section="opening"] [data-field="messages.0.text"]');
+      field.value = 'The scene, at the ford';
+      field.dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(TYPING_SEND_MS);
+      await redraw();
+      expect(top()).toEqual({ opening: [{ text: 'The scene, at the ford' }] });
+    });
+
+    it('moves a message', async () => {
+      await open(withDraft({ opening: ['One', 'Two'] }));
+      await click('section[data-section="opening"] .gd-author-message[data-index="1"] button[data-act="up"]');
+      vi.advanceTimersByTime(0);
+      await redraw();
+      expect(top()).toEqual({ opening: [{ text: 'Two' }, { text: 'One' }] });
+    });
+
+    it('takes the last message out as no opening at all', async () => {
+      await open(withDraft({ opening: ['Only'] }));
+      await click('section[data-section="opening"] .gd-author-message[data-index="0"] button[data-act="delete"]');
+      vi.advanceTimersByTime(0);
+      await redraw();
+      expect(top()).toEqual({ opening: null });
+    });
+
+    it('starts one with + Message where there is none', async () => {
+      await open();
+      expect(cards().length).toBe(0);
+      await click('section[data-section="opening"] button[data-act="add-message"]');
+      expect(cards().length).toBe(1);
+    });
   });
 
   describe('the file', () => {

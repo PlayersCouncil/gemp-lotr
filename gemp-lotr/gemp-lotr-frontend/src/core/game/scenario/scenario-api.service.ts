@@ -22,14 +22,19 @@ export class ScenarioApi {
       .pipe(map(() => undefined));
   }
 
-  /** Starts a game of a scenario (ending the one the player has, if any); from its last checkpoint if asked. */
-  start(id: string, fromCheckpoint = false, picks: 'same' | null = null): Observable<StartedScenario> {
+  /**
+   * Starts a game of a scenario (ending the one the player has, if any); from its last checkpoint if asked. `briefed`:
+   * this page has shown the scenario's opening already (it starts the scenario again), so the new one doesn't show it
+   * by itself.
+   */
+  start(id: string, fromCheckpoint = false, picks: 'same' | null = null, briefed = false): Observable<StartedScenario> {
     return this.http
       .postJson<{ gameId?: unknown }>('/scenarios/start', {
         id,
         ...(fromCheckpoint ? { from: 'checkpoint' } : {}),
         // (a puzzle's game again with the cards of the last one: `picks=same`)
         ...(picks ? { picks } : {}),
+        ...(briefed ? { briefed: 'true' } : {}),
       })
       .pipe(map((answer) => ({ gameId: String(answer.gameId) })));
   }

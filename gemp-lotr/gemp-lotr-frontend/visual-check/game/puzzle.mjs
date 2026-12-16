@@ -1,7 +1,8 @@
 // The puzzle player's page on the Angular game page: a puzzle opened held with its slots on the table, the slots
 // filled from the chooser and the bounded search window (each pick checked by the server), Submit, the game played
 // through to its end panel (solved, failed, scored, an unlisted solution), Start again and Change cards, Undo absent
-// or present as the file says, and the author's "Find… / Use as bound". A real browser plays copies of Decipher's
+// or present as the file says, the scenario's opening (read over the held board, again from Briefing, not again after
+// Submit or Change cards), and the author's "Find… / Use as bound". A real browser plays copies of Decipher's
 // puzzles 10, 08 and 03 (the engine's fixtures, gemp-lotr-server/src/test/resources/scenarios/puzzles/), put in the
 // player's own scenarios folder under an id starting `check-` and deleted afterwards. See "The puzzle checks" in
 // README.md.
@@ -67,6 +68,8 @@ const ui = {
   slotButton: (id) => `.gd-puzzle-slot[data-slot="${id}"] > .gd-puzzle-slot__face > button`,
   slots: '.gd-puzzle-slot',
   strip: 'section.gd-puzzle-strip',
+  pathSlot: (number) => `.gd-game__path gd-game-path > gd-puzzle-slot[data-site="${number}"]`,
+  pathSites: '.gd-game__path gd-game-path > button.gd-card:not([data-under])',
   spots: 'gd-open-spot button.gd-open-spot',
   chooser: 'gd-puzzle-chooser .gd-edit-chooser',
   chooserItem: (kind, blueprint) =>
@@ -102,6 +105,11 @@ const ui = {
   undoButton: 'button[data-undo="last"]',
   tab: (name) => `[data-tab="${name}"]`,
   revert: '[data-button="undoGame"]',
+  bubble: 'section.gd-scenario-bubble',
+  bubbleTitle: 'section.gd-scenario-bubble .gd-scenario-bubble__title',
+  bubbleCount: 'section.gd-scenario-bubble .gd-scenario-bubble__count',
+  bubbleNext: 'section.gd-scenario-bubble button[data-scenario="next"]',
+  briefing: 'nav.gd-scenario-menu button[data-scenario-menu="briefing"]',
   author: 'gd-game-author',
   authorTab: (name) => `gd-game-author [data-tab="${name}"]`,
   authorSlot: (id) => `gd-game-author .gd-author-slot[data-slot="${id}"]`,
@@ -385,7 +393,143 @@ class Seat {
 const KEY_10 = ['use(condition)', 'option(Make the minion archery total -3)', 'choose(ally)', 'choose(ally)'];
 const CARDS_10 = { condition: PARAPET, ally: ALDOR };
 
+/** An opening for puzzle 10: the title and the scene, pointing at Éomer, and then the objective. */
+const OPENING_10 = `	opening: [
+		{
+			header: Defending the Keep
+			text: "*A Decipher Playmat Puzzle.* [Read the original](https://example.org/defending-the-keep). Your fellowship holds the Hornburg against three Uruk-hai troops."
+			anchor: card:eomer
+		}
+		{
+			header: The objective
+			text: "**Choose the condition and the ally that keep every companion alive through this archery phase.**"
+		}
+	]
+`;
+const withOpening = (text) => text.replace(/^\tsteps: \[/m, `${OPENING_10}\tsteps: [`);
+
+/** What the bubble says: its heading and its count ("1 / 2"), or null with none up. */
+async function bubbleSays(page) {
+  if ((await page.locator(ui.bubble).count()) === 0) return null;
+  const title =
+    (
+      await page
+        .locator(ui.bubbleTitle)
+        .textContent()
+        .catch(() => '')
+    )?.trim() ?? '';
+  const count =
+    (
+      await page
+        .locator(ui.bubbleCount)
+        .textContent()
+        .catch(() => '')
+    )?.trim() ?? '';
+  return `${title}${count ? ` (${count.replace(/\s+/g, ' ')})` : ''}`;
+}
+
 const CHECKS = {
+  /**
+   * Puzzle 10 with an opening: read over the held board by itself (the slots held off meanwhile), Next then Continue,
+   * then Choosing; again from Briefing in the menu, and again on a reload; not again after Submit, though Briefing is
+   * still there.
+   */
+  async briefing(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const id = await bring(table, 10, 'briefing', withOpening);
+    await seat.open(id);
+    const first = await until(() => bubbleSays(page), 'the opening on the held page');
+    if (!first.startsWith('Defending the Keep')) problems.push(`the first bubble says "${first}"`);
+    if (!/1\s*\/\s*2|1 of 2/.test(first)) problems.push(`the first bubble's count is "${first}"`);
+    await seat.shot('briefing-first');
+    // Its link is in the scenario's link colour (not the browser's dark blue) and opens in a new tab, the game staying
+    const link = page.locator(`${ui.bubble} .gd-scenario-bubble__body a`);
+    const drawn = await link.evaluate((a) => ({
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel') ?? '',
+      color: getComputedStyle(a).color,
+      wanted: getComputedStyle(document.documentElement).getPropertyValue('--theme-game-scenario-link').trim(),
+    }));
+    const hex = (rgb) =>
+      '#' +
+      (rgb.match(/\d+/g) ?? [])
+        .slice(0, 3)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('');
+    if (drawn.target !== '_blank' || !drawn.rel.includes('noopener'))
+      problems.push(`the bubble's link has target "${drawn.target}", rel "${drawn.rel}"`);
+    if (hex(drawn.color) !== drawn.wanted.toLowerCase())
+      problems.push(`the bubble's link is drawn ${drawn.color}, not the theme's ${drawn.wanted}`);
+    const here = page.url();
+    const [opened] = await Promise.all([page.context().waitForEvent('page', { timeout: 5000 }), link.click()]);
+    await opened.close().catch(() => undefined);
+    if (page.url() !== here) problems.push('the link took the page away from the game');
+    if (!(await bubbleSays(page))?.startsWith('Defending the Keep')) problems.push('the link took the bubble down');
+    // The slots are held off while it is read
+    await page.locator(ui.slotButton('condition')).click();
+    await sleep(300);
+    if ((await page.locator(ui.chooser).count()) > 0) problems.push("a slot's chooser opened under the opening");
+    if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Next')
+      problems.push('the first bubble has no Next');
+    await page.locator(ui.bubbleNext).click();
+    const last = await until(async () => {
+      const says = await bubbleSays(page);
+      return says?.startsWith('The objective') ? says : null;
+    }, 'the objective');
+    if ((await page.locator(ui.bubbleNext).textContent()).trim() !== 'Continue')
+      problems.push(`the last bubble's button is not Continue (${last})`);
+    await seat.shot('briefing-last');
+    await page.locator(ui.bubbleNext).click();
+    await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone');
+    if ((await page.locator(ui.barMode).textContent()).trim() !== 'Choosing') problems.push('not Choosing after it');
+    // Again from the menu
+    if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while choosing');
+    await seat.shot('briefing-menu');
+    await page.locator(ui.briefing).click();
+    const again = await until(() => bubbleSays(page), 'the opening from Briefing');
+    if (!again.startsWith('Defending the Keep')) problems.push(`Briefing opened "${again}"`);
+    await page.locator(ui.bubbleNext).click();
+    await page.locator(ui.bubbleNext).click();
+    await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone again');
+    // A reload is another arrival at the held puzzle
+    await page.reload();
+    await seat.mode('edit');
+    const reloaded = await until(() => bubbleSays(page), 'the opening after a reload');
+    if (!reloaded.startsWith('Defending the Keep')) problems.push(`after a reload the bubble says "${reloaded}"`);
+    await page.locator(ui.bubbleNext).click();
+    await page.locator(ui.bubbleNext).click();
+    await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the bubble gone after the reload');
+    // Submit: the game built with the picks does not show it by itself; Briefing still reads it
+    await seat.fill('condition', 'parapet', PARAPET);
+    await seat.fill('ally', 'aldor', ALDOR);
+    await seat.submit();
+    await sleep(1500);
+    const after = await bubbleSays(page);
+    if (after?.startsWith('Defending the Keep') || after?.startsWith('The objective'))
+      problems.push(`the opening was shown again after Submit ("${after}")`);
+    if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while playing');
+    await seat.shot('briefing-after-submit');
+    await page.locator(ui.briefing).click();
+    const playing = await until(() => bubbleSays(page), 'the opening from Briefing in play');
+    if (!playing.startsWith('Defending the Keep')) problems.push(`Briefing in play opened "${playing}"`);
+    await page.locator(ui.bubbleNext).click();
+    await page.locator(ui.bubbleNext).click();
+    // Change cards: the held puzzle again, its opening not shown by itself
+    await seat.playOn().catch(() => undefined);
+    if ((await page.locator(ui.panelButton('Change cards')).count()) > 0) {
+      const before = seat.gameId();
+      await page.locator(ui.panelButton('Change cards')).click();
+      await until(() => seat.gameId() !== before, 'the held puzzle after Change cards', 20000);
+      await seat.mode('edit');
+      await sleep(1500);
+      if ((await page.locator(ui.bubble).count()) > 0) problems.push('the opening was shown again after Change cards');
+      table.note = 'Change cards checked';
+    } else {
+      table.note = 'no Change cards on the ending';
+    }
+  },
+
   /** Puzzle 10 opened held: its slots on the table, the bar, no decision, Submit off, Undo absent, right-click info. */
   async held(table, problems) {
     const { seat } = table;
@@ -507,6 +651,33 @@ const CHECKS = {
     if (recent.join() !== PARAPET) problems.push(`the condition slot's Recent offers ${recent.join() || 'nothing'}`);
     await seat.shot('recent-held');
     await page.keyboard.press('Escape');
+  },
+
+  /**
+   * Each slot's search opens with every filter cleared: the condition's narrowed by a name no Rohan ally has, the ally's
+   * opened next shows its cards (Aldor among them) with the name empty; the device's remembered filters (the sandbox's
+   * and the authoring tool's) are left as they were.
+   */
+  async fresh(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    await seat.open(await bring(table, 10, 'fresh'));
+    await page.evaluate(() => localStorage.setItem('gemp-edit-search', JSON.stringify({ name: 'gandalf' })));
+    await seat.search('condition', 'parapet');
+    await page.locator(ui.searchCard(PARAPET)).waitFor();
+    await seat.shot('first-narrowed');
+    await page.locator(ui.searchClose).click();
+    await until(async () => (await page.locator(ui.search).count()) === 0, 'the search window closed');
+    await seat.search('ally');
+    await seat.shot('second-cleared');
+    const name = await page.locator(ui.searchName).inputValue();
+    if (name !== '') problems.push(`the ally's search opened with the name "${name}" from the condition's`);
+    const count = (await page.locator(ui.searchCount).textContent()).trim();
+    if (!/ of \d+$/.test(count)) problems.push(`the ally's search found "${count}"`);
+    if ((await page.locator(ui.searchCard(ALDOR)).count()) === 0) problems.push("Aldor is not in the ally's search");
+    const kept = await page.evaluate(() => localStorage.getItem('gemp-edit-search'));
+    if (kept !== JSON.stringify({ name: 'gandalf' })) problems.push(`the remembered filters became ${kept}`);
+    table.note = `the ally's search: ${count}`;
   },
 
   /** Fill from the search, from Recent; replace; empty; Submit only once all are filled; Submit plays with the picks. */
@@ -680,11 +851,27 @@ const CHECKS = {
     const { page } = seat;
     const id = await bring(table, 3, 'score');
     await seat.open(id);
-    // Nine slots: eight in the hand's row, the site in the strip, labelled with its place
+    // Nine slots: eight in the hand's row, the site on the adventure path in site 2's place (below site 1, where the
+    // board's site 2 was), site-shaped and labelled; no slots strip
     if ((await page.locator(`[data-row="hand"] ${ui.slots}`).count()) !== 8)
       problems.push('the hand slots are not in the hand');
-    const site = (await page.locator(`${ui.strip} ${ui.slot('site2')} .gd-puzzle-slot__place`).textContent())?.trim();
-    if (site !== 'Site 2') problems.push(`the site slot's place says "${site}"`);
+    const onPath = page.locator(ui.pathSlot(2));
+    if ((await onPath.count()) !== 1) problems.push('the site slot is not on the adventure path');
+    else {
+      if ((await onPath.evaluate((slot) => slot.style.getPropertyValue('--gd-path-index'))) !== '1')
+        problems.push("the site slot is not in site 2's place on the path");
+      const sites = await page.locator(ui.pathSites).count();
+      if (sites !== 1) problems.push(`the path draws ${sites} sites beside the slot, not site 1 alone`);
+      const [above, slot] = [await page.locator(ui.pathSites).first().boundingBox(), await onPath.boundingBox()];
+      if (!above || !slot || slot.y < above.y + above.height - 1)
+        problems.push(`the site slot (${JSON.stringify(slot)}) is not below site 1 (${JSON.stringify(above)})`);
+      if ((await onPath.locator('button.gd-open-spot[data-shape="site"] .gd-open-spot__number').textContent()) !== '2')
+        problems.push('the site slot is not a site-shaped open spot numbered 2');
+      const label = (await onPath.locator('.gd-puzzle-slot__label').textContent())?.trim();
+      if (label !== 'a Two Towers site 2') problems.push(`the site slot is labelled "${label}"`);
+    }
+    if ((await page.locator(ui.strip).count()) > 0) problems.push('a slots strip with every slot in its place');
+    await seat.shot('site-on-path');
     // The site's search is held to site 2 of set 4
     await seat.search('site2');
     const filter = await page.locator(ui.searchBound).getAttribute('title');
@@ -699,6 +886,8 @@ const CHECKS = {
     await seat.shot('site-search');
     await page.locator(ui.searchCard('4_330')).click();
     await seat.filled('site2', '4_330');
+    if ((await onPath.locator('button.gd-card[data-blueprint="4_330"]').count()) !== 1)
+      problems.push('Derndingle, picked, is not on the path in the slot');
     for (let slot = 1; slot <= 8; slot++) await seat.fill(`hand${slot}`, 'stout and sturdy', STURDY);
     await seat.shot('filled');
     await seat.submit();
@@ -749,6 +938,83 @@ const CHECKS = {
     if (String(listed?.progress?.bestScore) !== value)
       problems.push(`GET scenarios says the best is ${listed?.progress?.bestScore}`);
     table.note = `score ${value}`;
+  },
+
+  /**
+   * Puzzle 03 with its eight hand slots made places in the draw deck: the slots strip in the person's own support row,
+   * after its fourteen cards (half a card's width off them where it shares their line), headed "Deck Cards", each slot
+   * saying its place; nothing covers anything, every slot is in the row and in reach, and opens its chooser. With one
+   * of them a discard's instead, the strip is headed "Additional Cards".
+   */
+  async strip(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const deck = (last) => (text) => {
+      let changed = text;
+      for (let n = 1; n <= 8; n++) {
+        const zone =
+          n === 8 && last ? `{\n\t\t\tzone: ${last}\n\t\t}` : `{\n\t\t\tzone: deck\n\t\t\tposition: ${n}\n\t\t}`;
+        changed = changed.replace(`\t\thand${n}: hand\n`, `\t\thand${n}: ${zone}\n`);
+      }
+      return changed;
+    };
+    await seat.open(await bring(table, 3, 'strip', deck(null)));
+    await seat.shot('deck-cards');
+    const strip = page.locator(`[data-row="support-player"] .gd-game-stack[data-puzzle-strip] ${ui.strip}`);
+    if ((await strip.count()) !== 1) throw new Error('no slots strip in the support row');
+    const heading = (await strip.locator('.gd-puzzle-strip__heading').textContent())?.trim();
+    if (heading !== 'Deck Cards') problems.push(`the strip is headed "${heading}"`);
+    const places = await strip
+      .locator(ui.slots)
+      .evaluateAll((slots) =>
+        slots.map((slot) => `${slot.dataset.slot}:${slot.querySelector('.gd-puzzle-slot__place')?.textContent.trim()}`),
+      );
+    const expected = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'].map((n, i) => `hand${i + 1}:Deck, ${n}`);
+    if (places.join() !== expected.join()) problems.push(`the strip holds ${places.join(', ')}`);
+    // Where it is: after the row's cards, never over one, inside the row and the window
+    const geometry = await page.locator('[data-row="support-player"]').evaluate((row) => {
+      const box = (element) => element.getBoundingClientRect().toJSON();
+      const cards = [...row.querySelectorAll('.gd-game-stack:not([data-puzzle-strip]) button.gd-card')].map(box);
+      return {
+        row: box(row),
+        cards,
+        strip: box(row.querySelector('gd-puzzle-strip')),
+        slots: [...row.querySelectorAll('gd-puzzle-strip .gd-puzzle-slot__face > button')].map((button) => {
+          const at = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+          return { ...box(button), reached: button.contains(hit) || button === hit };
+        }),
+      };
+    });
+    const { row, cards, strip: box, slots } = geometry;
+    const overlaps = (a, b) => a.x < b.right - 1 && b.x < a.right - 1 && a.y < b.bottom - 1 && b.y < a.bottom - 1;
+    if (cards.length !== 14) problems.push(`the support row has ${cards.length} cards, not 14`);
+    if (cards.some((card) => overlaps(card, box))) problems.push('the strip lies over a support card');
+    const inside = (a) =>
+      a.x >= row.x - 1 && a.right <= row.right + 1 && a.y >= row.y - 1 && a.bottom <= row.bottom + 1;
+    if (!inside(box)) problems.push(`the strip ${JSON.stringify(box)} is not inside its row ${JSON.stringify(row)}`);
+    if (box.right > (await page.evaluate(() => innerWidth))) problems.push('the strip runs off the window');
+    if (slots.some((slot) => !slot.reached)) problems.push('a slot in the strip is covered');
+    const last = cards.at(-1);
+    const width = last ? last.right - last.x : 0;
+    // (on the last card's line: half a card's width after it)
+    if (last && box.y < last.bottom - 1) {
+      const gap = box.x - last.right;
+      if (gap < width * 0.4 || gap > width * 0.6 + 5)
+        problems.push(`the strip stands ${Math.round(gap)}px off the last card (${Math.round(width)}px wide)`);
+    } else if (last && box.y < last.y) problems.push('the strip is above the last support card');
+    await seat.chooser('hand3');
+    if ((await page.locator(ui.chooser).getAttribute('data-slot')) !== 'hand3')
+      problems.push("the strip's slot did not open its chooser");
+    await page.keyboard.press('Escape');
+    table.note = `${slots.length} slots ${Math.round(slots[0]?.height ?? 0)}px high beside ${cards.length} cards ${Math.round(last ? last.bottom - last.y : 0)}px high`;
+    // One a discard's: "Additional Cards"
+    await seat.open(await bring(table, 3, 'strip-discard', deck('discard')));
+    const mixed = (await page.locator(`${ui.strip} .gd-puzzle-strip__heading`).textContent())?.trim();
+    if (mixed !== 'Additional Cards') problems.push(`with a discard's slot the strip is headed "${mixed}"`);
+    const place = (await page.locator(`${ui.strip} ${ui.slot('hand8')} .gd-puzzle-slot__place`).textContent())?.trim();
+    if (place !== 'Discard') problems.push(`the discard's slot says "${place}"`);
+    await seat.shot('additional-cards');
   },
 
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */

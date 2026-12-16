@@ -8,7 +8,7 @@ import {
   templateText,
 } from '../../../../core/game/authoring/templates';
 import { AuthorButtonDirective } from '../widgets/author-button.directive';
-import { StepEditor } from './step-editor';
+import { Authoring } from '../../../../core/game/authoring/authoring.service';
 
 /**
  * "Insert a number from the game" beside a message's text (B9): `{…}` opens the list of what the text can quote
@@ -67,13 +67,13 @@ export class TemplateMenuComponent {
   /** The text field it puts the templates into. */
   readonly target = input.required<HTMLTextAreaElement | HTMLInputElement>();
 
-  private readonly editor = inject(StepEditor);
+  private readonly authoring = inject(Authoring);
   protected readonly open = signal(false);
   /** A name chosen that asks for a card or a seat. */
   protected readonly asking = signal<TemplateChoice | null>(null);
   protected readonly seats = TEMPLATE_SEATS;
-  protected readonly choices = computed(() => templateChoices(this.editor.authoring.draft()?.templates));
-  protected readonly cards = computed(() => templateCards(this.editor.authoring.draft()?.draft));
+  protected readonly choices = computed(() => templateChoices(this.authoring.draft()?.templates));
+  protected readonly cards = computed(() => templateCards(this.authoring.draft()?.draft));
 
   protected toggle(): void {
     this.open.set(!this.open());

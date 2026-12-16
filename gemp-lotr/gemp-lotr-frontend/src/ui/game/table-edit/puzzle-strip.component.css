@@ -1,0 +1,48 @@
+/*
+ * The slots strip: a bordered box standing half a card's width off the cards before it in the person's support row,
+ * as high as they are (--gd-card-height, the row's); its heading at its head, its slots under it, as high as the rest
+ * leaves them (the row keeps room for it: stripFit).
+ */
+
+:host {
+  --gd-strip-row: var(--gd-card-height, 120px);
+  --gd-strip-heading: 13px;
+  --gd-strip-pad: 4px;
+  display: block;
+  margin-left: round(down, calc(var(--gd-strip-row) * 350 / 490 / 2), 1px);
+  pointer-events: auto;
+}
+
+.gd-puzzle-strip {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: var(--gd-strip-row);
+  padding: 2px var(--gd-strip-pad) var(--gd-strip-pad);
+  border: 1px solid var(--theme-game-edit-menu-edge);
+  border-radius: 6px;
+  background: var(--theme-game-edit-menu-bg);
+  box-shadow: var(--theme-game-edit-menu-shadow);
+}
+
+/* One line; it never widens the box (the slots decide its width), and a box too narrow for it ends it in an ellipsis */
+.gd-puzzle-strip__heading {
+  width: 0;
+  min-width: 100%;
+  height: var(--gd-strip-heading);
+  margin: 0 0 2px;
+  overflow: hidden;
+  color: var(--theme-game-edit-menu-muted);
+  font: bold 11px / var(--gd-strip-heading) var(--theme-game-edit-font);
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The slots, as high as the box leaves them: the row's cards less its edge, its padding and its heading */
+.gd-puzzle-strip__slots {
+  --gd-card-height: max(24px, calc(var(--gd-strip-row) - var(--gd-strip-heading) - var(--gd-strip-pad) - 6px));
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+}
