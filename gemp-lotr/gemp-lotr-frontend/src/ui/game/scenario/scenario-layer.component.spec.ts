@@ -893,6 +893,8 @@ describe('ScenarioLayerComponent', () => {
 
     it('points at Submit while it says to press it: right under it with an arrow, else by a line', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      // (no window open to begin with)
+      page.querySelector('dialog')?.remove();
       const bar = document.createElement('gd-puzzle-bar');
       bar.innerHTML = '<button data-puzzle-bar="submit" data-box="1150,10,50,20"></button>';
       page.querySelector('.gd-scenario-menu')?.append(bar);
@@ -909,6 +911,17 @@ describe('ScenarioLayerComponent', () => {
       vi.advanceTimersByTime(260);
       fixture.detectChanges();
       expect(arrow()).toBeNull();
+      expect(el.querySelectorAll('svg.gd-scenario-parked__pointer line')).toHaveLength(1);
+      // (not across a window that is open)
+      const open = document.createElement('dialog');
+      open.setAttribute('open', '');
+      page.append(open);
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(el.querySelector('svg.gd-scenario-parked__pointer')).toBeNull();
+      open.remove();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
       expect(el.querySelectorAll('svg.gd-scenario-parked__pointer line')).toHaveLength(1);
       // Folded, it points at nothing
       guide.parkedFolded.set(true);

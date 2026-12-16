@@ -168,7 +168,7 @@ const px = (value: number) => `${Math.round(value)}px`;
  * PARKED_MS; and lets clicks through all but its head, its links and its card names, so that a card that comes under
  * it can still be clicked. With the Submit line, unfolded, it points at the menu's Submit (`ui:menu:submit`): right
  * under it, by `.gd-scenario-parked__arrow` (`data-edge=top`), where that lies over nothing; from anywhere else by
- * `svg.gd-scenario-parked__pointer`'s line.
+ * `svg.gd-scenario-parked__pointer`'s line, unless a window is open (which the line would cross).
  *
  * The last message of the opening, read while the slots are being filled, says the Submit line too
  * (`.gd-scenario-bubble__submit`, after its words: ScenarioGuide.briefingFoot).
@@ -794,7 +794,9 @@ export class ScenarioLayerComponent {
       keepClear,
     });
     const place = { left: Math.round(placed.left), top: Math.round(placed.top) };
-    const pointer: Pointer = target
+    // (a line would cross whatever window is open: only the arrow, right under Submit, points at it then)
+    const windowOpen = this.document.querySelector('dialog[open]') !== null;
+    const pointed: Pointer = target
       ? pointerFor(
           { ...place, ...size },
           [target],
@@ -802,6 +804,7 @@ export class ScenarioLayerComponent {
           arrowReach(viewWidth, viewHeight),
         )
       : { kind: 'none' };
+    const pointer: Pointer = pointed.kind === 'lines' && windowOpen ? { kind: 'none' } : pointed;
     const next: Parked = { place, away: false, pointer };
     if (JSON.stringify(next) !== JSON.stringify(was)) this.parkedAt.set(next);
   }
