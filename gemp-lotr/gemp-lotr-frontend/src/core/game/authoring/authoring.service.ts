@@ -56,7 +56,10 @@ export interface StepTabHooks {
   carry?(): void;
 }
 
-/** A message of a step, as the Step tab and the guide know it: the step (from 1), which of a block's (from 1; 0 none), which message (from 0). */
+/**
+ * A message of a step, as the Step tab and the guide know it: the step (from 1), which of a block's (from 1; 0 none),
+ * which message (from 0). Step 0 is the scenario's opening (its briefing).
+ */
 export interface MessageAt {
   step: number;
   sub: number;
@@ -199,6 +202,14 @@ export class Authoring {
     });
     effect(() => {
       if (this.active()) untracked(() => this.start());
+    });
+    // The scenario's opening sent afresh (its author changed it): the message they are working on in it is put up again
+    effect(() => {
+      const briefing = this.guide.briefing();
+      untracked(() => {
+        const at = this.focusMessage();
+        if (briefing && at?.step === 0 && this.active()) this.guide.preview(0, 0, at.index);
+      });
     });
     // The game has sent something: where it stands may have changed
     effect(() => {
@@ -781,8 +792,16 @@ export class Authoring {
 
   /** Where a message's bubble sits, tried on the screen at once if that message of that step is up (legacy tryOnScreen). */
   tryPlace(at: MessageAt, place: TriedPlace): boolean {
+    // (step 0: the scenario's opening)
+    if (at.step === 0) return this.guide.briefingUp() && this.guide.tryPlace(at.index, place);
     const shown = this.guide.step();
-    return shown !== null && shown.step === at.step && shown.sub === at.sub && this.guide.tryPlace(at.index, place);
+    return (
+      !this.guide.briefingUp() &&
+      shown !== null &&
+      shown.step === at.step &&
+      shown.sub === at.sub &&
+      this.guide.tryPlace(at.index, place)
+    );
   }
 
   /** A step put on the screen: the message the author was working on in it is put up (legacy stepShown). */

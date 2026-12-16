@@ -2,11 +2,11 @@ import { afterRenderEffect, Component, computed, ElementRef, inject, input, sign
 import { valueAt, WorkMessage } from '../../../../core/game/authoring/step-model';
 import { AuthorButtonDirective } from '../widgets/author-button.directive';
 import { MessageCardComponent } from './message-card.component';
-import { StepEditor } from './step-editor';
+import { MessageHost } from './message-host';
 
 /**
  * A step's messages, a card each, and "+ Message" after them: its own messages, or the ones that close the scenario
- * (`closing`). A message put in (Insert, + Message) is empty, and goes to the server with what is written in it; its
+ * (`closing`); or, where the MessageHost is the scenario's opening, the opening's messages. A message put in (Insert, + Message) is empty, and goes to the server with what is written in it; its
  * text has the focus.
  *
  * DOM contract: `gd-author-messages` holding `.gd-author-messages` (`data-closing`) with a `gd-author-message` per
@@ -27,7 +27,12 @@ import { StepEditor } from './step-editor';
           (inserted)="insert($index)"
         />
       }
-      <button gdAuthorButton="primary" data-act="add-message" title="Another message on this step" (click)="insert(-1)">
+      <button
+        gdAuthorButton="primary"
+        data-act="add-message"
+        [title]="editor.of === 'opening' ? 'Another message, read after these' : 'Another message on this step'"
+        (click)="insert(-1)"
+      >
         + Message
       </button>
     </div>
@@ -38,7 +43,7 @@ export class MessageListComponent {
   readonly path = input.required<string>();
   readonly closing = input(false);
 
-  protected readonly editor = inject(StepEditor);
+  protected readonly editor = inject(MessageHost);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** A message just put in, whose text is to have the focus once it is on the page. */
   private readonly focusDue = signal<number | null>(null);
