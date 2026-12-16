@@ -500,4 +500,86 @@ public class ScenarioShelfTest {
         assertEquals("id: \"two\"\ntitle: \"T\"", ScenarioShelf.retitle("id: one\ntitle: S", "two", "T"));
         assertNull(ScenarioShelf.retitle("{ }", "two", "T"));
     }
+
+    /* ------------------------------------------------------------------ a player's own campaigns */
+
+    @SuppressWarnings("unchecked")
+    private static List<String> scenariosOf(Map<String, Object> campaign) {
+        return ((List<Map<String, Object>>) campaign.get("scenarios")).stream().map(json -> (String) json.get("id")).toList();
+    }
+
+    @Test
+    public void APlayerMakesAndOrdersACampaignOfTheirOwnScenarios() throws Exception {
+        for (String id : List.of("one", "two", "three"))
+            write(own("ketura"), "puzzles/" + id + ".hjson", working(id, "Puzzle " + id).replace("title: Puzzle " + id, "title: Puzzle " + id + "\n\tkind: puzzle"));
+        write(own("ketura"), "tutorials/lesson.hjson", working("lesson", "Lesson"));
+        write(own("someone"), "theirs.hjson", working("theirs", "Theirs"));
+
+        shelf.createCampaign("ketura", "Decipher Puzzles");
+        shelf.createCampaign("ketura", "Decipher Puzzles");
+        List<Map<String, Object>> campaigns = shelf.campaigns("ketura");
+        assertEquals(List.of("decipher-puzzles", "decipher-puzzles-2"), campaigns.stream().map(json -> json.get("id")).toList());
+        assertEquals(List.of(10, 20), campaigns.stream().map(json -> json.get("order")).toList());
+        assertTrue(new File(own("ketura"), "campaigns/decipher-puzzles.hjson").isFile());
+
+        shelf.addToCampaign("ketura", "decipher-puzzles", "ketura/two");
+        shelf.addToCampaign("ketura", "decipher-puzzles", "ketura/one");
+        shelf.addToCampaign("ketura", "decipher-puzzles", "ketura/three");
+        shelf.moveInCampaign("ketura", "decipher-puzzles", "ketura/one", -1);
+        Map<String, Object> decipher = shelf.campaigns("ketura").getFirst();
+        assertEquals(List.of("ketura/one", "ketura/two", "ketura/three"), scenariosOf(decipher));
+        assertEquals("puzzle", decipher.get("kind"));
+        //(as the file says it, for the Play list and the next scenario offered at the end of one)
+        assertEquals("ketura/two", ((Map<String, Object>) library.campaignInfo("ketura/one", "ketura", false).get("next")).get("id"));
+        assertEquals(10, library.campaignInfo("ketura/one", "ketura", false).get("order"));
+        assertEquals("""
+                {
+                	id: decipher-puzzles
+                	title: "Decipher Puzzles"
+                	order: 10
+                	scenarios: [
+                		one
+                		two
+                		three
+                	]
+                }
+                """, read(own("ketura"), "campaigns/decipher-puzzles.hjson"));
+
+        refused(() -> shelf.addToCampaign("ketura", "decipher-puzzles", "ketura/lesson"), "A campaign holds scenarios of one kind");
+        refused(() -> shelf.addToCampaign("ketura", "decipher-puzzles", "someone/theirs"), "You have no scenario called");
+        refused(() -> shelf.addToCampaign("someone", "decipher-puzzles", "ketura/one"), "You have no campaign called");
+
+        //A scenario is in one campaign: put in another, it leaves the first
+        shelf.addToCampaign("ketura", "decipher-puzzles-2", "ketura/three");
+        assertEquals(List.of("ketura/one", "ketura/two"), scenariosOf(shelf.campaigns("ketura").getFirst()));
+        shelf.removeFromCampaign("ketura", "decipher-puzzles", "ketura/two");
+        assertNull(library.campaignOf("ketura/two"));
+
+        shelf.renameCampaign("ketura", "decipher-puzzles-2", "Later");
+        shelf.moveCampaign("ketura", "decipher-puzzles-2", -1);
+        campaigns = shelf.campaigns("ketura");
+        assertEquals(List.of("Later", "Decipher Puzzles"), campaigns.stream().map(json -> json.get("title")).toList());
+        //(My Scenarios lists the campaigns in that order too)
+        assertEquals(List.of("ketura/three", "ketura/one", "ketura/two"),
+                shelf.mine("ketura").stream().filter(json -> "puzzle".equals(json.get("kind"))).map(json -> json.get("fullId")).toList());
+
+        shelf.deleteCampaign("ketura", "decipher-puzzles-2");
+        assertEquals(1, shelf.campaigns("ketura").size());
+        assertNull(library.campaignOf("ketura/three"));
+        assertTrue("The scenarios stay", library.get("ketura/three").playable());
+    }
+
+    @Test
+    public void ACampaignFileKeepsWhatItSaysWhenWrittenAgain() throws Exception {
+        write(own("ketura"), "lesson.hjson", working("lesson", "Lesson"));
+        write(own("ketura"), "campaigns/old name.hjson", "{\n id: mine\n title: Mine\n order: 5\n summary: About it\n unlock: { after: 1 }\n scenarios: [ ]\n}");
+        shelf.addToCampaign("ketura", "mine", "ketura/lesson");
+        String text = read(own("ketura"), "campaigns/old name.hjson");
+        assertTrue(text, text.contains("summary: \"About it\""));
+        assertTrue(text, text.contains("unlock: {\"after\":1}"));
+        ScenarioCampaign campaign = ScenarioCampaign.parse(text, "ketura");
+        assertEquals(List.of("ketura/lesson"), campaign.scenarios());
+        assertEquals(5, campaign.order());
+        assertEquals("About it", campaign.summary());
+    }
 }

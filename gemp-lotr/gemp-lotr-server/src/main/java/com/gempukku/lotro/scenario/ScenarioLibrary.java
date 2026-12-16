@@ -392,7 +392,7 @@ public class ScenarioLibrary implements Cached {
     }
 
     /**
-     * @return Where a scenario stands in its campaign, for a client: {id, title, position, count, next: {id, title}}.
+     * @return Where a scenario stands in its campaign, for a client: {id, title, order, position, count, next: {id, title}}.
      * next is the scenario after it that this player can start, or null if there is none.  Null altogether if the
      * scenario is part of no campaign.
      */
@@ -405,6 +405,7 @@ public class ScenarioLibrary implements Cached {
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("id", campaign.id());
         info.put("title", campaign.title());
+        info.put("order", campaign.order());
         info.put("position", position + 1);
         info.put("count", campaign.scenarios().size());
         Map<String, Object> next = null;
@@ -852,6 +853,43 @@ public class ScenarioLibrary implements Cached {
         _synced = listing(_shippedFolder) + "|" + listing(_canonicalFolder);
     }
 
+    /**
+     * My Scenarios: writes one of a player's own campaigns, in place of its file if it has one (else as
+     * campaigns/&lt;id&gt;.hjson), and reads the folders again.  A player's campaign files are not archived: they hold
+     * no scenario, only the order of some.
+     */
+    public void saveCampaign(ScenarioCampaign campaign) throws IOException {
+        if (campaign.owner() == null)
+            throw new IOException("Only a player's own campaigns are written here");
+        String name = campaign.file() != null ? campaign.file() : campaign.fileId() + ".hjson";
+        File file = campaignFile(campaign.owner(), name);
+        synchronized (this) {
+            Files.createDirectories(file.getParentFile().toPath());
+            Files.writeString(file.toPath(), campaign.toHjson(), StandardCharsets.UTF_8);
+        }
+        reload(null);
+    }
+
+    /** My Scenarios: deletes one of a player's own campaigns (its scenarios stay as they are). */
+    public void deleteCampaign(ScenarioCampaign campaign) throws IOException {
+        if (campaign.owner() == null || campaign.file() == null)
+            throw new IOException("Only a player's own campaigns are deleted here");
+        File file = campaignFile(campaign.owner(), campaign.file());
+        synchronized (this) {
+            Files.deleteIfExists(file.toPath());
+            prune(campaign.owner(), file);
+        }
+        reload(null);
+    }
+
+    private File campaignFile(String owner, String name) throws IOException {
+        if (_userFolder == null)
+            throw new IOException("This server keeps no scenarios but its own (scenarios.user.path is not set)");
+        if (!owner.matches(NAME) || owner.contains("..") || !name.matches(NAME) || name.contains("..") || !name.endsWith(".hjson"))
+            throw new IOException("'" + owner + "/campaigns/" + name + "' is not somewhere a campaign can be kept");
+        return new File(new File(new File(new File(_userFolder, "users"), owner), "campaigns"), name);
+    }
+
     /** Whether there is a file where a scenario would be saved. */
     public synchronized boolean exists(String owner, String path) {
         try {
@@ -1291,7 +1329,7 @@ public class ScenarioLibrary implements Cached {
             return;
         for (File file : files) {
             try {
-                campaigns.add(ScenarioCampaign.parse(Files.readString(file.toPath(), StandardCharsets.UTF_8), owner));
+                campaigns.add(ScenarioCampaign.parse(Files.readString(file.toPath(), StandardCharsets.UTF_8), owner).withFile(file.getName()));
             } catch (ScenarioFormatException | IOException | RuntimeException exp) {
                 LOG.warn("Campaign " + (owner == null ? "" : owner + "/") + file.getName() + " cannot be read: " + exp.getMessage());
             }

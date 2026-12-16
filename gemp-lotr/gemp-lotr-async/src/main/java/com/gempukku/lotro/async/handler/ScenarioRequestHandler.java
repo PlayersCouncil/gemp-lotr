@@ -36,7 +36,7 @@ import java.util.Map;
  * may write scenarios, {@code mayAuthor: true}, {@code mayPublish} (whether they may put one among the game's own) and
  * {@code authoring: {gameId, id, title, over, test}|null}, the draft they have open):
  * {@code {scenarios:[{id, kind, title, summary, author, tags, version, canonical, verified, path, owner, mine,
- * campaign:{id, title, position, count, next:{id, title}|null}|null,
+ * checked, campaign:{id, title, order, position, count, next:{id, title}|null}|null,
  * progress:{status, attempts, version, firstCompleted, lastPlayed, bestScore}|null}], current:{gameId, id}|null}}.
  * {@code campaign} is the campaign the scenario is part of: a game of it ends by offering {@code next}.
  * {@code progress.status} is "started" or "complete" ("visited" for a sandbox, which is never complete).
@@ -62,11 +62,16 @@ import java.util.Map;
  * headless run: {@code {files:[{path, owner, id, playable, verified, checked, errors, warnings, report}]}}.
  * <p>
  * My Scenarios (see {@link ScenarioShelf}), for any player who may write scenarios:<br>
- * GET /scenarios/mine - {@code {scenarios:[...], limit, authoring}}: the player's own, as ScenarioShelf.mine gives
- * them, how many they may keep, and the draft they have open in the authoring tool (as in GET /scenarios).<br>
+ * GET /scenarios/mine - {@code {scenarios:[...], campaigns:[...], limit, authoring}}: the player's own, as
+ * ScenarioShelf.mine gives them, their campaigns (ScenarioShelf.campaigns), how many scenarios they may keep, and the
+ * draft they have open in the authoring tool (as in GET /scenarios).<br>
  * GET /scenarios/public - {@code {scenarios:[...]}}: the public scenarios they may take a copy of.<br>
  * POST /scenarios/mine/copy (path), mine/copyPublic (id), mine/delete (path), mine/submit (path).  Copies answer
- * {@code {ok, id, path}}: the copy's id (to open it by) and file.
+ * {@code {ok, id, path}}: the copy's id (to open it by) and file.<br>
+ * POST /scenarios/mine/campaign (op, campaign: the campaign's own id, id: a scenario's full id, title) - the player's
+ * own campaigns: op=create (title), rename (campaign, title), delete (campaign), add (campaign, id: put at its end,
+ * and out of any other of theirs), remove (campaign, id), up / down (campaign, and id to move a scenario within it;
+ * without id, the campaign among theirs).  {@code {ok}}.
  * <p>
  * Scenario Admin, for admins:<br>
  * GET /scenarios/admin - {@code {public, conflicts, submissions, archive, archived, hasArchive, authoring}}
@@ -184,7 +189,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             json.put("path", entry.path());
             json.put("owner", entry.owner());
             json.put("mine", entry.owner() != null && entry.owner().equals(player.getName()));
-            //The campaign it is part of, if any: {id, title, position, count, next}
+            //The campaign it is part of, if any: {id, title, order, position, count, next}
             json.put("campaign", _scenarios.campaignInfo(entry.id(), player.getName(), player.hasType(Player.Type.ADMIN)));
             DBDefs.ScenarioProgress played = progress.get(entry.id());
             if (played == null) {
@@ -406,6 +411,28 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
         return !player.hasType(Player.Type.BOT);
     }
 
+    /** POST /scenarios/mine/campaign: one change to one of the player's own campaigns (see the class's description). */
+    private void campaign(String name, HttpPostRequestDecoder form) throws Exception {
+        String campaign = getFormParameterSafely(form, "campaign");
+        String scenario = getFormParameterSafely(form, "id");
+        String op = getFormParameterSafely(form, "op");
+        switch (op == null ? "" : op) {
+            case "create" -> _shelf.createCampaign(name, getFormParameterSafely(form, "title"));
+            case "rename" -> _shelf.renameCampaign(name, campaign, getFormParameterSafely(form, "title"));
+            case "delete" -> _shelf.deleteCampaign(name, campaign);
+            case "add" -> _shelf.addToCampaign(name, campaign, scenario);
+            case "remove" -> _shelf.removeFromCampaign(name, campaign, scenario);
+            case "up", "down" -> {
+                int by = op.equals("up") ? -1 : 1;
+                if (scenario == null)
+                    _shelf.moveCampaign(name, campaign, by);
+                else
+                    _shelf.moveInCampaign(name, campaign, scenario, by);
+            }
+            default -> throw new HttpProcessingException(400);
+        }
+    }
+
     private void mine(String what, HttpRequest request, ResponseWriter responseWriter) throws Exception {
         //Not on behalf of anybody else: a player's scenarios are their own
         Player player = getResourceOwnerSafely(request);
@@ -419,6 +446,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
                 switch (what) {
                     case "mine" -> {
                         result.put("scenarios", _shelf.mine(name));
+                        result.put("campaigns", _shelf.campaigns(name));
                         result.put("limit", ScenarioLibrary.MAX_OWN);
                         result.put("ownFolder", _scenarios.hasUserFolder());
                         result.put("authoring", _authoring.currentForHall(player));
@@ -446,6 +474,7 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
                     case "mine/copy" -> copied(result, _shelf.copy(name, path));
                     case "mine/copyPublic" -> copied(result, _shelf.copyPublic(name, getFormParameterSafely(form, "id"), admin));
                     case "mine/delete" -> _shelf.delete(name, path);
+                    case "mine/campaign" -> campaign(name, form);
                     case "mine/submit" -> {
                         //(submitting closes a draft of it that is open in the authoring tool: not one with changes in it)
                         if (path != null && _authoring.unsavedOn(name, path))
