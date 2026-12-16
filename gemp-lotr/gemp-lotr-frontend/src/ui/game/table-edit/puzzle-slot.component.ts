@@ -4,7 +4,7 @@ import { CardView } from '../../../core/cards/card-view';
 import { CardViews } from '../../../core/cards/card-views.service';
 import { ScenarioGuide } from '../../../core/game/scenario/scenario-guide.service';
 import { AuthorBackend } from '../../../core/game/table-edit/author-backend';
-import { FilledSlot } from '../../../core/game/table-edit/puzzle-backend';
+import { FilledSlot, PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
 import { comesText, slotLabel, slotPlace } from '../../../core/game/table-edit/puzzle-slots';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { CardComponent } from '../../shared/card/card.component';
@@ -42,6 +42,11 @@ export class PressSlot extends CardActions {
  *
  * On the author's table (level `author`) a slot the game in hand has no card in is drawn the same way, and pressing it
  * opens the slot's form in the Board tab (AuthorBackend.showSlot).
+ *
+ * Watched (a spectator of a held puzzle: PuzzleBackend.watching) it is the same slot, read-only: `.gd-puzzle-slot` has
+ * `data-watched`; empty, its face is `span.gd-open-spot.gd-puzzle-slot__open[data-watched]` (`role=img`, `aria-label`
+ * "Empty: …"), a still, dashed outline with no + and no glow, waiting on the solver; filled, the card shows (its zoom
+ * and information as anywhere), and pressing it does nothing.
  */
 @Component({
   selector: 'gd-puzzle-slot',
@@ -58,6 +63,7 @@ export class PressSlot extends CardActions {
       [attr.data-filled]="filled.card ? '' : null"
       [attr.data-shape]="site() ? 'site' : null"
       [attr.data-place]="place() ? '' : null"
+      [attr.data-watched]="watching() ? '' : null"
     >
       <div class="gd-puzzle-slot__face">
         @if (view(); as card) {
@@ -68,6 +74,19 @@ export class PressSlot extends CardActions {
             [attr.aria-expanded]="open()"
             [title]="label() + ': ' + filled.card?.name"
           ></button>
+        } @else if (watching()) {
+          <span
+            class="gd-open-spot gd-puzzle-slot__open"
+            data-watched
+            role="img"
+            [attr.data-shape]="site() ? 'site' : null"
+            [attr.aria-label]="'Empty: ' + label()"
+            [title]="'Not chosen yet: ' + label()"
+          >
+            @if (site() && filled.slot.siteNumber !== null) {
+              <span class="gd-open-spot__number" aria-hidden="true">{{ filled.slot.siteNumber }}</span>
+            }
+          </span>
         } @else {
           <button
             type="button"
@@ -122,12 +141,17 @@ export class PuzzleSlotComponent {
   protected readonly open = computed(() => this.popups.chooser()?.slot === this.slot().slot.id);
 
   private readonly author = inject(AuthorBackend, { optional: true });
+  private readonly puzzle = inject(PuzzleBackend, { optional: true });
+  /** A spectator's slot: drawn, never pressed. */
+  protected readonly watching = computed(() => this.puzzle?.watching() ?? false);
 
   constructor() {
     inject(PressSlot).pressed = () => this.press();
   }
 
   protected press(): void {
+    // (only the solver fills the slots)
+    if (this.watching()) return;
     // (held off while the scenario's briefing is read, as the decision is while messages are)
     if (this.guide?.tableFree() === false) return;
     // (the author's table: an open slot is the puzzle's own, and pressing it opens its form in the Board tab)

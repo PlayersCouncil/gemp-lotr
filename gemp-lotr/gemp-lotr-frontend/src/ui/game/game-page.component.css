@@ -4,7 +4,8 @@
  * - columns: the adventure path (150px in a 1px border), the game state (145px), the table (the rest), 3px apart
  *   (the legacy 5px between boxes, less their borders);
  * - the table's rows share the height in the legacy proportions (--u is one share);
- * - the tab box is as high as the hand's row (at least 175px; a spectator has no hand: 200px).
+ * - the tab box is as high as the hand's row (at least 175px; a spectator has no hand: 200px, unless they watch a held
+ *   puzzle, whose hand slots are in the hand's row as the solver has them).
  */
 
 :host {
@@ -86,7 +87,7 @@
   --gd-zoom-shift: 8px;
 }
 
-:host([data-spectator]) {
+:host([data-spectator]:not([data-watching])) {
   --u: calc((var(--gd-window-height, 100vh) - 30px) / 42);
   --tabs: 200px;
   --r1: 6;
@@ -263,7 +264,7 @@
   gap: 3px;
 }
 
-:host([data-spectator]) .gd-game__table {
+:host([data-spectator]:not([data-watching])) .gd-game__table {
   grid-template-rows:
     calc(var(--r1) * var(--u) + 2px) calc(var(--r2) * var(--u) + 2px) calc(var(--r3) * var(--u) + 2px)
     calc(var(--r4) * var(--u) + 2px) calc(var(--r5) * var(--u) + 2px);

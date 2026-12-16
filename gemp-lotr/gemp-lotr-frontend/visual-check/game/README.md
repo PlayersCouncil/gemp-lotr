@@ -488,8 +488,11 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   Filled and Submitted, both open again in the game built with the picks, the deck with the chosen card 2nd, and
   looking has ended nothing.
 - **watch**: another player watches puzzle 10 held for its cards (`watching.mjs`, see "Watching a scripted game"):
-  its status in the hall says "Choosing cards"; the player fills both slots and submits, and the spectator is taken
-  along to the game built with them (Parapet and Aldor on its table).
+  its status in the hall says "Choosing cards"; the spectator sees both slots read-only (`.gd-puzzle-slot[data-watched]`,
+  empty ones a quiet outline, pressing one opens nothing), Aldor in the ally slot once the solver picks it, the slot
+  empty again once the solver empties it, and never the solution's words, Submit or Change cards; the player fills
+  both slots and submits, and the spectator is taken along to the game built with them (Parapet and Aldor on its
+  table); Change cards takes the spectator back with the solver to the puzzle held again, its slots empty.
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);

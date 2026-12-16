@@ -76,6 +76,8 @@ export const SUBMIT_LINE = 'Click Submit to check your answer.';
 export const PARKED_HEADER = 'Objective';
 /** Where the folded state of a scenario's parked message is kept for the sitting (the tab's session storage). */
 export const PARKED_FOLDED_KEY = 'gemp-scenario-parked-folded';
+/** What a spectator's folded parked note is kept under (a spectator is told no scenario's id). */
+export const WATCHED_PARKED = 'watched';
 
 /**
  * What stays on the page of a puzzle while the solver is at it, once its opening has been read (`parked`): the
@@ -246,20 +248,36 @@ export class ScenarioGuide implements DecisionGate {
    * draws it out of the way and lets clicks through it), and gives way to everything else that needs the page: the
    * opening read again, a step's own messages, a notice, the end. Not in a tutorial or a sandbox (their steps say what
    * to do as it comes; Briefing reads the opening again), and not in a draft being written (the author has the panel).
-   * Null while there is nothing to show.
+   * A spectator of a puzzle has its opening's last message too (watchedParked), without the Submit line, which is the
+   * solver's. Null while there is nothing to show.
    */
   readonly parked = computed<ParkedNote | null>(() => {
     const info = this.info();
-    if (!this.playing() || info?.kind !== 'puzzle' || info.author) return null;
+    if (!info) return this.watchedParked();
+    if (!this.playing() || info.kind !== 'puzzle' || info.author) return null;
     if (this.end() || this.session.model().ended || this.message() !== null || this.picking()) return null;
     const last = this.briefing()?.messages.at(-1) ?? null;
     const submit = this.choosing() ? SUBMIT_LINE : null;
     if (!last && !submit) return null;
     return { header: last ? (last.header ?? PARKED_HEADER) : null, html: last?.html ?? '', submit };
   });
+  /**
+   * A spectator's parked note: the last message of the puzzle's opening as everybody at the game is told it
+   * (GameModel.opening), while the game goes on. Nothing else of the scenario reaches a spectator.
+   */
+  private readonly watchedParked = computed<ParkedNote | null>(() => {
+    const model = this.session.model();
+    if (!model.spectator || model.ended || this.session.replaying()) return null;
+    const last = model.opening?.messages.at(-1) ?? null;
+    return last ? { header: last.header ?? PARKED_HEADER, html: last.html, submit: null } : null;
+  });
+  /** Whose parked note it is, for its folded state: the scenario's, or a spectator's (WATCHED_PARKED). */
+  private readonly parkedKey = computed(
+    () => this.info()?.id ?? (this.watchedParked() !== null ? WATCHED_PARKED : undefined),
+  );
   /** The parked note is folded to a tab: the solver's choice, kept for the sitting (the tab's session, per scenario). */
   readonly parkedFolded = computed(() => {
-    const id = this.info()?.id;
+    const id = this.parkedKey();
     return id !== undefined && this.foldedParked().includes(id);
   });
   private readonly foldedParked = signal<readonly string[]>(this.readFoldedParked());
@@ -493,7 +511,7 @@ export class ScenarioGuide implements DecisionGate {
 
   /** Folds the parked note to a tab, or unfolds it; remembered for the sitting. */
   foldParked(folded: boolean): void {
-    const id = this.info()?.id;
+    const id = this.parkedKey();
     if (id === undefined) return;
     const others = this.foldedParked().filter((one) => one !== id);
     const now = folded ? [...others, id] : others;

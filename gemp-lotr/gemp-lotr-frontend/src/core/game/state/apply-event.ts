@@ -64,6 +64,16 @@ function skirmishNumbers(shown: SkirmishNumbers, stats: GameStats): SkirmishNumb
 }
 
 /** The page's state after one more event. */
+/**
+ * The player a page looks from: a spectator of a puzzle from the solver's side (the player who is not the scripted
+ * opponent, once its name is known), as the solver sees the table; anybody else as they were.
+ */
+function solverSide(model: GameModel): string | null {
+  const opponent = model.named?.opponent;
+  if (!model.spectator || !opponent || model.participantId !== opponent) return model.participantId;
+  return model.players.find((player) => player !== opponent) ?? model.participantId;
+}
+
 export function applyEvent(model: GameModel, event: GameEvent): GameModel {
   const next = { ...model, eventCount: model.eventCount + 1 };
   switch (event.type) {
@@ -285,6 +295,12 @@ export function applyEvent(model: GameModel, event: GameEvent): GameModel {
           ? next.messages
           : next.messages.map((message) => ({ ...message, text: renameOpponent(named, message.text) }));
         return { ...next, named, messages };
+      }
+      if (event.scenario.type === 'held' || event.scenario.type === 'opening') {
+        // A puzzle's, which a spectator sees from the solver's side, as the solver does: its slots where the solver has
+        // them (solverSide)
+        const shared = event.scenario.type === 'held' ? { held: event.scenario } : { opening: event.scenario };
+        return { ...next, ...shared, participantId: solverSide(next) };
       }
       const scenario = applyScenarioEvent(model.scenario, event.scenario);
       // A game's whole state has its log before the scenario says who it is (a game that played on before the page

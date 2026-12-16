@@ -1,3 +1,4 @@
+import { GameSession } from '../../core/game/session/game-session.service';
 import { CardHover } from '../../core/cards/card-hover.service';
 import { GameSettings } from '../../core/game/settings/game-settings';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -340,6 +341,47 @@ describe('GamePageComponent', () => {
     expect(shown).not.toContain('~Scenario');
     // Nothing else of the scenario: no bubble, menu or panel
     expect(el.querySelector('.gd-scenario-bubble, nav.gd-scenario-menu, .gd-scenario-panel')).toBeNull();
+  });
+
+  it('shows a spectator of a held puzzle its slots where the solver has them, read-only, filled as they are told', async () => {
+    const S = (event: unknown) => `<ge type="S" scenario="${JSON.stringify(event).replace(/"/g, '&quot;')}"/>`;
+    const slots = [
+      { id: 'ally', label: 'a Rohan ally', zone: 'support', seat: 'human' },
+      { id: 'trick', label: 'an event', zone: 'hand', seat: 'human' },
+      { id: 'deep', label: 'a card', zone: 'deck', position: 2, seat: 'human' },
+    ];
+    const { el, fixture, stable, news } = await open(
+      state(
+        '<ge type="P" participantId="carol" allParticipantIds="alice,~Scenario" discardPublic="true"/>' +
+          S({ type: 'names', opponent: '~Scenario', opponentName: 'Puzzle' }) +
+          S({ type: 'opening', messages: [{ header: 'The objective', html: 'Keep them alive' }] }) +
+          S({ type: 'held', additionalCards: 'support', slots, picks: {} }) +
+          STATS,
+      ),
+    );
+    expect(el.hasAttribute('data-spectator')).toBe(true);
+    expect(el.hasAttribute('data-watching')).toBe(true);
+    // (a spectator otherwise watches from the second player's side: of a puzzle, from the solver's)
+    expect(fixture.debugElement.injector.get(GameSession).model().participantId).toBe('alice');
+    const slot = (id: string) => el.querySelector<HTMLElement>(`.gd-puzzle-slot[data-slot="${id}"]`);
+    const rowOf = (id: string) => slot(id)?.closest<HTMLElement>('.gd-game__row')?.dataset['row'];
+    // From the solver's side: their support row and their hand's row, the Additional Cards box in their support row
+    expect(rowOf('ally')).toBe('support-player');
+    expect(rowOf('trick')).toBe('hand');
+    expect(rowOf('deep')).toBe('support-player');
+    expect(el.querySelector('[data-row="support-player"] gd-puzzle-strip')).not.toBeNull();
+    for (const id of ['ally', 'trick', 'deep']) expect(slot(id)?.hasAttribute('data-watched')).toBe(true);
+    expect(el.querySelectorAll('button.gd-open-spot')).toHaveLength(0);
+    expect(el.querySelector('gd-puzzle-bar, nav.gd-scenario-menu, .gd-scenario-bubble, .gd-scenario-panel')).toBeNull();
+
+    // The solver picks: the card shows where the slot was
+    await news(
+      S({ type: 'held', additionalCards: 'support', slots, picks: { ally: { blueprintId: '4_262', name: 'Aldor' } } }),
+    );
+    await stable();
+    expect(slot('ally')?.hasAttribute('data-filled')).toBe(true);
+    expect(slot('ally')?.querySelector('button.gd-card')?.getAttribute('data-blueprint')).toBe('4_262');
+    expect(slot('trick')?.hasAttribute('data-filled')).toBe(false);
   });
 
   it('lists the chat lines and game messages oldest first in the modern theme by default, and stays at the newest', async () => {

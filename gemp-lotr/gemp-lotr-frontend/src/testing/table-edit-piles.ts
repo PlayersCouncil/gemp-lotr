@@ -177,6 +177,6 @@ export function provideOpenPilesTesting(
 ): Provider[] {
   return [
     { provide: OpenPiles, useValue: open },
-    { provide: PuzzleBackend, useValue: { filled } },
+    { provide: PuzzleBackend, useValue: { filled, watching: signal(false) } },
   ];
 }

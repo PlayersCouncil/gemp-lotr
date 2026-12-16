@@ -82,7 +82,8 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
  * (`data-fight="skirmish"`) and assignment (`data-fight="assignment"`), each with `.gd-game__side`
  * (`data-side`: shadow, free-peoples). `data-animating` while an event holds the page (its animation). Cards: see GameCardDirective.
  * Taking the game back (in both layouts): `gd-undo-list`, `gd-undo-request` and `gd-undo-banner` (see ./undo).
- * `data-scenario` (tutorial, puzzle, sandbox) in a scripted game, which draws over the page with `gd-game-scenario`
+ * `data-watching` while a spectator watches a held puzzle, whose slots it is shown (laid out as the solver's table is,
+ * the hand's row with them). `data-scenario` (tutorial, puzzle, sandbox) in a scripted game, which draws over the page with `gd-game-scenario`
  * and `gd-game-scenario-panels`; `data-edit` (edit, play) in one whose table is changed by hand, with `gd-table-edit`
  * (the edit controls; each row that can take a card ends with an open spot then, see GameCardsComponent); a draft's game adds `gd-game-author` (the authoring panel), the page leaving it the room
  * at the window's right (`--gd-page-right` on the document element).
@@ -130,6 +131,7 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
     class: 'gd-game',
     '[attr.data-started]': "model().started ? '' : null",
     '[attr.data-spectator]': "model().spectator ? '' : null",
+    '[attr.data-watching]': "puzzle.watching() ? '' : null",
     '[attr.data-turn]': "table().bottomTurn ? 'bottom' : 'top'",
     '[attr.data-old-stack]': "settings.oldStackVisuals() ? '' : null",
     '[style.--gd-game-fights]': 'fights()',
@@ -200,8 +202,9 @@ export const GAME_AUTO_ZOOM_COOKIE = 'autoZoomInGame';
             [strip]="stripIn('supportPlayer')"
           />
         </section>
-        @if (!model().spectator) {
-          <section class="gd-game__row" data-row="hand" aria-label="Your hand">
+        @if (!model().spectator || puzzle.watching()) {
+          <!-- (a spectator has no hand to see, but sees the hand slots of a held puzzle where the solver has them) -->
+          <section class="gd-game__row" data-row="hand" [attr.aria-label]="model().spectator ? 'Hand' : 'Your hand'">
             <gd-game-cards
               [stacks]="table().hand"
               [spot]="spots()?.hand ?? null"
@@ -330,7 +333,7 @@ export class GamePageComponent {
   });
   /** The site the adventure path's open spot lays, while sites can be laid by hand: the next one not laid. */
   protected readonly siteSpot = computed(() => (this.edit.may('sites') ? nextSite(this.edit.board()) : null));
-  private readonly puzzle = inject(PuzzleBackend);
+  protected readonly puzzle = inject(PuzzleBackend);
   /** The author's table: a puzzle's slots with no card in the game are drawn in their rows while it is edited. */
   private readonly author = inject(AuthorBackend);
   /** A puzzle's slots in each row of the table, while they are being filled (the others: the path, the strip). */
@@ -370,7 +373,9 @@ export class GamePageComponent {
     );
   });
   /** The row the slots strip is drawn in. */
-  private readonly stripRow = computed<TableRow>(() => this.scenario.info()?.additionalCards ?? 'supportPlayer');
+  private readonly stripRow = computed<TableRow>(
+    () => this.scenario.info()?.additionalCards ?? this.puzzle.watchedStripRow() ?? 'supportPlayer',
+  );
 
   /** The slots strip of a row: the strip in the row the puzzle names, none in the others. */
   protected stripIn(row: TableRow): readonly FilledSlot[] {

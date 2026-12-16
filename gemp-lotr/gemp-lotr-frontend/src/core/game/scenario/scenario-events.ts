@@ -248,6 +248,33 @@ export interface ScenarioNames {
   opponentName: string;
 }
 
+/** A card the solver of a held puzzle has put in a slot, as everybody at the game is told it. */
+export interface HeldPick {
+  blueprintId: string;
+  name: string;
+}
+
+/**
+ * A held puzzle as everybody at the game is told it, spectators too (LiveScenario.heldEvent): its slots (where each is
+ * drawn and what it is called; not what it may hold, `pool` and `filter` null), the row of the Additional Cards box,
+ * and the cards the solver has put in the slots so far, by slot id.
+ */
+export interface ScenarioHeld {
+  type: 'held';
+  additionalCards: SlotRow;
+  slots: readonly PuzzleSlot[];
+  picks: Readonly<Record<string, HeldPick>>;
+}
+
+/** A puzzle's opening as everybody at the game is told it (each message's heading and text, nothing else). */
+export interface ScenarioOpening {
+  type: 'opening';
+  messages: readonly { header: string | null; html: string }[];
+}
+
+/** What a scripted game tells everybody at it, spectators too: nothing that is the player's alone. */
+export type ScenarioShared = ScenarioNames | ScenarioHeld | ScenarioOpening;
+
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json =>
@@ -479,8 +506,23 @@ export function messagePlace(messages: readonly ScenarioMessage[], message: Scen
   return at < 0 ? -1 : (message.index ?? at);
 }
 
+function held(value: Json): ScenarioHeld {
+  const picks: Record<string, HeldPick> = {};
+  const given = isObject(value['picks']) ? value['picks'] : {};
+  for (const [slot, card] of Object.entries(given)) {
+    const blueprintId = isObject(card) ? string(card['blueprintId']) : null;
+    if (blueprintId) picks[slot] = { blueprintId, name: (isObject(card) ? string(card['name']) : null) ?? blueprintId };
+  }
+  return {
+    type: 'held',
+    additionalCards: readStripRow(value['additionalCards']),
+    slots: readPuzzleSlots(value['slots']),
+    picks,
+  };
+}
+
 /** A scenario event from its JSON; null for anything that isn't one (unreadable, or of a kind the page doesn't know). */
-export function parseScenarioEvent(json: string): ScenarioEvent | ScenarioNames | null {
+export function parseScenarioEvent(json: string): ScenarioEvent | ScenarioShared | null {
   let value: unknown;
   try {
     value = parseJson(json);
@@ -504,6 +546,16 @@ export function parseScenarioEvent(json: string): ScenarioEvent | ScenarioNames 
       const opponentName = string(value['opponentName']);
       return opponent && opponentName ? { type: 'names', opponent, opponentName } : null;
     }
+    case 'held':
+      return held(value);
+    case 'opening':
+      return {
+        type: 'opening',
+        messages: listOf(value['messages']).flatMap((item: unknown) => {
+          if (!isObject(item)) return [];
+          return [{ header: string(item['header']), html: html(item['html']) ?? '' }];
+        }),
+      };
     default:
       return null;
   }

@@ -8,27 +8,40 @@ import { containing } from '../../../testing/matchers';
 import { parseJson } from '../../api/json';
 import { ApiError } from '../../api/api-error';
 import { provideGempHttp } from '../../api/gemp-interceptors';
+import { emptyGame, GameModel } from '../state/game-model';
+import { PageLifetime } from '../../platform/page-lifetime.service';
 import { ScenarioGuide } from '../scenario/scenario-guide.service';
+import { GameSession } from '../session/game-session.service';
+import { parseScenarioEvent, ScenarioHeld } from '../scenario/scenario-events';
 import { readPuzzleSlots } from './puzzle-slots';
 import { EditBoard } from './edit-board';
-import { NO_VERDICT, NOT_A_SANDBOX, PuzzleBackend, readVerdict, SlotVerdict } from './puzzle-backend';
+import { NO_VERDICT, NOT_A_SANDBOX, PuzzleBackend, readVerdict, SlotVerdict, WATCHED } from './puzzle-backend';
 
 const PICKS = '/gemp-lotr-server/scenarios/picks';
 
 describe('PuzzleBackend', () => {
   let puzzle: PuzzleBackend;
   let backend: HttpTestingController;
-  const info = signal<{ id: string; mode: 'edit' | 'play'; slots: ReturnType<typeof readPuzzleSlots> } | null>(null);
+  const info = signal<{
+    id: string;
+    mode: 'edit' | 'play';
+    level?: 'puzzle';
+    slots: ReturnType<typeof readPuzzleSlots>;
+  } | null>(null);
+  const model = signal<GameModel>(emptyGame());
 
   const answer = (slot: string, verdict: SlotVerdict) => ({ ok: verdict.fits, picks: { [slot]: verdict } });
 
   beforeEach(() => {
     info.set({ id: 'GamePlayer3/check-p10', mode: 'edit', slots: readPuzzleSlots(PUZZLE_SLOTS) });
+    model.set(emptyGame());
     TestBed.configureTestingModule({
       providers: [
         provideGempHttp(),
         provideHttpClientTesting(),
+        PageLifetime,
         { provide: ScenarioGuide, useValue: { info } },
+        { provide: GameSession, useValue: { model, openGame: '12' } },
         PuzzleBackend,
       ],
     });
@@ -181,6 +194,82 @@ describe('PuzzleBackend', () => {
     const blank = firstValueFrom(puzzle.verdict('ally', '1_2'));
     backend.expectOne(PICKS).flush({});
     expect(await blank).toEqual({ fits: false, why: NO_VERDICT, name: null });
+  });
+  it("tells the server the picks so far as they change, a slot emptied too, while the solver fills a held puzzle's slots", () => {
+    info.set({ id: 'GamePlayer3/check-p10', mode: 'edit', level: 'puzzle', slots: readPuzzleSlots(PUZZLE_SLOTS) });
+    TestBed.tick();
+    const told = () => {
+      const sent = backend.expectOne((r) => r.url === '/gemp-lotr-server/scenarios/held' && r.method === 'POST');
+      sent.flush({ ok: true });
+      return [sentForm(sent.request).get('gameId'), parseJson(sentForm(sent.request).get('picks') ?? '')];
+    };
+    expect(told()).toEqual(['12', {}]);
+    puzzle.picks.set({ ally: { blueprintId: '4_262', name: 'Aldor' } });
+    TestBed.tick();
+    expect(told()).toEqual(['12', { ally: '4_262' }]);
+    // Emptied (on the page alone, asking nobody whether it fits): told too
+    puzzle.apply('12', [{ op: 'pick', slot: 'ally', blueprint: null }]).subscribe();
+    TestBed.tick();
+    expect(told()).toEqual(['12', {}]);
+    // In play the slots are not being filled: nothing is told
+    info.set({ id: 'GamePlayer3/check-p10', mode: 'play', level: 'puzzle', slots: readPuzzleSlots(PUZZLE_SLOTS) });
+    puzzle.picks.set({ ally: { blueprintId: '4_262', name: 'Aldor' } });
+    TestBed.tick();
+    backend.expectNone('/gemp-lotr-server/scenarios/held');
+  });
+
+  describe('watched (a spectator of a held puzzle)', () => {
+    const held = (picks: Record<string, unknown>) =>
+      parseScenarioEvent(
+        JSON.stringify({
+          type: 'held',
+          additionalCards: 'minions',
+          slots: [
+            { id: 'condition', label: 'a Rohan condition', zone: 'support', seat: 'human' },
+            { id: 'ally', label: 'a Rohan ally', zone: 'support', seat: 'human' },
+          ],
+          picks,
+        }),
+      ) as ScenarioHeld;
+
+    beforeEach(() => {
+      info.set(null);
+      model.set({ ...emptyGame(), spectator: true, held: held({}) });
+    });
+
+    it('draws the slots as everybody is told them, filled as the solver fills them, in edit mode with no tools', async () => {
+      expect(puzzle.watching()).toBe(true);
+      expect(puzzle.claim()).toEqual({ mode: 'edit', tools: [] });
+      expect(puzzle.watchedStripRow()).toBe('minions');
+      expect(puzzle.filled().map((filled) => [filled.slot.id, filled.card])).toEqual([
+        ['condition', null],
+        ['ally', null],
+      ]);
+      // (what a slot may hold is not told: its search is the solver's)
+      expect(puzzle.slots().map((slot) => [slot.pool, slot.filter, slot.bound])).toEqual([
+        [null, null, ''],
+        [null, null, ''],
+      ]);
+      model.update((now) => ({ ...now, held: held({ ally: { blueprintId: '4_262', name: 'Aldor' } }) }));
+      expect(puzzle.filled().map((filled) => filled.card)).toEqual([null, { blueprintId: '4_262', name: 'Aldor' }]);
+      expect(await firstValueFrom(puzzle.state())).toEqual(containing({ mode: 'edit', level: 'puzzle' }));
+    });
+
+    it('takes no pick and tells the server nothing', () => {
+      let refusal: ApiError | null = null;
+      puzzle
+        .apply('12', [{ op: 'pick', slot: 'ally', blueprint: '4_262' }])
+        .subscribe({ error: (error: unknown) => (refusal = ApiError.from(error)) });
+      expect(refusal!.said).toBe(WATCHED);
+      TestBed.tick();
+      backend.expectNone(() => true);
+    });
+
+    it("is the player's own page's no more once the scenario's info is the page's (the solver's)", () => {
+      model.set({ ...emptyGame(), spectator: false, held: held({}) });
+      expect(puzzle.watching()).toBe(false);
+      expect(puzzle.claim()).toBeNull();
+    });
   });
 });
 

@@ -1,12 +1,14 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { catchError, defer, map, Observable, of, shareReplay, throwError } from 'rxjs';
 import { ApiError } from '../../api/api-error';
 import { GempHttp } from '../../api/gemp-http.service';
+import { PageLifetime } from '../../platform/page-lifetime.service';
 import { ScenarioGuide } from '../scenario/scenario-guide.service';
+import { GameSession } from '../session/game-session.service';
 import { EditBoard, readEditBoard } from './edit-board';
 import { EditOp } from './edit-ops';
-import { emptySlots, PuzzleSlot } from './puzzle-slots';
-import { TableEditBackend } from './table-edit-backend';
+import { emptySlots, PuzzleSlot, SlotRow } from './puzzle-slots';
+import { BackendClaim, TableEditBackend } from './table-edit-backend';
 
 /** A card in a slot: its blueprint and its name. */
 export interface SlotCard {
@@ -29,6 +31,8 @@ export interface SlotVerdict {
 
 /** Said when a puzzle is asked for something only a sandbox has. */
 export const NOT_A_SANDBOX = 'A puzzle is changed only by filling its slots.';
+/** Said when a spectator's page is asked to change a slot (it never offers to). */
+export const WATCHED = 'Only the solver fills the slots.';
 /** Said when the server's answer about a pick is unreadable. */
 export const NO_VERDICT = 'The server did not say whether that card fits.';
 
@@ -56,20 +60,40 @@ const refusal = (said: string) => new ApiError(400, said, { said });
  * with the other slots' cards, for uniqueness) and held on the page; refused, it is not held, and the server's words
  * are the refusal. Submit (`POST scenarios/start` with the picks) starts a fresh game built with them, which the page
  * goes to (TableEdit.submit). The candidates the slot's chooser lists are checked the same way (`verdict`), each once.
- * A level without Stop, Start or Reset: those are refused. Page-scoped.
+ * A level without Stop, Start or Reset: those are refused. The picks so far are told to the server as they change
+ * (`POST scenarios/held`, every card in a slot), for whoever watches.
+ *
+ * WATCHING: a spectator of a held puzzle is shown the same slots, filled as the solver fills them (the shared "held"
+ * event, GameModel.held: `watching`), drawn by the same components, read-only: this backend claims the page in edit
+ * mode with no tools, and takes no pick. Page-scoped.
  */
 @Injectable()
 export class PuzzleBackend extends TableEditBackend {
   readonly level = 'puzzle' as const;
   private readonly http = inject(GempHttp);
   private readonly guide = inject(ScenarioGuide);
+  private readonly session = inject(GameSession);
+  private readonly lifetime = inject(PageLifetime);
 
   /** The cards put in the slots on this page, by slot id, until Submit. */
   readonly picks = signal<Readonly<Record<string, SlotCard>>>({});
-  /** The puzzle's slots, as its info says. */
-  readonly slots = computed<readonly PuzzleSlot[]>(() => this.guide.info()?.slots ?? []);
+  /** A held puzzle watched: its slots and the solver's picks as everybody at it is told them; null otherwise. */
+  private readonly watched = computed(() => {
+    const model = this.session.model();
+    return model.spectator && !this.guide.info() ? (model.held ?? null) : null;
+  });
+  /** This page watches a held puzzle: its slots are drawn as the solver fills them, and nothing here changes them. */
+  readonly watching = computed(() => this.watched() !== null);
+  /** A spectator's page is in edit mode while it watches a held puzzle, with nothing it may change. */
+  override readonly claim = computed<BackendClaim | null>(() => (this.watching() ? { mode: 'edit', tools: [] } : null));
+  /** The row the Additional Cards box is drawn in for a spectator (the solver's is the info's). */
+  readonly watchedStripRow = computed<SlotRow | null>(() => this.watched()?.additionalCards ?? null);
+  /** The puzzle's slots, as its info says (or, watched, as everybody is told). */
+  readonly slots = computed<readonly PuzzleSlot[]>(() => this.guide.info()?.slots ?? this.watched()?.slots ?? []);
   /** Each slot with its card now: the one put in it here while held, else the one the game was built with. */
   readonly filled = computed<readonly FilledSlot[]>(() => {
+    const watched = this.watched();
+    if (watched) return this.slots().map((slot) => ({ slot, card: watched.picks[slot.id] ?? null }));
     const held = this.guide.info()?.mode === 'edit';
     const picks = this.picks();
     return this.slots().map((slot) => ({
@@ -86,12 +110,28 @@ export class PuzzleBackend extends TableEditBackend {
 
   private readonly verdicts = new Map<string, Observable<SlotVerdict>>();
 
+  constructor() {
+    super();
+    // The picks so far, told to the server as they change, while the solver fills a held puzzle's slots (not a draft's:
+    // nobody watches an author's table)
+    let told: string | null = null;
+    effect(() => {
+      const info = this.guide.info();
+      const gameId = this.session.openGame;
+      const picks = JSON.stringify(this.blueprints());
+      if (info?.mode !== 'edit' || info.level !== 'puzzle' || info.author || !gameId || picks === told) return;
+      told = picks;
+      untracked(() => this.lifetime.write(this.http.postJson<unknown>('/scenarios/held', { gameId, picks }), {}));
+    });
+  }
+
   state(): Observable<EditBoard> {
     return of(this.board());
   }
 
   apply(_gameId: string, ops: readonly EditOp[]): Observable<EditBoard> {
     const [op, ...more] = ops;
+    if (this.watching()) return throwError(() => refusal(WATCHED));
     if (op?.op !== 'pick' || more.length > 0) return throwError(() => refusal(NOT_A_SANDBOX));
     const { slot, blueprint } = op;
     if (blueprint === null) {
@@ -167,6 +207,6 @@ export class PuzzleBackend extends TableEditBackend {
 
   /** The table as this level knows it: nothing but its mode (the slots are this backend's own). */
   private board(): EditBoard {
-    return readEditBoard({ mode: this.guide.info()?.mode ?? 'play', level: 'puzzle' });
+    return readEditBoard({ mode: this.watching() ? 'edit' : (this.guide.info()?.mode ?? 'play'), level: 'puzzle' });
   }
 }

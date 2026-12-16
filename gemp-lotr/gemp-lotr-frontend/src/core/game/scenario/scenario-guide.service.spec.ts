@@ -915,6 +915,44 @@ describe('ScenarioGuide', () => {
     });
   });
 
+  describe("a spectator's parked objective", () => {
+    const WATCHED_P = '<ge type="P" participantId="carol" allParticipantIds="asdf,~Scenario" discardPublic="false"/>';
+    const shared = (messages: unknown[]) => ({ type: 'opening', messages });
+
+    it("is the opening's last message as everybody is told it, never the Submit line, and goes at the end", () => {
+      open(
+        WATCHED_P +
+          S({ type: 'names', opponent: '~Scenario', opponentName: 'Puzzle' }) +
+          S(
+            shared([
+              { header: 'Helm', html: 'The siege' },
+              { header: 'The objective', html: 'Keep them alive' },
+            ]),
+          ),
+      );
+      expect(guide.info()).toBeNull();
+      expect(guide.parked()).toEqual({ header: 'The objective', html: 'Keep them alive', submit: null });
+      guide.foldParked(true);
+      expect(guide.parkedFolded()).toBe(true);
+      guide.foldParked(false);
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(WATCHED_P + S(shared([{ header: null, html: 'Win' }])));
+      expect(guide.parked()?.header).toBe(PARKED_HEADER);
+
+      TestBed.resetTestingModule();
+      setUp();
+      open(WATCHED_P + S(shared([])));
+      expect(guide.parked()).toBeNull();
+    });
+
+    it("is nobody's but a spectator's: a player's page goes by its own info", () => {
+      open(S(shared([{ header: 'x', html: 'y' }])));
+      expect(guide.parked()).toBeNull();
+    });
+  });
+
   describe('starting again, the next scenario, leaving', () => {
     const start = () => backend.expectOne((r) => r.url === START && r.method === 'POST');
 

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { FilledSlot } from '../../../core/game/table-edit/puzzle-backend';
+import { signal } from '@angular/core';
+import { FilledSlot, PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
 import { readPuzzleSlots } from '../../../core/game/table-edit/puzzle-slots';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
@@ -15,6 +16,8 @@ describe('PuzzleSlotComponent', () => {
 
   let free = true;
 
+  const watching = signal(false);
+
   function render(filled: FilledSlot, place = false, site = false) {
     edit = fakeTableEdit({ level: 'puzzle', tools: [] });
     free = true;
@@ -24,6 +27,7 @@ describe('PuzzleSlotComponent', () => {
         PuzzlePopups,
         { provide: TableEdit, useValue: edit },
         { provide: ScenarioGuide, useValue: { tableFree: () => free } },
+        { provide: PuzzleBackend, useValue: { watching } },
       ],
     });
     popups = TestBed.inject(PuzzlePopups);
@@ -51,6 +55,31 @@ describe('PuzzleSlotComponent', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
     button.click();
     expect(popups.chooser()).toBeNull();
+  });
+
+  it("watched (a spectator's), is a quiet outline while empty and the card once picked, and opens nothing", () => {
+    watching.set(true);
+    try {
+      const { fixture, el } = render({ slot: condition!, card: null });
+      const slot = el.querySelector<HTMLElement>('.gd-puzzle-slot')!;
+      expect(slot.hasAttribute('data-watched')).toBe(true);
+      expect(el.querySelector('button.gd-open-spot')).toBeNull();
+      const spot = el.querySelector<HTMLElement>('span.gd-open-spot[data-watched]')!;
+      expect(spot.getAttribute('aria-label')).toBe('Empty: a Rohan condition');
+      expect(spot.querySelector('.gd-open-spot__plus')).toBeNull();
+      expect(el.querySelector('.gd-puzzle-slot__label')?.textContent).toBe('a Rohan condition');
+      (fixture.componentInstance as unknown as { press(): void }).press();
+      expect(popups.chooser()).toBeNull();
+
+      fixture.componentRef.setInput('slot', { slot: condition!, card: { blueprintId: '5_87', name: 'Parapet' } });
+      fixture.detectChanges();
+      const card = el.querySelector<HTMLButtonElement>('button.gd-puzzle-slot__card')!;
+      expect(card.dataset['blueprint']).toBe('5_87');
+      card.click();
+      expect(popups.chooser()).toBeNull();
+    } finally {
+      watching.set(false);
+    }
   });
 
   it("opens nothing while the scenario's briefing is read", () => {

@@ -2,7 +2,7 @@
  * What the game server sends a game page (GET and POST /game/{id}, GET /replay/{id}), typed. The server writes each
  * event as a `<ge type="…">` element (EventSerializer); game-xml.ts reads them into these.
  */
-import { ScenarioEvent, ScenarioNames } from '../scenario/scenario-events';
+import { ScenarioEvent, ScenarioShared } from '../scenario/scenario-events';
 
 /** A card as an event names it: put into play, moved, flashed, shown, given tokens. */
 export interface CardRef {
@@ -123,7 +123,7 @@ export type GameEvent =
    * A scripted game's word to the person playing it (a scenario), or to everybody at it (its opponent's name); null
    * when the page can't read it.
    */
-  | { type: 'S'; scenario: ScenarioEvent | ScenarioNames | null };
+  | { type: 'S'; scenario: ScenarioEvent | ScenarioShared | null };
 
 /** Clock values: per participant the seconds left in their bank; also the decision's clock and limit. */
 export type Clocks = Readonly<Record<string, number>>;

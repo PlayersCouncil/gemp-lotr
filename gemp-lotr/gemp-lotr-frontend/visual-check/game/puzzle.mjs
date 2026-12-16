@@ -28,6 +28,7 @@ import {
   followed,
   hallRow,
   pageFor,
+  slotBecomes,
   watcherSession,
 } from './watching.mjs';
 
@@ -986,12 +987,36 @@ const CHECKS = {
     expectRow(row, { kind: 'Puzzle', title: 'Defending the Keep', player: PLAYER, gameId: held }, problems);
     if (row && row.cells[2] !== 'Choosing cards') problems.push(`the held puzzle's status says "${row.cells[2]}"`);
     if (!row?.href) return;
-    await expectSpectator(stands, server, watcher.who, held, row.href, problems);
+    await expectSpectator(stands, server, watcher.who, held, row.href, problems, { allowed: ['.gd-puzzle-slot'] });
     await shot('watching');
     await expectQuietChat(page, watcher.name, problems);
 
+    // The slots as the solver fills them, read-only: empty, the card once picked, empty again once cleared
+    for (const slot of ['ally', 'condition']) {
+      const now = await slotBecomes(stands, slot, 'empty');
+      if (now !== 'empty') problems.push(`the spectator's ${slot} slot shows ${now}, not an empty slot`);
+    }
+    await stands.locator('.gd-puzzle-slot[data-slot="ally"] .gd-puzzle-slot__face > *').first().click();
+    await sleep(500);
+    if (await stands.locator('.gd-edit-chooser, dialog[data-dialog="edit-search"][open]').count())
+      problems.push("pressing a slot opened a chooser on the spectator's page");
+    await seat.fill('ally', 'aldor', ALDOR);
+    const picked = await slotBecomes(stands, 'ally', ALDOR);
+    if (picked !== ALDOR) problems.push(`after the solver picked Aldor the spectator's ally slot shows ${picked}`);
+    await shot('picked');
+    await seat.chooser('ally');
+    await page.locator(ui.chooserItem('empty')).click();
+    await seat.filled('ally', null);
+    const cleared = await slotBecomes(stands, 'ally', 'empty');
+    if (cleared !== 'empty') problems.push(`after the solver emptied the ally slot the spectator's shows ${cleared}`);
     await seat.fill('ally', 'aldor', ALDOR);
     await seat.fill('condition', 'parapet', PARAPET);
+    await slotBecomes(stands, 'condition', PARAPET);
+    await shot('filled');
+    // Nothing of what is the solver's alone: its solution, its steps, Submit
+    const shown = (await stands.locator('gemp-game').textContent()) ?? '';
+    for (const secret of ['the two arrows left go on Aldor', 'published', 'Submit', 'Change cards'])
+      if (shown.includes(secret)) problems.push(`the spectator's page shows "${secret}"`);
     await seat.shot('watched');
     await seat.submit();
     const there = await followed(stands, held);
@@ -1003,7 +1028,21 @@ const CHECKS = {
         problems.push(`the spectator does not see ${blueprint} after Submit`);
     }
     await shot('followed');
-    table.note = `watched game ${held}, followed to ${there}`;
+    // Change cards: the spectator comes back with the solver to the puzzle held again, its slots as they stand (empty)
+    const built = seat.gameId();
+    await page.locator(ui.change).click();
+    await page
+      .locator(ui.confirmButton('ok'))
+      .click({ timeout: 5000 })
+      .catch(() => undefined);
+    await seat.mode('edit');
+    const back = await followed(stands, built);
+    if (back !== seat.gameId())
+      problems.push(`after Change cards the spectator is at game ${back}, not ${seat.gameId()}`);
+    const again = await slotBecomes(stands, 'ally', 'empty');
+    if (again !== 'empty') problems.push(`after Change cards the spectator's ally slot shows ${again}`);
+    await shot('changed');
+    table.note = `watched game ${held}, followed to ${there}, then back to ${back}`;
   },
 
   async fill(table, problems) {

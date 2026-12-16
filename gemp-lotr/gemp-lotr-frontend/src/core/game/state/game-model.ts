@@ -4,7 +4,7 @@
  * data: each event gives a new model, so any state can be checked without a page.
  */
 import { Clocks, Decision, DecisionType, GameStats } from '../protocol/game-events';
-import { ScenarioNames } from '../scenario/scenario-events';
+import { ScenarioHeld, ScenarioNames, ScenarioOpening } from '../scenario/scenario-events';
 import { ScenarioState } from '../scenario/scenario-state';
 
 /** The decisions asked in the alert box, which frame it. */
@@ -154,6 +154,13 @@ export interface GameModel {
    * absent in an ordinary game. See namingOf.
    */
   named?: ScenarioNames | null;
+  /**
+   * A held puzzle's slots and the solver's picks so far, as everybody at it is told (a spectator draws them, read-only:
+   * PuzzleBackend.watching); absent where none is held.
+   */
+  held?: ScenarioHeld | null;
+  /** A puzzle's opening, as everybody at it is told (a spectator keeps its last message up: ScenarioGuide.parked). */
+  opening?: ScenarioOpening | null;
 }
 
 export const NO_CHOICES: LocalChoices = { assignments: {}, selectedCardIds: [], markedCardIds: [], minion: null };

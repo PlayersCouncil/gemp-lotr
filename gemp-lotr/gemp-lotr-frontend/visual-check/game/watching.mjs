@@ -97,16 +97,16 @@ export async function chatLines(page) {
 
 /**
  * Opens the game at `href` on the watcher's page and checks what a spectator is shown: the table, nothing of the
- * player's own, no field to talk in (once the chat has answered); the server refuses a message from them. Problems
+ * player's own (but what `allowed` names of WATCH_UI.playersOnly: a held puzzle's slots, which a spectator sees), no field to talk in (once the chat has answered); the server refuses a message from them. Problems
  * into `problems`.
  */
-export async function expectSpectator(page, server, who, gameId, href, problems) {
+export async function expectSpectator(page, server, who, gameId, href, problems, { allowed = [] } = {}) {
   await page.goto(href.startsWith('http') ? href : `${server}${href}`);
   await page.locator(WATCH_UI.spectator).waitFor({ timeout: 20000 });
   await page.locator(WATCH_UI.card).first().waitFor({ timeout: 20000 });
   // (the chat answers once the game is open; the field goes when it says the spectator only reads the room)
   await sleep(1500);
-  for (const selector of WATCH_UI.playersOnly) {
+  for (const selector of WATCH_UI.playersOnly.filter((one) => !allowed.includes(one))) {
     if (await page.locator(selector).count()) problems.push(`the spectator is shown ${selector}`);
   }
   if (await page.locator(WATCH_UI.chatInput).count()) problems.push('the spectator has a field to talk in');
@@ -143,4 +143,30 @@ export async function followed(page, gameId, max = 20000) {
     await sleep(250);
   }
   return null;
+}
+
+/**
+ * A held puzzle's slot as a spectator's page shows it: 'empty' (a quiet outline), the blueprint of the card in it, or
+ * null where the page has no such slot, or one that is not drawn read-only (`data-watched`).
+ */
+export async function watchedSlot(page, slot) {
+  const box = page.locator(`.gd-puzzle-slot[data-slot="${slot}"][data-watched]`);
+  if ((await box.count()) === 0) return null;
+  if ((await box.locator('span.gd-open-spot[data-watched]').count()) > 0) return 'empty';
+  return box
+    .locator('button.gd-card')
+    .getAttribute('data-blueprint', { timeout: 1000 })
+    .catch(() => null);
+}
+
+/** Waits until a spectator's page shows a slot so (watchedSlot); answers what it shows last. */
+export async function slotBecomes(page, slot, wanted, max = 15000) {
+  const deadline = Date.now() + max;
+  let seen = null;
+  while (Date.now() < deadline) {
+    seen = await watchedSlot(page, slot);
+    if (seen === wanted) return seen;
+    await sleep(250);
+  }
+  return seen;
 }

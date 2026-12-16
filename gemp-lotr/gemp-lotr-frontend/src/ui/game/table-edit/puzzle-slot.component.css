@@ -43,6 +43,20 @@
   animation: none;
 }
 
+/* Watched: the solver's slot, still and quiet, waiting on the solver's choice; its card is looked at, not pressed */
+.gd-open-spot[data-watched] {
+  display: block;
+  cursor: default;
+  animation: none;
+  box-shadow: none;
+  opacity: 0.75;
+}
+
+.gd-puzzle-slot[data-watched] .gd-puzzle-slot__card {
+  cursor: default;
+  box-shadow: none;
+}
+
 /* The + sits higher, leaving the foot to the label */
 .gd-puzzle-slot__open .gd-open-spot__plus {
   inset: 0 0 30% 0;
