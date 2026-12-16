@@ -65,22 +65,25 @@ function skirmishNumbers(shown: SkirmishNumbers, stats: GameStats): SkirmishNumb
 
 /** The page's state after one more event. */
 /**
- * The player a page looks from: a spectator of a puzzle from the solver's side (the player who is not the scripted
- * opponent, once its name is known), as the solver sees the table; anybody else as they were.
+ * The player a spectator's page looks from in a scripted game: the person playing it (as its names say, or else the
+ * player who is not its scripted opponent), all game long, as the person sees the table. Anybody else's page, and a
+ * spectator of a game between people, as they were.
  */
-function solverSide(model: GameModel): string | null {
-  const opponent = model.named?.opponent;
-  if (!model.spectator || !opponent || model.participantId !== opponent) return model.participantId;
-  return model.players.find((player) => player !== opponent) ?? model.participantId;
+function humanSide(model: GameModel): string | null {
+  const named = model.named;
+  if (!model.spectator || !named) return model.participantId;
+  if (named.human && model.players.includes(named.human)) return named.human;
+  return model.players.find((player) => player !== named.opponent) ?? model.participantId;
 }
 
 export function applyEvent(model: GameModel, event: GameEvent): GameModel {
   const next = { ...model, eventCount: model.eventCount + 1 };
   switch (event.type) {
     case 'P': {
-      // A participant who isn't a player watches, from the second player's side
+      // A participant who isn't a player watches, from the second player's side (of a scripted game, the person's:
+      // humanSide, once its names have come)
       const spectator = !event.allParticipantIds.includes(event.participantId);
-      return {
+      const seated = {
         ...next,
         participantId: spectator ? (event.allParticipantIds[1] ?? null) : event.participantId,
         spectator,
@@ -88,6 +91,7 @@ export function applyEvent(model: GameModel, event: GameEvent): GameModel {
         discardPublic: event.discardPublic,
         started: true,
       };
+      return { ...seated, participantId: humanSide(seated) };
     }
     case 'PGS':
       return {
@@ -294,14 +298,12 @@ export function applyEvent(model: GameModel, event: GameEvent): GameModel {
         const messages = namingOf(model)
           ? next.messages
           : next.messages.map((message) => ({ ...message, text: renameOpponent(named, message.text) }));
-        return { ...next, named, messages };
+        // (a spectator watches from the person's side from now on: humanSide)
+        const told = { ...next, named, messages };
+        return { ...told, participantId: humanSide(told) };
       }
-      if (event.scenario.type === 'held' || event.scenario.type === 'opening') {
-        // A puzzle's, which a spectator sees from the solver's side, as the solver does: its slots where the solver has
-        // them (solverSide)
-        const shared = event.scenario.type === 'held' ? { held: event.scenario } : { opening: event.scenario };
-        return { ...next, ...shared, participantId: solverSide(next) };
-      }
+      if (event.scenario.type === 'held') return { ...next, held: event.scenario };
+      if (event.scenario.type === 'opening') return { ...next, opening: event.scenario };
       const scenario = applyScenarioEvent(model.scenario, event.scenario);
       // A game's whole state has its log before the scenario says who it is (a game that played on before the page
       // opened it): those lines name the scripted opponent as the scenario does from now on

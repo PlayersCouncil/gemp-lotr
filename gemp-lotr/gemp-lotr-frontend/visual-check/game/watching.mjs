@@ -170,3 +170,13 @@ export async function slotBecomes(page, slot, wanted, max = 15000) {
   }
   return seen;
 }
+
+/**
+ * Says whether a spectator's page shows the table from the person's side, as the person sees it: at a moment that is
+ * the person's turn, the turn is the bottom player's (`gemp-game[data-turn=bottom]`). Problems into `problems`.
+ */
+export async function expectPersonsSide(page, problems, when = '') {
+  const turn = await page.locator(WATCH_UI.game).getAttribute('data-turn');
+  if (turn !== 'bottom')
+    problems.push(`the spectator watches from the other side of the table${when} (data-turn ${turn})`);
+}

@@ -22,6 +22,7 @@ import { gameCheckServer, SCENARIOS_DIR, startScenario } from './check-server.mj
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import {
+  expectPersonsSide,
   expectQuietChat,
   expectRow,
   expectSpectator,
@@ -988,6 +989,7 @@ const CHECKS = {
     if (row && row.cells[2] !== 'Choosing cards') problems.push(`the held puzzle's status says "${row.cells[2]}"`);
     if (!row?.href) return;
     await expectSpectator(stands, server, watcher.who, held, row.href, problems, { allowed: ['.gd-puzzle-slot'] });
+    await expectPersonsSide(stands, problems);
     await shot('watching');
     await expectQuietChat(page, watcher.name, problems);
 
@@ -1027,6 +1029,7 @@ const CHECKS = {
       if ((await stands.locator(ui.card(blueprint)).count()) === 0)
         problems.push(`the spectator does not see ${blueprint} after Submit`);
     }
+    await expectPersonsSide(stands, problems, ' after Submit');
     await shot('followed');
     // Change cards: the spectator comes back with the solver to the puzzle held again, its slots as they stand (empty)
     const built = seat.gameId();
@@ -1041,6 +1044,7 @@ const CHECKS = {
       problems.push(`after Change cards the spectator is at game ${back}, not ${seat.gameId()}`);
     const again = await slotBecomes(stands, 'ally', 'empty');
     if (again !== 'empty') problems.push(`after Change cards the spectator's ally slot shows ${again}`);
+    await expectPersonsSide(stands, problems, ' after Change cards');
     await shot('changed');
     table.note = `watched game ${held}, followed to ${there}, then back to ${back}`;
   },

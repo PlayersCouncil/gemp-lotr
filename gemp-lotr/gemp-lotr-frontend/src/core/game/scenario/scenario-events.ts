@@ -246,6 +246,8 @@ export interface ScenarioNames {
   type: 'names';
   opponent: string;
   opponentName: string;
+  /** The person playing: a spectator watches from their side of the table, all game long. Null where not said. */
+  human?: string | null;
 }
 
 /** A card the solver of a held puzzle has put in a slot, as everybody at the game is told it. */
@@ -544,7 +546,7 @@ export function parseScenarioEvent(json: string): ScenarioEvent | ScenarioShared
     case 'names': {
       const opponent = string(value['opponent']);
       const opponentName = string(value['opponentName']);
-      return opponent && opponentName ? { type: 'names', opponent, opponentName } : null;
+      return opponent && opponentName ? { type: 'names', opponent, opponentName, human: string(value['human']) } : null;
     }
     case 'held':
       return held(value);

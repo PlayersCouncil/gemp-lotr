@@ -156,7 +156,8 @@ public class ScriptedGameTablesTest {
                 .map(event -> com.alibaba.fastjson2.JSON.parseObject(event.getScenario())).toList();
         assertEquals(1, said.size());
         com.alibaba.fastjson2.JSONObject names = said.getFirst();
-        assertEquals(java.util.Set.of("type", "opponent", "opponentName"), names.keySet());
+        assertEquals(java.util.Set.of("type", "opponent", "opponentName", "human"), names.keySet());
+        assertEquals("the person, whose side a spectator watches from", PLAYER.getName(), names.getString("human"));
         assertEquals("names", names.getString("type"));
         assertEquals(LiveScenario.OPPONENT_PLAYER, names.getString("opponent"));
         assertEquals(game.getScenario().Definition().opponentDisplayName(), names.getString("opponentName"));
@@ -171,7 +172,8 @@ public class ScriptedGameTablesTest {
         List<String> said = watcher.events.stream()
                 .filter(event -> event.getType() == GameEvent.Type.SCENARIO).map(GameEvent::getScenario).toList();
         //(and, the puzzle being held, its slots: see ScriptedPuzzleWatchingTest)
-        assertEquals("{\"type\":\"names\",\"opponent\":\"" + LiveScenario.OPPONENT_PLAYER + "\",\"opponentName\":\"Puzzle\"}", said.getFirst());
+        assertEquals("{\"type\":\"names\",\"opponent\":\"" + LiveScenario.OPPONENT_PLAYER
+                + "\",\"opponentName\":\"Puzzle\",\"human\":\"" + PLAYER.getName() + "\"}", said.getFirst());
     }
 
     @Test

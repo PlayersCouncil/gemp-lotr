@@ -1064,7 +1064,8 @@ public class LiveScenario implements ScenarioSession.Listener {
 
     /**
      * What everybody at the game is shown of the scenario, spectators included: the account the scripted opponent
-     * plays under, and the name the game shows it by (as the info event has them, and the hall's table).  Nothing
+     * plays under, and the name the game shows it by (as the info event has them, and the hall's table), and the
+     * person playing (whose side of the table a spectator watches from).  Nothing
      * else: the scenario's steps, messages, slots, picks and solutions are the person's alone.
      */
     private Map<String, Object> namesEvent() {
@@ -1072,6 +1073,8 @@ public class LiveScenario implements ScenarioSession.Listener {
         event.put("type", NAMES);
         event.put("opponent", _opponent);
         event.put("opponentName", _def.opponentDisplayName());
+        //(whose side of the table a spectator watches from: the person's, all game long)
+        event.put("human", _human);
         return event;
     }
 

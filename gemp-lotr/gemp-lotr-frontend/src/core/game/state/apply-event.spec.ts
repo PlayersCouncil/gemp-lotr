@@ -65,6 +65,32 @@ describe('applyEvent', () => {
     });
   });
 
+  it("has a spectator of a scripted game watch from the person's side, all game long; of people's, as before", () => {
+    const P = (participantId: string, all: string[]): GameEvent => ({
+      type: 'P',
+      participantId,
+      allParticipantIds: all,
+      discardPublic: false,
+    });
+    const names = (human: string | null): GameEvent => ({
+      type: 'S',
+      scenario: { type: 'names', opponent: '~Scenario', opponentName: 'Puzzle', human },
+    });
+    // The person in the first seat (the second player would otherwise be watched from) and in the second
+    expect(play(P('carol', ['alice', '~Scenario']), names('alice')).participantId).toBe('alice');
+    expect(play(P('carol', ['~Scenario', 'alice']), names('alice')).participantId).toBe('alice');
+    // (a server that does not name the person: the player who is not the scripted opponent)
+    expect(play(P('carol', ['alice', '~Scenario']), names(null)).participantId).toBe('alice');
+    // The players said again (the game read again): still the person's side; the held slots and the opening change
+    // nothing of it
+    const watched = play(P('carol', ['alice', '~Scenario']), names('alice'));
+    expect(applyEvent(watched, P('carol', ['alice', '~Scenario'])).participantId).toBe('alice');
+    expect(applyEvent(watched, { type: 'S', scenario: { type: 'opening', messages: [] } }).participantId).toBe('alice');
+    // A player's own page, and a spectator of a game between people, as before
+    expect(play(P('~Scenario', ['alice', '~Scenario']), names('alice')).participantId).toBe('~Scenario');
+    expect(play(P('carol', ['alice', 'bob'])).participantId).toBe('bob');
+  });
+
   it('counts the events it applied', () => {
     expect(play({ type: 'ES' }, { type: 'ES' }).eventCount).toBe(2);
   });

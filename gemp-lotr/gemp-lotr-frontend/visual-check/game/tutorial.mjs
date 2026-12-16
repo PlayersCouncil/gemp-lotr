@@ -25,6 +25,7 @@ import { pairOf } from './players.mjs';
 import { parseGameXml } from './protocol.mjs';
 import { LEFT_OUT, PAGE, REAL_OPENING, TWO_SIDED_FIRST, TWO_SIDED_SECOND } from './tutorial-scenarios.mjs';
 import {
+  expectPersonsSide,
   expectQuietChat,
   expectRow,
   expectSpectator,
@@ -1085,6 +1086,7 @@ const CHECKS = {
     expectRow(row, { kind: 'Tutorial', title: PAGE.title, player, gameId: game.gameId }, problems);
     if (!row?.href) return;
     await expectSpectator(stands, server, watcher.who, game.gameId, row.href, problems);
+    await expectPersonsSide(stands, problems);
     await shot('watching');
     await seat.shot('watched');
     const still = await seat.read();

@@ -312,13 +312,14 @@ overlay would need an entry of its own.
 
 ## Watching a scripted game
 
-The tutorial and puzzle checks' **watch** (`watching.mjs`, shared by both): while the player plays, the watcher of
+The tutorial, puzzle and sandbox checks' **watch** (`watching.mjs`, shared by all three): while the player plays, the watcher of
 `players.mjs` (`GameWatcher0`) opens the Angular hall, where the game is a row of Playing Tables
 (`tr[data-key="table:scripted-<gameId>"]`: its kind where the format goes, its title, the player first among the
 players, Spectate leading to its game). Spectate's page is a spectator's (`gemp-game[data-spectator]`) with the table
 on it and nothing that is the player's (no bubble, scenario menu, outline, panel, puzzle bar or slot, sandbox bar, or
-decision button), the scripted opponent under the name the game shows it by (never "~Scenario"), and no field to
-talk in once the chat has answered; a message the watcher sends anyway is refused
+decision button; but a held puzzle's slots, read-only), the table from the person's side (in the person's turn the
+turn is the bottom player's, `data-turn=bottom`; after Submit and Change cards too), the scripted opponent under the
+name the game shows it by (never "~Scenario"), and no field to talk in once the chat has answered; a message the watcher sends anyway is refused
 by the server (403). The player's chat names the watcher nowhere (no "joined the room"), and the player's bubble is
 as it was. When the player moves on to another game at the table (Start again, Submit), the spectator's page follows
 (the game's notice `moved`). The watcher is an admin, as every player of the game check is: the server's tests cover
@@ -403,6 +404,8 @@ server is not meant to make fails the check.
 - **script**: the script plays the other seat (the default): with a runner in its hand it passes the Shadow phase by
   itself (the runner stays in hand) and the page never says the other seat is to choose; flipped onto it, its hand is
   at the bottom, no decision is offered and the alert box says "Free Peoples to choose".
+- **watch**: another player watches the sandbox (`watching.mjs`, see "Watching a scripted game"): a table in the hall,
+  watched from the person's side, with no edit bar and no open spot.
 - **authorflip**: a new draft of the author's own (`check-uf-*`, never saved, closed afterwards): the authoring panel's
   Flip turns the table to the opponent's seat ("As Shadow", the panel still docked, the draft still there, the
   author's own decision not offered there) and back (the author's Pass offered again).
