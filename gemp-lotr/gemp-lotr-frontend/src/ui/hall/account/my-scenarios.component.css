@@ -1,4 +1,7 @@
-/* My Scenarios (scenarioShelf.css; hall.css .account-help, .game-history-article) */
+/*
+ * My Scenarios (scenarioShelf.css; hall.css .account-help, .game-history-article), and its Campaigns section
+ * (gd-account-campaigns), which is drawn with the same buttons, fields and help text.
+ */
 
 :host {
   display: block;
@@ -223,4 +226,79 @@ h1 {
 .gd-account-scenarios__popup {
   max-height: calc(100vh - 80px - 3em);
   overflow-y: auto;
+}
+
+/* ---- the Campaigns section (gd-account-campaigns) ---- */
+
+:host(.gd-account-campaigns) {
+  display: block;
+  margin-top: 1.5em;
+  padding: 0;
+  max-width: none;
+}
+
+.gd-account-campaigns__heading {
+  font-size: 1.5em;
+  margin: 1em 0 0.3em;
+}
+
+.gd-account-campaigns__new,
+.gd-account-campaigns__head,
+.gd-account-campaigns__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.gd-account-campaigns__new {
+  margin: 0.8em 0;
+}
+
+.gd-account-campaigns__new input,
+.gd-account-campaigns__head input,
+.gd-account-campaigns__add select {
+  flex: 0 1 20em;
+  min-width: 8em;
+  margin: 2px;
+  border: 2px inset;
+  border-color: var(--theme-field-border-dark) var(--theme-field-border-light) var(--theme-field-border-light)
+    var(--theme-field-border-dark);
+  background: var(--theme-field-bg);
+  color: var(--theme-text);
+  font: inherit;
+}
+
+.gd-account-campaigns__head input {
+  font-weight: bold;
+}
+
+.gd-account-campaigns__campaign {
+  margin: 0.6em 0;
+  padding: 0.5em 0.7em;
+  border: 1px solid var(--theme-account-shelf-row-border);
+}
+
+.gd-account-campaigns__scenarios {
+  margin: 0.4em 0;
+  padding-left: 2em;
+}
+
+.gd-account-campaigns__scenarios li {
+  padding: 0.15em 0;
+  border-bottom: 1px solid var(--theme-account-shelf-row-border);
+}
+
+.gd-account-campaigns__scenarios li > * {
+  vertical-align: middle;
+}
+
+.gd-account-campaigns__name {
+  display: inline-block;
+  min-width: 18em;
+  margin-right: 0.5em;
+}
+
+.gd-account-campaigns__scenarios .gd-account-scenarios__buttons {
+  display: inline-flex;
 }

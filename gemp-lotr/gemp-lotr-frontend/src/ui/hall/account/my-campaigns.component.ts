@@ -21,7 +21,8 @@ import { firstText } from '../../../core/hall/first-text';
  */
 @Component({
   selector: 'gd-account-campaigns',
-  styleUrls: ['./my-scenarios.component.css', './my-campaigns.component.css'],
+  // (My Scenarios' own stylesheet: the section is drawn with its buttons, fields and help text)
+  styleUrl: './my-scenarios.component.css',
   host: { class: 'gd-account-campaigns' },
   template: `
     <h2 class="gd-account-campaigns__heading">{{ w.CAMPAIGNS_HEADING }}</h2>
