@@ -13,8 +13,18 @@ import { PileName } from '../../../core/game/table/game-table';
 import { PageLifetime } from '../../../core/platform/page-lifetime.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
 import { fakeTableEdit, FakeTableEdit } from '../../../testing/table-edit';
-import { fakeEditSeating, SANDBOX_PILES_STATE } from '../../../testing/table-edit-piles';
+import {
+  fakeEditSeating,
+  fakeOpenPiles,
+  FakeOpenPiles,
+  provideOpenPilesTesting,
+  SANDBOX_PILES_STATE,
+} from '../../../testing/table-edit-piles';
+import { FilledSlot } from '../../../core/game/table-edit/puzzle-backend';
+import { readPuzzleSlots } from '../../../core/game/table-edit/puzzle-slots';
+import { OpenPile } from '../../../core/game/table-edit/edit-piles';
 import { EditPopups } from '../table-edit/edit-popups';
+import { PuzzlePopups } from '../table-edit/puzzle-popups';
 import { PILE_READ_MS, PileDialogsComponent } from './pile-dialogs.component';
 
 const card = (id: string, zone: string, owner: string, blueprintId = '1_50'): GameCard => ({
@@ -42,9 +52,21 @@ describe('PileDialogsComponent', () => {
   const pileDialogs = signal<readonly { pile: PileName; player: string }[]>([]);
   const closePile = vi.fn();
 
-  function render(level: 'sandbox' | 'none' = 'sandbox', mode: 'edit' | 'play' = 'edit') {
+  let piles: FakeOpenPiles;
+
+  function render(
+    level: 'sandbox' | 'none' | 'puzzle' = 'sandbox',
+    mode: 'edit' | 'play' = 'edit',
+    open: OpenPile[] = [],
+    filled: FilledSlot[] = [],
+  ) {
     vi.useFakeTimers();
-    edit = fakeTableEdit({ level, mode });
+    // (a puzzle has no tools: its slots are all it changes)
+    edit = fakeTableEdit({ level, mode, ...(level === 'puzzle' ? { tools: [] } : {}) });
+    piles = fakeOpenPiles();
+    piles.open.set(open);
+    // (the server's list of the piles it opens: the same cards as the sandbox's board has)
+    piles.board.set(readEditBoard(SANDBOX_PILES_STATE));
     edit.board.set(readEditBoard(SANDBOX_PILES_STATE));
     model.set({
       ...emptyGame(),
@@ -55,6 +77,8 @@ describe('PileDialogsComponent', () => {
     });
     TestBed.configureTestingModule({
       providers: [
+        ...provideOpenPilesTesting(piles, signal(filled)),
+        PuzzlePopups,
         ...provideTestCardInteractions(),
         PageLifetime,
         GameCardViews,
@@ -147,5 +171,53 @@ describe('PileDialogsComponent', () => {
     expect(box.querySelectorAll('button.gd-card')).toHaveLength(1);
     el.querySelector<HTMLButtonElement>('.gd-dialog__close')!.click();
     expect(closePile).toHaveBeenCalledWith('discard', 'alice');
+  });
+
+  describe("a scripted game's open piles (options.openPiles)", () => {
+    it("shows the opponent's hand and one's own deck from the server's list, read-only, read as the game moves", () => {
+      pileDialogs.set([
+        { pile: 'hand', player: '~Scenario' },
+        { pile: 'deck', player: 'alice' },
+      ]);
+      const { fixture, pile, ids, spots } = render('none', 'play', ['opp.hand', 'self.deck']);
+      expect(pile('hand').dataset).toMatchObject({ seat: 'shadow', source: 'board' });
+      expect(ids('hand')).toEqual(['32']);
+      expect(ids('deck')).toEqual(['40', '41']);
+      expect(spots('deck')).toEqual([]);
+      vi.advanceTimersByTime(PILE_READ_MS);
+      expect(piles.refresh).toHaveBeenCalledTimes(1);
+      expect(edit.refresh).not.toHaveBeenCalled();
+      model.update((now) => ({ ...now, twilight: 1 }));
+      fixture.detectChanges();
+      vi.advanceTimersByTime(PILE_READ_MS);
+      expect(piles.refresh).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows nothing of a hidden pile it does not open', () => {
+      pileDialogs.set([{ pile: 'deck', player: '~Scenario' }]);
+      const { el } = render('none', 'play', ['opp.hand']);
+      const box = el.querySelector<HTMLElement>('.gd-game-pile')!;
+      expect(box.dataset['source']).toBeUndefined();
+      expect(box.querySelectorAll('button.gd-card')).toHaveLength(0);
+      vi.advanceTimersByTime(PILE_READ_MS);
+      expect(piles.refresh).not.toHaveBeenCalled();
+    });
+
+    it('shows, held for its picks, the slots of places in the deck where their cards will go', () => {
+      pileDialogs.set([{ pile: 'deck', player: 'alice' }]);
+      // (as the info event has them: a place 2nd from the top, one past the end, the opponent's, and none in a deck)
+      const filled: FilledSlot[] = readPuzzleSlots([
+        { id: 'card3', zone: 'deck', position: 2, label: 'a tale' },
+        { id: 'card9', zone: 'deck', position: 9, label: 'an event' },
+        { id: 'theirs', zone: 'deck', position: 1, seat: 'opponent' },
+        { id: 'ally', zone: 'support' },
+      ]).map((slot) => ({ slot, card: null }));
+      const { pile } = render('puzzle', 'edit', ['self.deck'], filled);
+      const order = [...pile('deck').children].map(
+        (child) =>
+          child.querySelector<HTMLElement>('.gd-puzzle-slot')?.dataset['slot'] ?? child.getAttribute('data-card-id'),
+      );
+      expect(order).toEqual(['40', 'card3', '41', 'card9']);
+    });
   });
 });

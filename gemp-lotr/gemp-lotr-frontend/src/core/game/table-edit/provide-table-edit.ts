@@ -4,6 +4,7 @@ import { BoardChanges } from '../authoring/board-changes.service';
 import { AuthorBackend } from './author-backend';
 import { CardSearch, CardSearchApi } from './card-search';
 import { EditSeating } from './edit-seating.service';
+import { OpenPiles } from './open-piles.service';
 import { PuzzleBackend } from './puzzle-backend';
 import { RecentCards } from './recent-cards';
 import { SandboxBackend } from './sandbox-backend';
@@ -33,5 +34,7 @@ export function provideTableEdit(): Provider[] {
     AuthorBackend,
     { provide: TABLE_EDIT_BACKENDS, useExisting: AuthorBackend, multi: true },
     TableFlip,
+    // (the hidden piles a scripted game lets the person look in, outside a sandbox)
+    OpenPiles,
   ];
 }

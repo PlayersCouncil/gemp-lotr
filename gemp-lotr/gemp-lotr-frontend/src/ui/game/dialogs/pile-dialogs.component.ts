@@ -2,7 +2,17 @@ import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { displayName } from '../../../core/game/scenario/scenario-state';
 import { GameSession } from '../../../core/game/session/game-session.service';
 import { GameViewState } from '../../../core/game/session/game-view-state';
-import { boardPileCards, inBoardOrder, pageHasPile, pileSpots } from '../../../core/game/table-edit/edit-piles';
+import {
+  boardPileCards,
+  deckWithSlots,
+  inBoardOrder,
+  openPileAccess,
+  pageHasPile,
+  PileEntry,
+  pileSpots,
+} from '../../../core/game/table-edit/edit-piles';
+import { OpenPiles } from '../../../core/game/table-edit/open-piles.service';
+import { PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
 import { EditPlace } from '../../../core/game/table-edit/edit-ops';
 import { seatOf } from '../../../core/game/table-edit/edit-seats';
 import { EditSeating } from '../../../core/game/table-edit/edit-seating.service';
@@ -16,6 +26,7 @@ import { FitCard } from '../../shared/fit-cards/fit-cards';
 import { FitCardsDirective } from '../../shared/fit-cards/fit-cards.directive';
 import { CardWindowDirective } from '../../shared/fit-cards/card-window.directive';
 import { OpenSpotComponent } from '../table-edit/open-spot.component';
+import { PuzzleSlotComponent } from '../table-edit/puzzle-slot.component';
 import { GameCardDirective } from '../table/game-card.directive';
 
 /** How long the game is let move before a pile the page is not shown is read again (ms). */
@@ -35,8 +46,14 @@ const UPRIGHT: FitCard = { horizontal: false };
  * edit). While the table is edited, each window has the open spots of its pile (a draw deck: its top first, its bottom
  * last; none for an adventure deck) and its cards the card menu, as on the table.
  *
+ * A scripted game that lets the person look in some of its hidden piles (`options.openPiles`: OpenPiles) opens those
+ * the same way, read-only: from the server's list of them (`GET /scenarios/piles`), read as a sandbox's board is. A
+ * puzzle held for its picks shows, in a draw deck's window, the slot of each place in that deck still to fill
+ * (`gd-puzzle-slot`) where its card will go.
+ *
  * DOM contract: `gd-dialog`s with `data-dialog=pile`, each holding `.gd-game-pile` (the fitCards box; `data-pile`
- * and `data-seat` in a sandbox, `data-source` page or board) with a `button.gd-card` per card (see GameCardDirective)
+ * and `data-seat` in a sandbox and for a pile the scripted game opens, `data-source` page or board) with a
+ * `button.gd-card` per card (see GameCardDirective), `gd-puzzle-slot`s among them for a held puzzle's deck places,
  * and, while edited, `gd-open-spot`s (see OpenSpotComponent).
  */
 @Component({
@@ -49,6 +66,7 @@ const UPRIGHT: FitCard = { horizontal: false };
     CardWindowDirective,
     GameCardDirective,
     OpenSpotComponent,
+    PuzzleSlotComponent,
   ],
   host: { style: 'display: contents' },
   template: `
@@ -63,9 +81,9 @@ const UPRIGHT: FitCard = { horizontal: false };
       >
         <div
           class="gd-game-decision__cards gd-game-pile"
-          [attr.data-pile]="dialog.sandbox ? dialog.pile : null"
+          [attr.data-pile]="dialog.seat !== null ? dialog.pile : null"
           [attr.data-seat]="dialog.seat"
-          [attr.data-source]="dialog.sandbox ? (dialog.fromBoard ? 'board' : 'page') : null"
+          [attr.data-source]="dialog.seat !== null ? (dialog.fromBoard ? 'board' : 'page') : null"
           [gdFitCards]="dialog.fit"
           [gdFitCardsRoundedFrom]="roundedFrom"
           [gdCardWindow]="dialog.pile === 'revealedHand' ? dialog.fit : null"
@@ -73,8 +91,12 @@ const UPRIGHT: FitCard = { horizontal: false };
           @for (where of dialog.first; track where.zone) {
             <gd-open-spot [where]="where" />
           }
-          @for (card of dialog.cards; track card.id) {
-            <button [gdCard]="views.of(card)" [gdGameCard]="card"></button>
+          @for (entry of dialog.entries; track entry.card?.id ?? 'slot:' + entry.slot?.slot?.id) {
+            @if (entry.card; as card) {
+              <button [gdCard]="views.of(card)" [gdGameCard]="card"></button>
+            } @else if (entry.slot; as slot) {
+              <gd-puzzle-slot [slot]="slot" />
+            }
           }
           @for (where of dialog.last; track where.zone) {
             <gd-open-spot [where]="where" />
@@ -91,6 +113,8 @@ export class PileDialogsComponent {
   private readonly edit = inject(TableEdit);
   private readonly seating = inject(EditSeating);
   private readonly lifetime = inject(PageLifetime);
+  private readonly openPiles = inject(OpenPiles);
+  private readonly puzzle = inject(PuzzleBackend);
   /** As the decisions' dialog of cards: the legacy group was sized from the content's height in whole pixels. */
   protected readonly roundedFrom = 8 + 13.2 - 2;
 
@@ -99,33 +123,49 @@ export class PileDialogsComponent {
     const model = this.session.model();
     const sandbox = this.edit.level() === 'sandbox';
     const seats = this.seating.seats();
+    const open = this.openPiles.open();
     return this.view.pileDialogs().map(({ pile, player }) => {
       const own = !model.spectator && player === model.participantId;
-      const seat = sandbox ? seatOf(seats, player) : null;
+      // (outside a sandbox, a hidden pile the scripted game lets the person look in)
+      const access = sandbox || model.spectator ? null : openPileAccess(own, open);
+      const opened = !!access && (pile === 'deck' || pile === 'hand' || pile === 'adventureDeck') && access[pile];
+      const seat = sandbox || opened ? seatOf(seats, player) : null;
       const fromBoard = seat !== null && !pageHasPile(pile, own, model.discardPublic, handRevealed(model, player));
-      return { pile, player, own, seat, sandbox, fromBoard };
+      return { pile, player, own, seat, sandbox, opened, fromBoard };
     });
   });
 
-  /** The windows that show a pile from the sandbox's board (the board is read for them), by key. */
+  /**
+   * The windows that show a pile from the sandbox's board, or from the hidden piles the scripted game opens (each is
+   * read for them), by key.
+   */
   private readonly fromBoard = computed(() =>
     this.sources()
       .filter((source) => source.fromBoard)
-      .map((source) => `${source.pile}:${source.player}`)
+      .map((source) => `${source.sandbox ? 'sandbox' : 'open'}:${source.pile}:${source.player}`)
       .join(),
   );
 
   protected readonly dialogs = computed(() => {
     const model = this.session.model();
     const board = this.edit.board();
+    const opened = this.openPiles.board();
     const adding = this.edit.may('add');
+    const held = this.edit.level() === 'puzzle' && this.edit.mode() === 'edit';
+    const filled = this.puzzle.filled();
     return this.sources().map(({ pile, player, own, seat, sandbox, fromBoard }) => {
       const cards =
         fromBoard && seat !== null
-          ? boardPileCards(board, pile, seat, player)
+          ? boardPileCards(sandbox ? board : opened, pile, seat, player)
           : sandbox
             ? inBoardOrder(pileCards(model, pile, player), board)
             : pileCards(model, pile, player);
+      // (a held puzzle's draw deck: the slots of its places where their cards will go)
+      const places =
+        held && pile === 'deck' && seat !== null
+          ? filled.filter(({ slot }) => slot.zone === 'deck' && slot.seat === (own ? 'human' : 'opponent'))
+          : [];
+      const entries: PileEntry[] = places.length > 0 ? deckWithSlots(cards, places) : cards.map((card) => ({ card }));
       const spots: EditPlace[] = adding && seat !== null ? pileSpots(pile).map((zone) => ({ seat, zone })) : [];
       // (a draw deck's top before its cards, any other spot after them)
       const first = spots.filter((spot) => spot.zone === 'deck.top');
@@ -138,12 +178,12 @@ export class PileDialogsComponent {
         sandbox,
         fromBoard,
         title: `${pileTitle(pile, own)} - ${displayName(model.scenario, player)}`,
-        cards,
+        entries,
         first,
         last,
         fit: [
           ...first.map(() => UPRIGHT),
-          ...cards.map((card): FitCard => ({ horizontal: this.views.of(card).horizontal })),
+          ...entries.map(({ card }): FitCard => (card ? { horizontal: this.views.of(card).horizontal } : UPRIGHT)),
           ...last.map(() => UPRIGHT),
         ],
       };
@@ -160,7 +200,9 @@ export class PileDialogsComponent {
       const mine = ++asked;
       untracked(() =>
         this.lifetime.later(() => {
-          if (mine === asked) this.edit.refresh();
+          if (mine !== asked) return;
+          if (keys.includes('sandbox:')) this.edit.refresh();
+          if (keys.includes('open:')) this.openPiles.refresh();
         }, PILE_READ_MS),
       );
     });

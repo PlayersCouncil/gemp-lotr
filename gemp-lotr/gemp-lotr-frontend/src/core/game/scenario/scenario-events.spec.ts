@@ -117,6 +117,7 @@ describe('parseScenarioEvent', () => {
       slots: [],
       additionalCards: 'supportPlayer',
       undo: null,
+      openPiles: [],
       human: 'asdf',
       seat: 'freeps',
       otherSeat: null,
@@ -151,6 +152,7 @@ describe('parseScenarioEvent', () => {
       slots: [],
       additionalCards: 'supportPlayer',
       undo: null,
+      openPiles: [],
       human: null,
       seat: 'freeps',
       otherSeat: null,
@@ -520,6 +522,11 @@ describe('parseScenarioEvent', () => {
       slots: [{ id: 'ally', zone: 'support', label: 'a Rohan ally', comes: { tokens: 1, wounds: 0 } }],
     }) as ScenarioInfo;
     expect(info.undo).toBe(false);
+    // (the hidden piles the person may look in: none unless the file names them)
+    expect(info.openPiles).toEqual([]);
+    expect(parse({ type: 'info', id: 'p', openPiles: ['opp.hand', 'self.deck', 'opp.discard'] })).toMatchObject({
+      openPiles: ['self.deck', 'opp.hand'],
+    });
     // (the row the slots with no place on the table are shown in: the support row, unless the file names another)
     expect(info.additionalCards).toBe('supportPlayer');
     expect(parse({ type: 'info', id: 'p', additionalCards: 'minions' })).toMatchObject({ additionalCards: 'minions' });
