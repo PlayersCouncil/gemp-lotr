@@ -606,7 +606,15 @@ export const HALL_ACCEPTED = [
   within(['play-casual'], 'Create without a deck', 7200, SUB_PIXEL),
   within(['play-casual'], 'casual', 5500, SUB_PIXEL),
   within(['play-back'], 'Casual', 5500, SUB_PIXEL),
-  within(['play-scenario'], 'scenario', 5200, SUB_PIXEL),
+  within(
+    ['play-scenario'],
+    'scenario',
+    6400,
+    "Play > Scenarios heads a campaign's scenarios with the campaign's title, where the legacy page shows its " +
+      'folder\'s name: "The Basics" for "Basics", in the list on the left and over the scenarios. Accepted by Ketura ' +
+      'on 2026-12-16: "\'The Basics\' is the intent." The rest as before: ' +
+      SUB_PIXEL,
+  ),
   within([/^play-/], 'Play', 4100, `The Play popup's choices. ${SUB_PIXEL}`),
   within(['play-tournament'], 'tournament', 4100, SUB_PIXEL),
   within(['play-back'], 'Back', 3900, SUB_PIXEL),
