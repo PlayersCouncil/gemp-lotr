@@ -29,6 +29,13 @@ invite-only table the invitee's name; "(New Player)" flagging is the server's), 
 games), `createdAt` (epoch ms, server clock). Glacial tables are hidden by the server from everyone but their players
 and admins.
 
+A scripted game being played (a tutorial, a puzzle, a sandbox; `TableHolder.processScriptedTables`) comes as a
+PLAYING table like any other, id `scripted-<gameId>`, always watchable: its `format` is the kind ("Tutorial",
+"Puzzle", "Sandbox"), its `tournament` the scenario's title, its `players` the person and the scripted opponent by the
+name the game shows it by, its `statusDescription` the game's ("At sites: …"), or "Choosing cards" for a puzzle held for
+its picks, or "Setting out the table" for a stopped sandbox. It is never a started game (`<newGame>`), and it goes once
+the game is over. Nothing here treats it differently.
+
 - Row: format; tournament name plus an italic note (`tableNote`): "Private match for user 'x'." / "Match for user
   'x'." (invite-only), "Private match: [desc]" / "[desc]", "Private."; the status with, for a waiting table, its timer
   "01:30" (`ageOf`, ticking every second on the server clock: our clock plus `HallComms.serverClockOffset`; tooltip
