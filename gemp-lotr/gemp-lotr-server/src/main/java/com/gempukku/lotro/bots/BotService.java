@@ -51,9 +51,9 @@ import java.util.*;
  * The bots people play on the server: ~bot, which plays any deck, and the starter bots offered per format.
  * <p>
  * How each plays is its {@link BotProfile}: set in code, a bot at a time. By default they are the FotR starters bot
- * on the models shipped in bot-models/, read relative to the working directory. Two things are the server's and
+ * on the models shipped in bot-models/snaga, read relative to the working directory. Two things are the server's and
  * not the bot's, and are set in docker/.env (each a property of the same name in lower case with dots in
- * gemp-lotr.properties; see {@link #setting}): BOT_MODELS, a model directory to play in place of bot-models/, with
+ * gemp-lotr.properties; see {@link #setting}): BOT_MODELS, a model directory to play in place of bot-models/snaga, with
  * which the bots are what BotVsBot calls {@code general@<model directory>} (FotrStarterBot with its extensions on,
  * read through {@link ModelDirectory} exactly as the harness reads them, markers and all); and
  * BOT_COUNCIL_TRANSCRIPT, a file a council's decisions are written out to.
@@ -66,7 +66,7 @@ public class BotService {
     private static final boolean START_SIMULATIONS_AT_STARTUP = false;
     private static final boolean LOAD_MODELS_FROM_FILES = true;
 
-    /** The setting (BOT_MODELS) naming a model directory to play instead of bot-models/; see the class comment. */
+    /** The setting (BOT_MODELS) naming a model directory to play instead of bot-models/snaga; see the class comment. */
     public static final String MODELS_PROPERTY = "bot.models";
 
     /**
@@ -83,11 +83,11 @@ public class BotService {
     public static final String TRANSCRIPT_PROPERTY = "bot.council.transcript";
 
     /**
-     * The folder the notes and the council's judge are read from: bot-models, beside the shipped models, unless
+     * The folder the notes and the council's judge are read from: bot-models/bot-notes (BotFiles.notes), unless
      * -Dbot.files names another (a test is not started where a server is).
      */
     private static Path botFile(String name) {
-        return Path.of(System.getProperty("bot.files", "bot-models"), name);
+        return BotFiles.notes(name);
     }
 
     /**
@@ -118,7 +118,7 @@ public class BotService {
 
     private final ReplayBuffer replayBuffer = new ReplayBuffer(100_000);
     private final ModelRegistry modelRegistry;
-    /** The BOT_MODELS directory the bots play from, or null for the shipped bot-models/. */
+    /** The BOT_MODELS directory the bots play from, or null for the shipped bot-models/snaga. */
     private final Path modelDirectory;
     /** What a council needs, read when the first bot that sits as one is seated ({@link #council()}). */
     private Council council;
@@ -134,7 +134,7 @@ public class BotService {
         this(library, formatLibrary, playerDAO, configuredModelDirectory());
     }
 
-    /** {@code modelDirectory} as BOT_MODELS would give it; null plays the shipped bot-models/. */
+    /** {@code modelDirectory} as BOT_MODELS would give it; null plays the shipped bot-models/snaga. */
     public BotService(LotroCardBlueprintLibrary library, LotroFormatLibrary formatLibrary, PlayerDAO playerDAO,
                       Path modelDirectory) {
         this.library = library;
@@ -213,7 +213,7 @@ public class BotService {
     }
 
     /**
-     * A bot named {@code name}, made as its {@link BotProfile} says: the FotR starters bot on bot-models/ (or with
+     * A bot named {@code name}, made as its {@link BotProfile} says: the FotR starters bot on bot-models/snaga (or with
      * BOT_MODELS what BotVsBot's general@ kind builds, extensions on), then the notes, then the council.
      */
     private BotPlayer newBot(String name) {
@@ -342,7 +342,7 @@ public class BotService {
 
     /**
      * Models only the extended bot uses, trained by BotTrain --bot general. Kept out of {@link #allTrainers()},
-     * which is what the server loads, so the shipped bot-models/ stays a complete set without them.
+     * which is what the server loads, so the shipped bot-models/snaga stays a complete set without them.
      */
     public static List<Trainer> extendedTrainers() {
         List<Trainer> trainers = new ArrayList<>(allTrainers());
@@ -359,7 +359,7 @@ public class BotService {
         return trainers;
     }
 
-    /** Every decision model the bot uses, one per .model file in bot-models/. */
+    /** Every decision model the bot uses, one per .model file in bot-models/snaga. */
     public static List<Trainer> allTrainers() {
         return List.of(
                 new GoFirstTrainer(),

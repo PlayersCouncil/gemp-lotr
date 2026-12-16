@@ -18,7 +18,7 @@
    "date": "2026-10-17",
    "kind": "plain",
    "parent": null,
-   "what": "The bot GEMP shipped for the FotR starters (bot-models/): logistic models trained on one matchup.",
+   "what": "The bot GEMP shipped for the FotR starters (bot-models/snaga/): logistic models trained on one matchup.",
    "strength": null,
    "cost": null,
    "july": null,

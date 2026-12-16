@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Self-play training from the command line, into a model directory of its own -- the server's own loop
- * ({@code BotService.START_SIMULATIONS_AT_STARTUP}) only plays the two FotR starters and overwrites bot-models/.
+ * ({@code BotService.START_SIMULATIONS_AT_STARTUP}) only plays the two FotR starters and overwrites bot-models/snaga.
  * <p>
  * Each generation plays --games games over the matchups of a suite with the current models, both bots learning,
  * labels every decision in a game with its result (won or lost, as the server's loop does), then refits every model
@@ -228,7 +228,7 @@ public class BotTrain {
 
     private static Options parse(String[] args) {
         String suite = "starters:train";
-        String init = "bot-models";
+        String init = com.gempukku.lotro.bots.BotFiles.SHIPPED_MODELS.toString();
         Path out = null;
         int generations = 3;
         int games = 2000;
@@ -273,8 +273,8 @@ public class BotTrain {
         }
         if (out == null)
             BotVsBot.die(usage());
-        if (out.toAbsolutePath().normalize().equals(Path.of("bot-models").toAbsolutePath().normalize()))
-            BotVsBot.die("--out bot-models would overwrite the shipped models; pick another directory");
+        if (out.toAbsolutePath().normalize().equals(com.gempukku.lotro.bots.BotFiles.SHIPPED_MODELS.toAbsolutePath().normalize()))
+            BotVsBot.die("--out " + out + " would overwrite the shipped models; pick another directory");
         boolean fromRandom = init.equals("random");
         return new Options(suite, fromRandom ? null : Path.of(init), fromRandom, out, generations, games, epsilon,
                 vsRandom, jobs, maxDecisions, resources, extended, features);
@@ -288,7 +288,7 @@ public class BotTrain {
                   --features 1            feature set: 1 (the original), 2 (GeneralStateFeatures, any deck), or 3
                                           (2, plus each card's ability costs and effects: AbilityFeatures)
                   --suite starters:train  matchups to self-play (as BotVsBot: starters[:train|test|all] or a file)
-                  --init bot-models       models to start from, or "random" to start from random play
+                  --init bot-models/snaga models to start from, or "random" to start from random play
                   --generations 3         play, refit, repeat
                   --games 2000            per generation
                   --epsilon 0.05          chance a model bot answers at random

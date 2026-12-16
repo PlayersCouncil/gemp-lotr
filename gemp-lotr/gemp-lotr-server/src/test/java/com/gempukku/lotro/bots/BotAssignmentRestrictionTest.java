@@ -319,9 +319,9 @@ public class BotAssignmentRestrictionTest {
 
     @Test
     public void shippedModelRespectsTheRestriction() throws Exception {
-        File modelFile = new File("../bot-models/FpAssignmentTrainer.model");
+        File modelFile = new File("../bot-models/snaga/FpAssignmentTrainer.model");
         if (!modelFile.exists())
-            modelFile = new File("bot-models/FpAssignmentTrainer.model");
+            modelFile = new File("bot-models/snaga/FpAssignmentTrainer.model");
         assumeTrue("trained model not found", modelFile.exists());
         SoftClassifier<double[]> model;
         try (var in = new ObjectInputStream(new FileInputStream(modelFile))) {

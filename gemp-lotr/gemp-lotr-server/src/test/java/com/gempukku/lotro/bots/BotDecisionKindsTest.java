@@ -93,15 +93,15 @@ public class BotDecisionKindsTest {
 
     @BeforeClass
     public static void seatTheBots() throws Exception {
-        File judge = new File("../bot-models/council-race.json");
+        File judge = new File("../bot-models/bot-notes/council-race.json");
         if (!judge.exists())
-            judge = new File("bot-models/council-race.json");
+            judge = new File("bot-models/bot-notes/council-race.json");
         System.setProperty("bot.files", judge.getParent());
         service = new BotService(Table.library(), Table.formats(), org.mockito.Mockito.mock(PlayerDAO.class));
         // the server finds its models in the folder it is started in; a test is started somewhere else
         Field registry = BotService.class.getDeclaredField("modelRegistry");
         registry.setAccessible(true);
-        File models = judge.getParentFile();
+        File models = new File(judge.getParentFile().getParentFile(), "snaga");
         for (var trainer : BotService.allTrainers()) {
             var model = ModelIO.loadModel(models, trainer.getClass());
             if (model != null)

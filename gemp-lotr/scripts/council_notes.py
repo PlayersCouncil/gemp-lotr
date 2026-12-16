@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write a council's notes on cards from its sittings.
 
-  python3 scripts/council_notes.py <sittings files...> --out bot-models/council-notes.json
+  python3 scripts/council_notes.py <sittings files...> --out bot-models/bot-notes/council-notes.json
 
 A sitting (BotVsBot -Dcouncil.sittings, CouncilSittings.java) is one decision a council bot thought over: every
 answer it tried, the card each belongs to, and the chance of winning each came to. A note is the average, over all

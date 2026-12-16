@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fit how the Free Peoples player's assignments are told apart, from a council's sittings.
 
-  python3 scripts/council_assign.py <sittings files...> --into bot-models/council-notes.json [--out <file>]
+  python3 scripts/council_assign.py <sittings files...> --into bot-models/bot-notes/council-notes.json [--out <file>]
 
 A council that thinks over "assign minions" tries a handful of assignments (AssignmentIdeas.of) and plays each out;
 its sitting (CouncilSittings) records, for each, the fights as the strengths stood ("fights"), what

@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  * <p>
  * Games are played by {@link BotGame}, which applies each answer as the live server does.
  * <p>
- * Run from gemp-lotr/ (where bot-models/ and gemp-lotr-cards/ live), through bot-vs-bot.sh:
+ * Run from gemp-lotr/ (where bot-models/ and gemp-lotr-cards/ live; see BotFiles), through bot-vs-bot.sh:
  * <pre>
  *   ./bot-vs-bot.sh aragorn gandalf --games 200
  *   ./bot-vs-bot.sh "starter:TTT - Aragorn" "starter:TTT - Theoden" --format ttt_block --a fotr --b random
@@ -165,7 +165,7 @@ public class BotVsBot {
     }
 
     /**
-     * The server's own maker of bots on that model directory (null: the shipped bot-models/), one a run. It is
+     * The server's own maker of bots on that model directory (null: the shipped bot-models/snaga), one a run. It is
      * given a player database that keeps nothing: the harness registers nobody.
      */
     private static com.gempukku.lotro.bots.BotService server(Context ctx, String models) {
@@ -181,7 +181,7 @@ public class BotVsBot {
     static BotPlayer bot(String kind, String name, Context ctx) {
         if (kind.startsWith("server@")) {
             // The bot the server seats under that name, made by BotService from its BotProfile: server@~Uruk-bot.
-            // After a "?": models=<dir> is BOT_MODELS (one directory a process; none is the shipped bot-models/),
+            // After a "?": models=<dir> is BOT_MODELS (one directory a process; none is the shipped bot-models/snaga),
             // and BotProfile.with's dials try a profile out: server@~Uruk-bot?models=dir&notes=0&mulligans=0
             Map<String, String> opts = optionsAfterName(kind);
             String models = opts.containsKey("models") ? opts.remove("models") : "";
@@ -1250,7 +1250,7 @@ public class BotVsBot {
         int jobs = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
         int maxDecisions = 1000;
         Path resources = BotVsBot.defaultResources();
-        Path models = Path.of("bot-models");
+        Path models = com.gempukku.lotro.bots.BotFiles.SHIPPED_MODELS;
         boolean verbose = false;
         boolean listStarters = false;
         Long seed = new SplittableRandom().nextLong();
@@ -1297,7 +1297,7 @@ public class BotVsBot {
                                         they swap decks every game
                   --games 20            per matchup
                   --jobs N              threads (default cores - 2)
-                  --models bot-models   where the fotr bot's models are
+                  --models bot-models/snaga   where the fotr bot's models are
                   --max-decisions 1000  per bot per game, then it concedes as on the live server
                   --seed N|off          the deals (default: drawn at random, printed in the summary); both games
                                         of a pair get the same one, so only the bots differ between them

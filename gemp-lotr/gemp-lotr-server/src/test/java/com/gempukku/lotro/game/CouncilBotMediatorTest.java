@@ -237,16 +237,16 @@ public class CouncilBotMediatorTest {
     }
 
     private static void satByTheServer(String botName) throws Exception {
-        File judge = new File("../bot-models/council-race.json");
+        File judge = new File("../bot-models/bot-notes/council-race.json");
         if (!judge.exists())
-            judge = new File("bot-models/council-race.json");
+            judge = new File("bot-models/bot-notes/council-race.json");
         System.setProperty("bot.files", judge.getParent());
         BotService service = new BotService(LoadedLibraries._cardLibrary, LoadedLibraries._formatLibrary,
                 org.mockito.Mockito.mock(com.gempukku.lotro.db.PlayerDAO.class));
         // the server finds its models in the folder it is started in; a test is started somewhere else
         java.lang.reflect.Field registry = BotService.class.getDeclaredField("modelRegistry");
         registry.setAccessible(true);
-        File models = judge.getParentFile();
+        File models = new File(judge.getParentFile().getParentFile(), "snaga");
         for (var trainer : BotService.allTrainers()) {
             var model = com.gempukku.lotro.bots.rl.fotrstarters.models.ModelIO.loadModel(models, trainer.getClass());
             if (model != null)

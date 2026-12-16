@@ -32,7 +32,7 @@ public final class DeckSuite {
                 case "--seed" -> seed = Long.parseLong(args[++i]);
                 default -> throw new IllegalArgumentException(args[i]);
             }
-        BotVsBot.Context ctx = BotVsBot.context(BotVsBot.defaultResources(), Path.of("bot-models"));
+        BotVsBot.Context ctx = BotVsBot.context(BotVsBot.defaultResources(), com.gempukku.lotro.bots.BotFiles.SHIPPED_MODELS);
         List<String> trainLines = new ArrayList<>(), testLines = new ArrayList<>();
         Map<String, Map<String, Integer>> usual = new TreeMap<>();
         List<Path> formats;

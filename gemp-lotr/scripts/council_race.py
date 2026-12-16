@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fit the council's race judge: what happens to a fellowship at one site, and the arithmetic of the rest.
 
-  python3 scripts/council_race.py --positions boards.tsv --outcomes outcomes.jsonl --out bot-models/council-race.json
+  python3 scripts/council_race.py --positions boards.tsv --outcomes outcomes.jsonl --out bot-models/bot-notes/council-race.json
 
 A judge fitted to who won (council_fit.py) has one answer a game to learn from, and the decks that win are not
 the boards that are good: it came out wanting a Ring-bearer with less resistance and gave a site of progress no

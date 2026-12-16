@@ -161,7 +161,7 @@ REPEATS, and the mediator concedes after 1000 bot decisions.
 
 Three boards on a VirtualTableScenario with the bot seated under its own name: fellowship phase as Free Peoples,
 fellowship phase as Shadow, and the first of two skirmishes as Free Peoples (another assignment standing). Each
-bot (Snaga, Goblin, Uruk, built by BotService.getBotForDeck with the repository's bot-models loaded as
+bot (Snaga, Goblin, Uruk, built by BotService.getBotForDeck with the repository's bot-models/snaga loaded as
 CouncilBotMediatorTest does) is handed one hand-built decision per case on a worker thread with a 5 s limit; the
 decision's `decisionMade` runs the real class's validation (getValidatedResult, getSelectedCardsByResponse,
 getSelectedAction, getAssignmentsBasedOnResponse, MC's final decisionMade). All failures are collected and reported

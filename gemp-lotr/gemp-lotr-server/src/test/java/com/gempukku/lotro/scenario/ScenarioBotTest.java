@@ -43,9 +43,9 @@ public class ScenarioBotTest {
 
     @BeforeClass
     public static void loadBot() {
-        File models = new File("../bot-models");
+        File models = new File("../bot-models/snaga");
         if (!models.isDirectory())
-            models = new File("bot-models");
+            models = new File("bot-models/snaga");
         assumeTrue("the bot's trained models are not here", models.isDirectory());
         CardFeatures.init(ScenarioTesting.library());
         bot = ScenarioBot.fromFolder(models);

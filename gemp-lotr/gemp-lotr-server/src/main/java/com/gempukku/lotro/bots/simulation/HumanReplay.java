@@ -1441,7 +1441,7 @@ public class HumanReplay {
         }
         PrintStream out = System.out;
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
-        BotVsBot.Context ctx = BotVsBot.context(BotVsBot.defaultResources(), Path.of("bot-models"));
+        BotVsBot.Context ctx = BotVsBot.context(BotVsBot.defaultResources(), com.gempukku.lotro.bots.BotFiles.SHIPPED_MODELS);
         GameCopier copier = new GameCopier(ctx.library(), ctx.formats());
         if (probeBot != null) {
             String kind = probeBot;

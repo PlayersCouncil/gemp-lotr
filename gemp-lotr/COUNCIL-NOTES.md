@@ -462,7 +462,7 @@ A card and a phase is as much as the first three know, and more sittings of the 
 as the strengths stand; a tie is the Shadow's), or O (the fellowship's character about to be overwhelmed), and R
 when that character is the Ring-bearer. With them the table says what a player would: a Free Peoples play with
 the Ring-bearer about to be overwhelmed is worth 10.8 points, an ability used when the skirmish is already won
-costs 2.2. `bot-models/council-notes.json` is n4. The same idea in the other phases (n5) found differences in the
+costs 2.2. `bot-models/bot-notes/council-notes.json` is n4. The same idea in the other phases (n5) found differences in the
 averages (a Shadow play with three or more minions already out +4.7 points, with one or two +2.4) and no wins, so
 it is not in. Not tried: a second round of skirmish-context games; context for cards picked and choices.
 
@@ -572,7 +572,7 @@ beat and where its assignments need no help; "81%" is the figure across what peo
 figure in the shipped bot's own block.
 
 So the rule takes most of what the search found, and with these counts there is no more to take: what is left
-(three points) wants to know what the cards in the skirmish will do. `bot-models/council-notes.json` carries the
+(three points) wants to know what the cards in the skirmish will do. `bot-models/bot-notes/council-notes.json` carries the
 weights; `-Dnotes.assign=inner` in the harness plays without them. Tried on the recorded fights and not worth
 building: margins in buckets and a few more counts (1.23 points held out against 1.10), and weights that differ
 late in the game, in a small fellowship, or against three or more minions (no difference).
@@ -717,7 +717,7 @@ first player wins) and the starting fellowship by size (which cost the notes bot
 
 A profile's council is `CouncilBot.Options` as the harness writes them after a `?` (`side=fp`, `skip=<phases>`,
 `run=never|price`, `millis`); a name that is not an option is refused. `BotService` adds `millis=1500` where a
-profile gives none. The notes (`bot-models/council-notes.json`), the judge (`council-race.json`) and the usual
+profile gives none. The notes (`bot-models/bot-notes/council-notes.json`), the judge (`council-race.json`) and the usual
 cards (`council-usual-cards.json`) are read from `bot-models/` the first time a bot that needs them is seated,
 and a profile's bot is given its account then too. `LotroGameMediator` seats a participant with a profile's name
 as it seats `~bot`. Play > Play Against Bots has a Choose Bot field with the three, sent to `/hall/solo` as
@@ -754,7 +754,7 @@ three times or more, nearly all legal today outside the PC formats.
 
 Both folders are git-ignored: other people's decks. `DeckSuite` keeps a folder's legal decks, holds a fifth out
 per format, and writes `suite-train.txt`, `suite-test.txt` and `usual-cards.json` (card counts over the training
-decks only). `bot-models/council-usual-cards.json` is the GEMP one, with Red Book's for formats nobody played in
+decks only). `bot-models/bot-notes/council-usual-cards.json` is the GEMP one, with Red Book's for formats nobody played in
 those months.
 
 ## What I would try next

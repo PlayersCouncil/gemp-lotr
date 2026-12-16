@@ -10,7 +10,7 @@ import java.util.List;
  * <li>{@code heeds}: it does not take an action the game marks as doing nothing (shape.Heed): the bot as it was
  *     put the Ring on again and again for a burden each time. It stands outside the notes, which do not read the
  *     mark, and a council does not try a marked action.</li>
- * <li>{@code notes}: it answers from the council's notes on cards (bot-models/council-notes.json, NotesBot) where
+ * <li>{@code notes}: it answers from the council's notes on cards (bot-models/bot-notes/council-notes.json, NotesBot) where
  *     they have a view. They have none on a second move: that is the council's regroup check, or without a
  *     council the models' own answer.</li>
  * <li>{@code assigns}: as the Free Peoples player it picks who fights whom by the weights in those notes
@@ -21,7 +21,7 @@ import java.util.List;
  *     whatever it would otherwise do. {@link #URUK} has {@code sites=1}: the first site's action, which in
  *     Fellowship block plays the companion the deck was built to fetch there (Ketura, 2026-12-10: a must).</li>
  * <li>{@code council}: null, or CouncilBot.Options as BotVsBot writes them after a kind's "?" ("" for all of its
- *     defaults): it tries its answers on copies of the game before it gives one (bot-models/council-race.json).
+ *     defaults): it tries its answers on copies of the game before it gives one (bot-models/bot-notes/council-race.json).
  *     {@code skip} names the phases it does not think in and {@code run} how it answers "another move?", so
  *     {@link #GOBLIN}'s options are a council that does nothing but check, in the regroup phase and on the board
  *     as it stands, whether a second move is free.</li>

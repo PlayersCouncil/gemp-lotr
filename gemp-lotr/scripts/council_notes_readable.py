@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The council's notes, written out to be read by a person.
 
-    python3 scripts/council_notes_readable.py [bot-models/council-notes.json] [out.txt]
+    python3 scripts/council_notes_readable.py [bot-models/bot-notes/council-notes.json] [out.txt]
 
 The notes file (scripts/council_notes.py writes it; bots/council/Notes.java reads it) is a table of numbers keyed
 by blueprint id. This writes the same table with the cards' names, a card at a time: for each thing a bot can do
@@ -111,7 +111,7 @@ def write(notes, names, out):
 
 
 def main():
-    source = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'bot-models', 'council-notes.json')
+    source = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'bot-models', 'bot-notes', 'council-notes.json')
     target = sys.argv[2] if len(sys.argv) > 2 else re.sub(r'\.json$', '', source) + '.txt'
     with open(source, encoding='utf-8') as f:
         notes = json.load(f)

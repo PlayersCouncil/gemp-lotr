@@ -51,7 +51,7 @@ common is newer than the jar. **Do not edit Java sources while a training run is
 going**: the next script call rebuilds the jar under the running JVM, which loads
 classes lazily.
 
-Bots (`--a`, `--b`): `fotr` (the shipped bot on `bot-models/`), `general` (the same
+Bots (`--a`, `--b`): `fotr` (the shipped bot on `bot-models/snaga/`), `general` (the same
 bot with its extensions on, see `FotrStarterBot.extended`), `random`, and
 `fotr@<dir>` / `general@<dir>` for either on another model directory. A and B swap
 decks every game, so a strong deck cannot pass for a strong bot.
