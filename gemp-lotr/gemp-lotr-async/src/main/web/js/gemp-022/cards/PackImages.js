@@ -335,6 +335,12 @@ const packBlueprints = {
     "Towers Site Pack": "/gemp-lotr/images/boosters/gala_2025/towers-site-pack.jpg",
     "King Site Pack": "/gemp-lotr/images/boosters/gala_2025/king-site-pack.jpg",
     "WOTR Site Pack": "/gemp-lotr/images/boosters/gala_2025/wotr-site-pack.jpg",
-    "Hunters Site Pack": "/gemp-lotr/images/boosters/gala_2025/hunters-site-pack.jpg"
+    "Hunters Site Pack": "/gemp-lotr/images/boosters/gala_2025/hunters-site-pack.jpg",
+
+    "(S)DTM - Starter": "/gemp-lotr/images/boosters/starter_selection.png",
+    "DTMSealedD1": "/gemp-lotr/images/boosters/DTM_D1.PNG",
+    "DTMSealedD2": "/gemp-lotr/images/boosters/DTM_D2.PNG",
+    "DTMSealedD3": "/gemp-lotr/images/boosters/DTM_D3.PNG",
+    "DTMSealedD4": "/gemp-lotr/images/boosters/DTM_D4.PNG"
     
 };

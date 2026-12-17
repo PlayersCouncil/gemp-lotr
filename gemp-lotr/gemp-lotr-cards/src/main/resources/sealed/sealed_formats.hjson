@@ -1915,4 +1915,18 @@
 			],
 		]
 	}
+	{
+		name: 66 Don't Tempt Me! Sealed
+		id:dtm_sealed
+		format: limited_nofrodorb
+		seriesProduct: [
+			[
+				1x(S)DTM - Starter
+				1xMoM - Booster
+				1xSoG - Booster
+				1xBR - Booster
+				1xBL - Booster
+			],
+		]
+	}
 ]
