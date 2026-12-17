@@ -147,6 +147,8 @@ public class Card_08_050_Tests
 		// the other copy holds.
 		assertEquals(0, scn.ShadowGetChoiceMin());
 		assertEquals(3, scn.ShadowGetChoiceMax());
+		// The box comes filled in with all 3.
+		assertEquals(Integer.valueOf(3), scn.ShadowGetChoiceDefault());
 		scn.ShadowChoose("2");
 
 		assertInZone(Zone.SHADOW_CHARACTERS, buccaneer);

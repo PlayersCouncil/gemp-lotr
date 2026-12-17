@@ -112,6 +112,12 @@
 								culture: raider
 								filter: self
 							}
+							// Filled in with every token here: this possession is discarded after, and its tokens with it.
+							default: {
+								type: ForEachCultureToken
+								culture: raider
+								filter: self
+							}
 							memorize: tokenCount
 						}
 						effect: {
