@@ -57,7 +57,7 @@ services:
         ipv4_address: ${APP_IP}
     tty: true
     # The server may fill APP_HEAP_PERCENT of the machine's memory with its heap (see .env.example).
-    command: nohup java -XX:MaxRAMPercentage=${APP_HEAP_PERCENT:-40} -jar -Dlog4j2.contextSelector=org.apache.logging.log4j.core.async.AsyncLoggerContextSelector /etc/gemp-lotr/gemp-lotr-async/target/web.jar &> /logs/nohup.out &
+    command: nohup java -XX:MaxRAMPercentage=${APP_HEAP_PERCENT:-70} -jar -Dlog4j2.contextSelector=org.apache.logging.log4j.core.async.AsyncLoggerContextSelector /etc/gemp-lotr/gemp-lotr-async/target/web.jar &> /logs/nohup.out &
 
 
   # Rebuilds the Angular frontend (one app: the deck builder, /gemp-lotr/ng/deckbuilder/, and the game,
