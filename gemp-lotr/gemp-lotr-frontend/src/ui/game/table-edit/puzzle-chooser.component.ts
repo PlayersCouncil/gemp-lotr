@@ -7,7 +7,7 @@ import { placeBeside, Size } from '../../../core/game/table-edit/popup-place';
 import { RecentCards } from '../../../core/game/table-edit/recent-cards';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { PageLifetime } from '../../../core/platform/page-lifetime.service';
-import { CardHoverDirective } from '../authoring/widgets/card-hover.directive';
+import { ChooserCardsComponent } from './chooser-cards.component';
 import { MenuKeysDirective } from './menu-keys.directive';
 import { PopupPlaceDirective } from './popup-place.directive';
 import { PuzzlePopups } from './puzzle-popups';
@@ -29,14 +29,15 @@ interface Candidate {
  * by the slot and the chooser stays.
  *
  * DOM contract: `gd-puzzle-chooser` holding `.gd-edit-backdrop` and `.gd-edit-chooser` (`role=menu`, `data-slot`;
- * placed by gdPopupPlace) with `.gd-edit-chooser__heading`s and `button[role=menuitem]`: `[data-chooser=recent]` and
- * `[data-chooser=scenario]` (each with `data-blueprint`), `[data-chooser=search]`, and `[data-chooser=empty]` for a
- * filled slot; `.gd-edit-chooser__heading[data-checking]` while the server is asked.
+ * placed by gdPopupPlace) with its heading (`.gd-edit-chooser__heading`, `[data-checking]` while the server is
+ * asked), `gd-chooser-cards` (`[data-chooser=recent]` and `[data-chooser=scenario]` buttons, each with
+ * `data-blueprint`: a list of its own that scrolls; see ChooserCardsComponent), then, always in view at the chooser's
+ * foot, `button[role=menuitem]`s `[data-chooser=search]` and `[data-chooser=empty]` for a filled slot.
  */
 @Component({
   selector: 'gd-puzzle-chooser',
   styleUrl: './chooser.component.css',
-  imports: [CardHoverDirective, MenuKeysDirective, PopupPlaceDirective],
+  imports: [ChooserCardsComponent, MenuKeysDirective, PopupPlaceDirective],
   template: `
     @if (open(); as open) {
       <div class="gd-edit-backdrop" (pointerdown)="close()" (contextmenu)="$event.preventDefault(); close()"></div>
@@ -52,40 +53,7 @@ interface Candidate {
         <div class="gd-edit-chooser__heading" [attr.data-checking]="checking() ? '' : null" [title]="open.slot.bound">
           {{ label() }}
         </div>
-        @if (recent().length > 0) {
-          <div class="gd-edit-chooser__heading">Recent</div>
-          @for (card of recent(); track card.blueprintId) {
-            <button
-              type="button"
-              role="menuitem"
-              class="gd-edit-chooser__item"
-              data-chooser="recent"
-              [attr.data-blueprint]="card.blueprintId"
-              [gdCardHover]="card.blueprintId"
-              [disabled]="edit.busy()"
-              (click)="choose(card)"
-            >
-              {{ card.name }}
-            </button>
-          }
-        }
-        @if (inGame().length > 0) {
-          <div class="gd-edit-chooser__heading">In this scenario</div>
-          @for (card of inGame(); track card.blueprintId) {
-            <button
-              type="button"
-              role="menuitem"
-              class="gd-edit-chooser__item"
-              data-chooser="scenario"
-              [attr.data-blueprint]="card.blueprintId"
-              [gdCardHover]="card.blueprintId"
-              [disabled]="edit.busy()"
-              (click)="choose(card)"
-            >
-              {{ card.name }}
-            </button>
-          }
-        }
+        <gd-chooser-cards [recent]="recent()" [inGame]="inGame()" [disabled]="edit.busy()" (chosen)="choose($event)" />
         <button
           type="button"
           role="menuitem"

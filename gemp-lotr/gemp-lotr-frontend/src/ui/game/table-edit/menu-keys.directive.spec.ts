@@ -79,4 +79,18 @@ describe('MenuKeysDirective', () => {
     key(el.querySelector('#a')!, 'x');
     el.remove();
   });
+
+  it('scrolls the item the focus moves to into view, where its menu scrolls', () => {
+    const scrolled: string[] = [];
+    const scroll = vi.fn(function (this: HTMLElement) {
+      scrolled.push(this.id);
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll });
+    const { key } = render();
+    key(document.activeElement!, 'ArrowDown');
+    key(document.activeElement!, 'End');
+    expect(scrolled).toEqual(['c', 'c']);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  });
 });

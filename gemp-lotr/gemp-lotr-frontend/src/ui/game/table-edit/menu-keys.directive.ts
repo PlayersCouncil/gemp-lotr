@@ -7,7 +7,7 @@ const ITEMS = '[role="menuitem"]:not([disabled])';
  * A menu's keys (the edit controls' chooser, card menu and its submenus): Up and Down (and Home, End) move the focus
  * between its items, wrapping round; Right says `forward` (open the submenu of the item), Left `back`, Escape `escape`.
  * Keys typed in a field or a list of the menu are the field's own. The first item takes the focus when the menu opens
- * (`gdMenuKeysFocus`, default on).
+ * (`gdMenuKeysFocus`, default on). An item the focus moves to is scrolled into view where its menu scrolls.
  *
  * DOM contract: none of its own (its items are the host's `[role=menuitem]`).
  */
@@ -47,7 +47,11 @@ export class MenuKeysDirective {
     const at = target ? items.indexOf(target) : -1;
     const go = (index: number) => {
       event.preventDefault();
-      items[(index + items.length) % items.length]?.focus();
+      const item = items[(index + items.length) % items.length];
+      item?.focus();
+      // (in a list that scrolls, the item comes into view, clear of the heading that stays at the list's top)
+      // (jsdom has no scrollIntoView)
+      (item as Partial<Pick<HTMLElement, 'scrollIntoView'>> | undefined)?.scrollIntoView?.({ block: 'nearest' });
     };
     switch (event.key) {
       case 'ArrowDown':
