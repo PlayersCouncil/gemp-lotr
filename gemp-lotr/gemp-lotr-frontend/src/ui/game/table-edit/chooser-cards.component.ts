@@ -20,7 +20,7 @@ export interface ChooserCard {
  */
 @Component({
   selector: 'gd-chooser-cards',
-  styleUrls: ['./chooser.component.css', './chooser-cards.component.css'],
+  styleUrl: './chooser-cards.component.css',
   imports: [CardHoverDirective],
   host: { '[class.gd-edit-chooser__list]': 'recent().length + inGame().length > 0' },
   template: `

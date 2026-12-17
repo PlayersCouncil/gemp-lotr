@@ -2,6 +2,8 @@
    scrolls, every row keeping its whole height, a section's heading staying at the list's top while its cards scroll
    under it (and clear of an item the keys bring into view) */
 
+@import './chooser.component.css';
+
 :host(.gd-edit-chooser__list) {
   display: flex;
   flex-direction: column;
