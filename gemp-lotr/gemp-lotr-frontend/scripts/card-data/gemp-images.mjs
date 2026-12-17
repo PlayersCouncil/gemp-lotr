@@ -390,5 +390,11 @@ export const GEMP_IMAGES = {
     'King Site Pack': '/gemp-lotr/images/boosters/gala_2025/king-site-pack.jpg',
     'WOTR Site Pack': '/gemp-lotr/images/boosters/gala_2025/wotr-site-pack.jpg',
     'Hunters Site Pack': '/gemp-lotr/images/boosters/gala_2025/hunters-site-pack.jpg',
+
+    '(S)DTM - Starter': '/gemp-lotr/images/boosters/starter_selection.png',
+    DTMSealedD1: '/gemp-lotr/images/boosters/DTM_D1.png',
+    DTMSealedD2: '/gemp-lotr/images/boosters/DTM_D2.png',
+    DTMSealedD3: '/gemp-lotr/images/boosters/DTM_D3.png',
+    DTMSealedD4: '/gemp-lotr/images/boosters/DTM_D4.png',
   },
 };
