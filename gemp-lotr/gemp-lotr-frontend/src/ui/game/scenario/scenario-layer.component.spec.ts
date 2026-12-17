@@ -864,7 +864,9 @@ describe('ScenarioLayerComponent', () => {
       // (a body of 600px of words, shown as tall as it may be; the note its body and 40px of head and foot)
       const bodyShown = (body: HTMLElement) =>
         Math.min(600, Number.parseFloat(body.style.getPropertyValue('--gd-body-max')) || 300);
-      const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!.get!;
+      const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!.get as (
+        this: HTMLElement,
+      ) => number;
       Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
         configurable: true,
         get(this: HTMLElement) {
