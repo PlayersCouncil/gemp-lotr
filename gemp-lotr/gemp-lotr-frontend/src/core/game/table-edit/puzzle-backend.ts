@@ -1,8 +1,8 @@
-import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { catchError, defer, map, Observable, of, shareReplay, throwError } from 'rxjs';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { catchError, defer, map, Observable, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { ApiError } from '../../api/api-error';
 import { GempHttp } from '../../api/gemp-http.service';
-import { PageLifetime } from '../../platform/page-lifetime.service';
+import { readHeld, ScenarioHeld } from '../scenario/scenario-events';
 import { ScenarioGuide } from '../scenario/scenario-guide.service';
 import { GameSession } from '../session/game-session.service';
 import { EditBoard, readEditBoard } from './edit-board';
@@ -56,12 +56,15 @@ const refusal = (said: string) => new ApiError(400, said, { said });
 
 /**
  * A puzzle's slots before Submit (ep-notes.md P3), the backend of TableEdit's `puzzle` level: the held game is never
- * changed. A card put in a slot (`{op: 'pick'}`) is checked with the server as it is made (`POST scenarios/picks`,
- * with the other slots' cards, for uniqueness) and held on the page; refused, it is not held, and the server's words
- * are the refusal. Submit (`POST scenarios/start` with the picks) starts a fresh game built with them, which the page
- * goes to (TableEdit.submit). The candidates the slot's chooser lists are checked the same way (`verdict`), each once.
- * A level without Stop, Start or Reset: those are refused. The picks so far are told to the server as they change
- * (`POST scenarios/held`, every card in a slot), for whoever watches.
+ * changed. The picks so far are the server's (LiveScenario.HoldPicks: the shared "held" event, which a reload, a
+ * spectator and a puzzle held again by Change cards read too), never a copy of the page's own: a card put in a slot
+ * (`{op: 'pick'}`) is checked with the server as it is made (`POST scenarios/picks`, with the other slots' cards, for
+ * uniqueness), then told to it with the others (`POST scenarios/held`, every card in a slot; an emptied slot is told
+ * the same way), and the page shows what the server answers it keeps; refused, nothing is told, and the server's words
+ * are the refusal. Of the event and an answer, the one with more changes is the later (`change`). Submit (`POST
+ * scenarios/start` with the picks) starts a fresh game built with them, which the page goes to (TableEdit.submit). The
+ * candidates the slot's chooser lists are checked the same way (`verdict`), each once. A level without Stop, Start or
+ * Reset: those are refused.
  *
  * WATCHING: a spectator of a held puzzle is shown the same slots, filled as the solver fills them (the shared "held"
  * event, GameModel.held: `watching`), drawn by the same components, read-only: this backend claims the page in edit
@@ -73,10 +76,17 @@ export class PuzzleBackend extends TableEditBackend {
   private readonly http = inject(GempHttp);
   private readonly guide = inject(ScenarioGuide);
   private readonly session = inject(GameSession);
-  private readonly lifetime = inject(PageLifetime);
 
-  /** The cards put in the slots on this page, by slot id, until Submit. */
-  readonly picks = signal<Readonly<Record<string, SlotCard>>>({});
+  /** What the server answered it keeps, to this page's last change of the picks (POST scenarios/held). */
+  private readonly answered = signal<ScenarioHeld | null>(null);
+  /** The server's record of the picks so far: the later of its event and its answer to this page's change. */
+  private readonly held = computed(() => {
+    const told = this.session.model().held ?? null;
+    const answered = this.answered();
+    return !told || (answered && answered.change > told.change) ? answered : told;
+  });
+  /** The cards in the slots so far, by slot id (the server's), until Submit. */
+  readonly picks = computed<Readonly<Record<string, SlotCard>>>(() => this.held()?.picks ?? {});
   /** A held puzzle watched: its slots and the solver's picks as everybody at it is told them; null otherwise. */
   private readonly watched = computed(() => {
     const model = this.session.model();
@@ -110,41 +120,35 @@ export class PuzzleBackend extends TableEditBackend {
 
   private readonly verdicts = new Map<string, Observable<SlotVerdict>>();
 
-  constructor() {
-    super();
-    // The picks so far, told to the server as they change, while the solver fills a held puzzle's slots (not a draft's:
-    // nobody watches an author's table)
-    let told: string | null = null;
-    effect(() => {
-      const info = this.guide.info();
-      const gameId = this.session.openGame;
-      const picks = JSON.stringify(this.blueprints());
-      if (info?.mode !== 'edit' || info.level !== 'puzzle' || info.author || !gameId || picks === told) return;
-      told = picks;
-      untracked(() => this.lifetime.write(this.http.postJson<unknown>('/scenarios/held', { gameId, picks }), {}));
-    });
-  }
-
   state(): Observable<EditBoard> {
     return of(this.board());
   }
 
-  apply(_gameId: string, ops: readonly EditOp[]): Observable<EditBoard> {
+  apply(gameId: string, ops: readonly EditOp[]): Observable<EditBoard> {
     const [op, ...more] = ops;
     if (this.watching()) return throwError(() => refusal(WATCHED));
     if (op?.op !== 'pick' || more.length > 0) return throwError(() => refusal(NOT_A_SANDBOX));
     const { slot, blueprint } = op;
-    if (blueprint === null) {
-      this.picks.update((held) => Object.fromEntries(Object.entries(held).filter(([id]) => id !== slot)));
-      return of(this.board());
-    }
-    const picks = { ...this.blueprints(), [slot]: blueprint };
+    const others = Object.fromEntries(Object.entries(this.blueprints()).filter(([id]) => id !== slot));
+    if (blueprint === null) return this.tell(gameId, others);
+    const picks = { ...others, [slot]: blueprint };
     return this.ask(picks).pipe(
-      map((answer) => {
+      switchMap((answer) => {
         const verdict = readVerdict(answer, slot);
         if (!verdict) throw refusal(NO_VERDICT);
         if (!verdict.fits) throw refusal(verdict.why ?? NO_VERDICT);
-        this.picks.update((held) => ({ ...held, [slot]: { blueprintId: blueprint, name: verdict.name ?? blueprint } }));
+        return this.tell(gameId, picks);
+      }),
+    );
+  }
+
+  /** Tells the server the picks so far (every card in a slot), and shows what it answers it keeps. */
+  private tell(gameId: string, picks: Readonly<Record<string, string>>): Observable<EditBoard> {
+    return this.http.postJson<{ held?: unknown }>('/scenarios/held', { gameId, picks: JSON.stringify(picks) }).pipe(
+      map((answer) => {
+        const held = readHeld(answer.held);
+        if (!held) throw refusal(NO_VERDICT);
+        this.answered.set(held);
         return this.board();
       }),
     );

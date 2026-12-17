@@ -1315,6 +1315,7 @@ describe('ScenarioGuide', () => {
     asked = start();
     expect(sentForm(asked.request).has('picks')).toBe(false);
     expect(sentForm(asked.request).get('from')).toBe('checkpoint');
+    expect(sentForm(asked.request).has('choose')).toBe(false);
 
     TestBed.resetTestingModule();
     setUp();
@@ -1328,6 +1329,15 @@ describe('ScenarioGuide', () => {
     asked = start();
     expect(sentForm(asked.request).get('id')).toBe('GamePlayer3/p10');
     expect(sentForm(asked.request).has('picks')).toBe(false);
+    // (held again, its slots holding the cards just tried: the server's)
+    expect(sentForm(asked.request).get('choose')).toBe('again');
+
+    // Over: no question; held again with those cards too
+    TestBed.resetTestingModule();
+    setUp();
+    open(S(PUZZLE) + '<ge type="EG"/>');
+    await guide.changeCards();
+    expect(sentForm(start().request).get('choose')).toBe('again');
 
     // Over: no question; not for a draft's game, nor a scenario that is no puzzle
     TestBed.resetTestingModule();

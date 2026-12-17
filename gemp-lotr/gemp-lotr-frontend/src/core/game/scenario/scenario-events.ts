@@ -266,6 +266,8 @@ export interface ScenarioHeld {
   additionalCards: SlotRow;
   slots: readonly PuzzleSlot[];
   picks: Readonly<Record<string, HeldPick>>;
+  /** How many times the picks have been changed: of two words of them, the one with more changes is the later. */
+  change: number;
 }
 
 /** A puzzle's opening as everybody at the game is told it (each message's heading and text, nothing else). */
@@ -508,6 +510,11 @@ export function messagePlace(messages: readonly ScenarioMessage[], message: Scen
   return at < 0 ? -1 : (message.index ?? at);
 }
 
+/** A held puzzle as the server says it (the shared "held" event, or the answer to POST scenarios/held's `held`). */
+export function readHeld(value: unknown): ScenarioHeld | null {
+  return isObject(value) ? held(value) : null;
+}
+
 function held(value: Json): ScenarioHeld {
   const picks: Record<string, HeldPick> = {};
   const given = isObject(value['picks']) ? value['picks'] : {};
@@ -520,6 +527,7 @@ function held(value: Json): ScenarioHeld {
     additionalCards: readStripRow(value['additionalCards']),
     slots: readPuzzleSlots(value['slots']),
     picks,
+    change: number(value['change']) ?? 0,
   };
 }
 

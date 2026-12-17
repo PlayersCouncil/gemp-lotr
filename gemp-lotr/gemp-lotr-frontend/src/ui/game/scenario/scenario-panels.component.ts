@@ -355,7 +355,7 @@ export class ScenarioPanelsComponent {
   }
 
   /**
-   * A puzzle's ending also offers Change cards (the puzzle again with its slots empty), before the way back to the
+   * A puzzle's ending also offers Change cards (the puzzle held again with the cards just tried in its slots), before the way back to the
    * Game Hall; not for a draft's game, nor an ending that cannot be played again.
    */
   private withChangeCards(buttons: PanelButton[], end: ScenarioEnd): PanelButton[] {
@@ -363,7 +363,7 @@ export class ScenarioPanelsComponent {
     if (info?.level !== 'puzzle' || info.author || info.draftTest || end.result === 'error') return buttons;
     const change: PanelButton = {
       label: 'Change cards',
-      title: 'Start over with the slots empty',
+      title: 'Choose the cards again, starting from these',
       main: false,
       press: () => void this.guide.changeCards(),
     };

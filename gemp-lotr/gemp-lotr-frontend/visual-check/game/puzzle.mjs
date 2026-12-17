@@ -1031,7 +1031,8 @@ const CHECKS = {
     }
     await expectPersonsSide(stands, problems, ' after Submit');
     await shot('followed');
-    // Change cards: the spectator comes back with the solver to the puzzle held again, its slots as they stand (empty)
+    // Change cards: the spectator comes back with the solver to the puzzle held again, the cards just tried in its slots
+    // as on the solver's page
     const built = seat.gameId();
     await page.locator(ui.change).click();
     await page
@@ -1042,8 +1043,15 @@ const CHECKS = {
     const back = await followed(stands, built);
     if (back !== seat.gameId())
       problems.push(`after Change cards the spectator is at game ${back}, not ${seat.gameId()}`);
-    const again = await slotBecomes(stands, 'ally', 'empty');
-    if (again !== 'empty') problems.push(`after Change cards the spectator's ally slot shows ${again}`);
+    await seat.filled('ally', ALDOR);
+    await seat.filled('condition', PARAPET);
+    for (const [slot, blueprint] of [
+      ['ally', ALDOR],
+      ['condition', PARAPET],
+    ]) {
+      const again = await slotBecomes(stands, slot, blueprint);
+      if (again !== blueprint) problems.push(`after Change cards the spectator's ${slot} slot shows ${again}`);
+    }
     await expectPersonsSide(stands, problems, ' after Change cards');
     await shot('changed');
     table.note = `watched game ${held}, followed to ${there}, then back to ${back}`;
@@ -1122,7 +1130,7 @@ const CHECKS = {
     for (const blueprint of [PARAPET, ALDOR]) {
       if ((await page.locator(ui.card(blueprint)).count()) === 0) problems.push(`Play it again lost ${blueprint}`);
     }
-    // Change cards, from the menu: asked first, then held with the slots empty
+    // Change cards, from the menu: asked first, then held with the cards just tried in their slots, to change one
     before = seat.gameId();
     await page.locator(ui.change).click();
     await page.locator(ui.confirm).waitFor();
@@ -1130,9 +1138,23 @@ const CHECKS = {
     await page.locator(ui.confirmButton('ok')).click();
     await until(() => seat.gameId() !== before, 'a held game', 20000);
     await seat.mode('edit');
-    if ((await page.locator(`${ui.slots}[data-filled]`).count()) > 0)
-      problems.push('Change cards kept a card in a slot');
     if ((await page.locator(ui.slots).count()) !== 2) problems.push('Change cards did not bring the slots back');
+    await seat.filled('condition', PARAPET);
+    await seat.filled('ally', ALDOR);
+    await seat.shot('changed');
+    if (await page.locator(ui.submit).isDisabled())
+      problems.push('Submit is off with the slots holding the cards tried');
+    // ...the server's record of them, which a reload reads again
+    await page.reload();
+    await seat.mode('edit');
+    await seat.filled('condition', PARAPET);
+    await seat.filled('ally', ALDOR);
+    // Submit with nothing touched: the same game as before
+    await seat.submit();
+    for (const blueprint of [PARAPET, ALDOR]) {
+      if ((await page.locator(ui.card(blueprint)).count()) === 0)
+        problems.push(`Submit after Change cards lost ${blueprint}`);
+    }
   },
 
   /** A wrong pick (Armory: a third arrow is left) played through to "failed"; Start again keeps the picks. */
@@ -1154,6 +1176,15 @@ const CHECKS = {
     await until(() => seat.gameId() !== before, 'a fresh game', 20000);
     await seat.mode('play');
     if ((await page.locator(ui.card(ARMORY)).count()) === 0) problems.push('Start again lost Armory');
+    // Change cards on the end panel of the game started again: held with Armory and Aldor in the slots
+    await seat.playOn();
+    await seat.ending();
+    const ended = seat.gameId();
+    await page.locator(ui.panelButton('Change cards')).click();
+    await until(() => seat.gameId() !== ended, 'a held game', 20000);
+    await seat.mode('edit');
+    await seat.filled('condition', ARMORY);
+    await seat.filled('ally', ALDOR);
   },
 
   /** Puzzle 08 with one of its two solutions left out: the other, played, is said to be one the author did not list. */

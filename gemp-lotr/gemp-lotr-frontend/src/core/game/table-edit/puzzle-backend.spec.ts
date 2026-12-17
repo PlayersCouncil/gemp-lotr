@@ -31,6 +31,31 @@ describe('PuzzleBackend', () => {
   const model = signal<GameModel>(emptyGame());
 
   const answer = (slot: string, verdict: SlotVerdict) => ({ ok: verdict.fits, picks: { [slot]: verdict } });
+  const HELD = '/gemp-lotr-server/scenarios/held';
+  /** The server's word of the picks so far, as its event and its answers say them. */
+  const heldJson = (picks: Record<string, string>, change: number) => ({
+    type: 'held',
+    additionalCards: 'support',
+    slots: PUZZLE_SLOTS,
+    picks: Object.fromEntries(
+      Object.entries(picks).map(([slot, id]) => [slot, { blueprintId: id, name: NAMES[id] ?? id }]),
+    ),
+    change,
+  });
+  const NAMES: Record<string, string> = { '5_87': 'Parapet', '4_262': 'Aldor', '5_79': 'Armory' };
+  /** The shared "held" event, as the page's game has it. */
+  const told = (picks: Record<string, string>, change: number) =>
+    model.update((now) => ({
+      ...now,
+      held: parseScenarioEvent(JSON.stringify(heldJson(picks, change))) as ScenarioHeld,
+    }));
+  /** The page's own change told to the server; it answers it keeps them (or `kept`). */
+  const tells = (picks: Record<string, string>, change: number, kept = picks) => {
+    const sent = backend.expectOne((r) => r.url === HELD && r.method === 'POST');
+    expect(sentForm(sent.request).get('gameId')).toBe('12');
+    expect(parseJson(sentForm(sent.request).get('picks') ?? '')).toEqual(picks);
+    sent.flush({ ok: true, problem: null, held: heldJson(kept, change) });
+  };
 
   beforeEach(() => {
     info.set({ id: 'GamePlayer3/check-p10', mode: 'edit', slots: readPuzzleSlots(PUZZLE_SLOTS) });
@@ -69,6 +94,10 @@ describe('PuzzleBackend', () => {
     expect(sentForm(asked.request).get('id')).toBe('GamePlayer3/check-p10');
     expect(parseJson(sentForm(asked.request).get('picks') ?? '')).toEqual({ condition: '5_87' });
     asked.flush(answer('condition', { fits: true, why: null, name: 'Parapet' }));
+    // (fitting, it is told to the server, and the page shows what the server keeps)
+    expect(boards.length).toBe(0);
+    expect(puzzle.picks()).toEqual({});
+    tells({ condition: '5_87' }, 1);
     expect(boards.length).toBe(1);
     expect(puzzle.picks()).toEqual({ condition: { blueprintId: '5_87', name: 'Parapet' } });
     expect(puzzle.missing()).toEqual(['a Rohan ally']);
@@ -78,7 +107,8 @@ describe('PuzzleBackend', () => {
     const next = backend.expectOne(PICKS);
     expect(parseJson(sentForm(next.request).get('picks') ?? '')).toEqual({ condition: '5_87', ally: '4_262' });
     next.flush(answer('ally', { fits: true, why: null, name: null }));
-    expect(puzzle.picks()['ally']).toEqual({ blueprintId: '4_262', name: '4_262' });
+    tells({ condition: '5_87', ally: '4_262' }, 2);
+    expect(puzzle.picks()['ally']).toEqual({ blueprintId: '4_262', name: 'Aldor' });
     expect(puzzle.filled().map((filled) => filled.card?.blueprintId)).toEqual(['5_87', '4_262']);
   });
 
@@ -106,9 +136,34 @@ describe('PuzzleBackend', () => {
     expect(refusal!.said).toBe(NO_VERDICT);
   });
 
-  it('empties a slot on the page, asking nobody', async () => {
-    puzzle.picks.set({ condition: { blueprintId: '5_87', name: 'Parapet' } });
-    await firstValueFrom(puzzle.apply('12', [{ op: 'pick', slot: 'condition', blueprint: null }]));
+  it('empties a slot by telling the server the others, asking nobody whether anything fits', () => {
+    told({ condition: '5_87', ally: '4_262' }, 3);
+    puzzle.apply('12', [{ op: 'pick', slot: 'condition', blueprint: null }]).subscribe();
+    backend.expectNone(PICKS);
+    tells({ ally: '4_262' }, 4);
+    expect(puzzle.picks()).toEqual({ ally: { blueprintId: '4_262', name: 'Aldor' } });
+  });
+
+  it("goes by the server's record of the picks: its event (a reload, Change cards) and its answers, the later one", () => {
+    // A puzzle held again by Change cards: the cards just tried, from the first moment, nothing touched
+    told({ condition: '5_87', ally: '4_262' }, 0);
+    expect(puzzle.filled().map((filled) => filled.card?.blueprintId)).toEqual(['5_87', '4_262']);
+    expect(puzzle.missing()).toEqual([]);
+    puzzle.apply('12', [{ op: 'pick', slot: 'ally', blueprint: null }]).subscribe();
+    tells({ condition: '5_87' }, 1);
+    expect(Object.keys(puzzle.picks())).toEqual(['condition']);
+    // (an event of the change before, come late, changes nothing; the one after the answer does)
+    told({ condition: '5_87', ally: '4_262' }, 0);
+    expect(Object.keys(puzzle.picks())).toEqual(['condition']);
+    told({}, 2);
+    expect(puzzle.picks()).toEqual({});
+  });
+
+  it('shows what the server keeps of a change, which can be less than was told', () => {
+    told({}, 0);
+    puzzle.apply('12', [{ op: 'pick', slot: 'ally', blueprint: '4_262' }]).subscribe();
+    backend.expectOne(PICKS).flush(answer('ally', { fits: true, why: null, name: 'Aldor' }));
+    tells({ ally: '4_262' }, 1, {});
     expect(puzzle.picks()).toEqual({});
   });
 
@@ -130,10 +185,7 @@ describe('PuzzleBackend', () => {
   });
 
   it('submits the picks as a fresh game of the puzzle', () => {
-    puzzle.picks.set({
-      condition: { blueprintId: '5_87', name: 'Parapet' },
-      ally: { blueprintId: '4_262', name: 'Aldor' },
-    });
+    told({ condition: '5_87', ally: '4_262' }, 2);
     let fresh = '';
     puzzle.submit().subscribe((gameId) => (fresh = gameId));
     const sent = backend.expectOne((r) => r.url === '/gemp-lotr-server/scenarios/start' && r.method === 'POST');
@@ -162,7 +214,7 @@ describe('PuzzleBackend', () => {
   });
 
   it("asks the server's word on a card for a slot once, beside the other slots' cards", async () => {
-    puzzle.picks.set({ ally: { blueprintId: '4_262', name: 'Aldor' } });
+    told({ ally: '4_262' }, 1);
     const first = firstValueFrom(puzzle.verdict('condition', '5_87'));
     const asked = backend.expectOne(PICKS);
     expect(parseJson(sentForm(asked.request).get('picks') ?? '')).toEqual({ ally: '4_262', condition: '5_87' });
@@ -176,7 +228,7 @@ describe('PuzzleBackend', () => {
     });
     backend.expectNone(PICKS);
     // (its own slot's card is no other card)
-    puzzle.picks.update((held) => ({ ...held, condition: { blueprintId: '5_79', name: 'Armory' } }));
+    told({ ally: '4_262', condition: '5_79' }, 2);
     void firstValueFrom(puzzle.verdict('condition', '5_87'));
     backend.expectNone(PICKS);
   });
@@ -195,29 +247,6 @@ describe('PuzzleBackend', () => {
     backend.expectOne(PICKS).flush({});
     expect(await blank).toEqual({ fits: false, why: NO_VERDICT, name: null });
   });
-  it("tells the server the picks so far as they change, a slot emptied too, while the solver fills a held puzzle's slots", () => {
-    info.set({ id: 'GamePlayer3/check-p10', mode: 'edit', level: 'puzzle', slots: readPuzzleSlots(PUZZLE_SLOTS) });
-    TestBed.tick();
-    const told = () => {
-      const sent = backend.expectOne((r) => r.url === '/gemp-lotr-server/scenarios/held' && r.method === 'POST');
-      sent.flush({ ok: true });
-      return [sentForm(sent.request).get('gameId'), parseJson(sentForm(sent.request).get('picks') ?? '')];
-    };
-    expect(told()).toEqual(['12', {}]);
-    puzzle.picks.set({ ally: { blueprintId: '4_262', name: 'Aldor' } });
-    TestBed.tick();
-    expect(told()).toEqual(['12', { ally: '4_262' }]);
-    // Emptied (on the page alone, asking nobody whether it fits): told too
-    puzzle.apply('12', [{ op: 'pick', slot: 'ally', blueprint: null }]).subscribe();
-    TestBed.tick();
-    expect(told()).toEqual(['12', {}]);
-    // In play the slots are not being filled: nothing is told
-    info.set({ id: 'GamePlayer3/check-p10', mode: 'play', level: 'puzzle', slots: readPuzzleSlots(PUZZLE_SLOTS) });
-    puzzle.picks.set({ ally: { blueprintId: '4_262', name: 'Aldor' } });
-    TestBed.tick();
-    backend.expectNone('/gemp-lotr-server/scenarios/held');
-  });
-
   describe('watched (a spectator of a held puzzle)', () => {
     const held = (picks: Record<string, unknown>) =>
       parseScenarioEvent(
@@ -229,6 +258,7 @@ describe('PuzzleBackend', () => {
             { id: 'ally', label: 'a Rohan ally', zone: 'support', seat: 'human' },
           ],
           picks,
+          change: 0,
         }),
       ) as ScenarioHeld;
 

@@ -65,7 +65,8 @@ export const STOCK_OFF_SCRIPT = '<p>You have left the script.</p>';
 export const HINT_MS = 7000;
 export const ACKNOWLEDGE_RETRY_MS = 2000;
 /** Asked before "Change cards" in the middle of a puzzle's game. */
-export const CHANGE_QUESTION = 'Start this puzzle again with its slots empty? This game is given up.';
+export const CHANGE_QUESTION =
+  'Go back to choosing the cards, the ones you tried still in their slots? This game is given up.';
 export const CHANGE_WORDS = { title: 'Change cards', ok: 'Change cards', cancel: 'Keep playing' } as const;
 /**
  * Said under the last message of a puzzle's opening while its slots are being filled, and pointed at Submit: the page
@@ -732,10 +733,16 @@ export class ScenarioGuide implements DecisionGate {
   }
 
   /** `briefed`: the same scenario again, whose opening this page has shown (it isn't shown by itself again). */
-  private start(id: string, fromCheckpoint: boolean, picks: 'same' | null = null, briefed = false): void {
+  private start(
+    id: string,
+    fromCheckpoint: boolean,
+    picks: 'same' | null = null,
+    briefed = false,
+    chooseAgain = false,
+  ): void {
     if (this.leaving()) return;
     this.leaving.set(true);
-    this.lifetime.write(this.api.start(id, fromCheckpoint, picks, briefed), {
+    this.lifetime.write(this.api.start(id, fromCheckpoint, picks, briefed, chooseAgain), {
       next: (started) => this.cues.go(gamePageUrl(started.gameId)),
       error: () => {
         this.leaving.set(false);
@@ -776,14 +783,16 @@ export class ScenarioGuide implements DecisionGate {
   }
 
   /**
-   * "Change cards" (a puzzle): the puzzle again from its beginning with its slots empty, to fill them afresh (asked about
-   * first while the game is on). Not for a draft's game: its author changes its cards in the authoring panel.
+   * "Change cards" (a puzzle): the puzzle again from its beginning, held for its picks with its slots holding the cards
+   * just tried (the server's, those that still fit), to change one and Submit again (asked about first while the game
+   * is on). Not for a draft's game: its author changes its cards in the authoring panel.
    */
   async changeCards(): Promise<void> {
     const info = this.info();
     if (info?.level !== 'puzzle' || info.author || info.draftTest) return;
     const over = this.phase() === 'ended' || this.session.model().ended;
-    if (over || (await this.notifier.confirm(CHANGE_QUESTION, CHANGE_WORDS))) this.start(info.id, false, null, true);
+    if (over || (await this.notifier.confirm(CHANGE_QUESTION, CHANGE_WORDS)))
+      this.start(info.id, false, null, true, true);
   }
 
   /** Back to the Game Hall (to `hash`, a place in it); an author with unsaved changes is asked about them first. */

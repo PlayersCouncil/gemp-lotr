@@ -456,10 +456,12 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
 - **solve**: puzzle 10 with the published key played through on the page (Parapet, "Make the minion archery total -3",
   two arrows on Aldor): Complete with the puzzle's own words, no score, not unlisted, buttons Play it again, Change
   cards, Back to the Game Hall; Play it again keeps both cards; Change cards (menu) asks in the page's own dialog, then
-  the puzzle is held again with both slots empty.
+  the puzzle is held again with Parapet and Aldor still in their slots (after a reload too), and Submit with nothing
+  touched builds the same game.
 - **fail**: Armory and Aldor, played on (pass, wounds to the first offered): failed (the game ends on Frodo's death
   before the judge, so the stock words), with Start again, Change cards, Back to the Game Hall; Start again keeps
-  Armory.
+  Armory; played on to the end again, the panel's Change cards holds the puzzle again with Armory and Aldor in its
+  slots.
 - **unlisted**: puzzle 08 with its second solution left out of the copy: the support slot says "3 tokens", the hand
   slot is in the hand's row; Ithilien Trap and Defend It and Hope from the search, Submit, the left-out solution's
   answers clicked on the page (no Undo button after the first choices): Complete, and the panel says "You found a
@@ -495,7 +497,8 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   empty ones a quiet outline, pressing one opens nothing), Aldor in the ally slot once the solver picks it, the slot
   empty again once the solver empties it, and never the solution's words, Submit or Change cards; the player fills
   both slots and submits, and the spectator is taken along to the game built with them (Parapet and Aldor on its
-  table); Change cards takes the spectator back with the solver to the puzzle held again, its slots empty.
+  table); Change cards takes the spectator back with the solver to the puzzle held again, Aldor and Parapet in its
+  slots as on the solver's page.
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);

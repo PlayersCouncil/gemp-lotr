@@ -8,7 +8,7 @@ import { PuzzlePopups } from './puzzle-popups';
  * A puzzle's edit bar, in the scripted game's menu in place of the sandbox's (ScenarioPanelsComponent). While its
  * slots are being filled: "Choosing", said plainly, and Submit (enabled once every slot has a card; its title says
  * which are still empty), which starts the game with them (TableEdit.submit). In play: the menu's own Start again
- * (the same cards again) and Change cards (the puzzle again with its slots empty, asked about first; not in a draft's
+ * (the same cards again) and Change cards (the puzzle held again with the cards just tried in its slots, asked about first; not in a draft's
  * game). A refusal of Submit is said under it, in the server's words.
  *
  * DOM contract: `gd-puzzle-bar` with `data-mode` (edit, play) and `data-busy` while Submit is on its way, holding in
@@ -45,7 +45,7 @@ import { PuzzlePopups } from './puzzle-popups';
         <button
           type="button"
           data-puzzle-bar="change"
-          title="Start over with the slots empty"
+          title="Choose the cards again, starting from these"
           (click)="guide.changeCards()"
         >
           Change cards
