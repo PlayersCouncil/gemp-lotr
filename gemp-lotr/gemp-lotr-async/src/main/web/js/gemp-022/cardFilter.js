@@ -340,7 +340,7 @@ var LegacyCardFilter = Class.extend({
             + "<option value='EAGLE'>Eagle</option>"
             + "<option value='GIANT'>Giant</option>"
             + "<option value='WARG'>Warg</option>"
-            + "<option value='CROW'>Warg</option>"
+            + "<option value='CROW'>Crow</option>"
             + "</select>");
         combos.append(" <select id ='itemClass' style='font-size: 80%'>"
             + "<option value=''>All classes</option>"
