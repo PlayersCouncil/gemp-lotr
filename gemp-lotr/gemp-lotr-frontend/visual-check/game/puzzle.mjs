@@ -1638,6 +1638,82 @@ const CHECKS = {
     await page.keyboard.press('Escape');
   },
 
+  /**
+   * Puzzle 03 with an opening whose objective lists every restriction (as Decipher's puzzles' do), at 1366x768 and at
+   * 1600x900: the parked note at least 360px wide over nothing; where it is taller than the room it has, its body
+   * scrolls (a fade while there is more) and the wheel over it brings its last line into view; with a hand slot's
+   * chooser open, and then its search window, it is up, unfolded, clear of them and of every card and slot.
+   */
+  async objective(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    const rules = Array.from(
+      { length: 16 },
+      (_, i) => `- Restriction ${i + 1}: something the solver may not do, said at some length as Decipher said it.`,
+    );
+    const opening = `\topening: [\n\t\t{\n\t\t\theader: The objective\n\t\t\ttext: "**Choose the 8 cards.**\\n\\n${rules.join('\\n')}\\n\\nThe last line of the objective."\n\t\t}\n\t]\n`;
+    const id = await bring(table, 3, 'objective', (text) => text.replace(/^\tsteps: \[/m, `${opening}\tsteps: [`));
+    for (const size of [
+      { width: 1366, height: 768 },
+      { width: 1600, height: 900 },
+    ]) {
+      const at = `${size.width}x${size.height}`;
+      await page.setViewportSize(size);
+      await seat.open(id);
+      await until(() => bubbleSays(page), 'the opening');
+      await page.locator(ui.bubbleNext).click();
+      await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the opening read');
+      const note = await expectParked(page, problems, `at ${at}`, 'The objective');
+      if (note && note.box.width < 360)
+        problems.push(`at ${at} the parked note is ${Math.round(note.box.width)}px wide`);
+      // Its words: all shown, or scrolling to their last line
+      const body = `${ui.parked} .gd-scenario-parked__body`;
+      const words = await page.locator(body).evaluate((element) => ({
+        scrolls: element.scrollHeight > element.clientHeight + 1,
+        more: element.hasAttribute('data-more'),
+      }));
+      table.note = `${table.note ?? ''} ${at}: ${note ? Math.round(note.box.width) : '-'}px wide, scrolls ${words.scrolls}`;
+      if (size.height < 800 && !words.scrolls)
+        problems.push(`at ${at} sixteen restrictions do not make the note scroll`);
+      if (words.scrolls) {
+        if (!words.more) problems.push(`at ${at} the note's words scroll with no sign of more`);
+        const box = await page.locator(body).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 2000);
+        await sleep(500);
+      }
+      const last = await page.locator(body).evaluate((element) => {
+        const lines = element.querySelectorAll('p');
+        const line = lines[lines.length - 1].getBoundingClientRect();
+        const shown = element.getBoundingClientRect();
+        return {
+          seen: line.bottom <= shown.bottom + 1 && line.top >= shown.top - 1,
+          more: element.hasAttribute('data-more'),
+        };
+      });
+      if (!last.seen) problems.push(`at ${at} the objective's last line cannot be brought into view`);
+      if (last.more) problems.push(`at ${at} the note says there is more at the end of its words`);
+      await seat.shot(`objective-${at}`);
+      // Beside the chooser and the search window, unfolded and over nothing
+      await seat.chooser('hand1');
+      const besideChooser = await noteBeside(page, ui.chooser);
+      if (besideChooser) problems.push(`at ${at} with the chooser open, ${besideChooser}`);
+      const choosing = await parkedNote(page);
+      if (choosing?.over.length)
+        problems.push(`at ${at} with the chooser open the note lies over ${choosing.over.join(', ')}`);
+      await page.locator(ui.chooserItem('search')).click();
+      await page.locator(ui.search).waitFor();
+      await sleep(800);
+      const besideSearch = await noteBeside(page, ui.search);
+      if (besideSearch) problems.push(`at ${at} with the search window open, ${besideSearch}`);
+      const searching = await parkedNote(page);
+      if (searching?.folded) problems.push(`at ${at} the note folded itself beside the search window`);
+      await seat.shot(`objective-search-${at}`);
+      await page.locator(ui.searchClose).click();
+    }
+    await page.setViewportSize({ width: 1366, height: 768 });
+  },
+
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */
   async undo(table, problems) {
     const { seat } = table;
