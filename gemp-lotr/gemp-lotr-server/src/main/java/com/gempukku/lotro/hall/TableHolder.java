@@ -290,8 +290,9 @@ public class TableHolder {
     /**
      * The scripted games being played (LotroServer.scriptedTables), as tables being played: open to anybody to
      * watch, with nothing to join.  Where an ordinary table shows its format, it shows what kind of scenario it is
-     * (Tutorial, Puzzle, Sandbox); where its league or tournament, the scenario's title; its players are the person
-     * and the scripted opponent by the name the game shows it by; its status is the game's, or that the person is
+     * (Tutorial, Puzzle, Sandbox); where its league or tournament, its table info (scriptedTableInfo); its players are
+     * the person and the scripted opponent by the name a spectator's page shows it by (marked with ~: see
+     * ScenarioDefinition.opponentTableName); its status is the game's, or that the person is
      * choosing a puzzle's cards or setting out a sandbox's table.  They are never the viewer's "running game" (the
      * hall would open it in a new tab, and the player is already there), and a game that is over is not listed: the
      * table has gone, or moved on to the player's next game.
@@ -306,10 +307,27 @@ public class TableHolder {
                 continue;
             ScenarioDefinition def = scenario.Definition();
             visitor.visitTable(SCRIPTED_TABLE + table.gameId(), table.gameId(), true, HallInfoVisitor.TableStatus.PLAYING,
-                    scriptedStatus(table.mediator()), kindName(def.kind), def.title, "",
-                    List.of(table.player(), def.opponentDisplayName()), table.player().equals(player.getName()),
+                    scriptedStatus(table.mediator()), kindName(def.kind),
+                    scriptedTableInfo(def.kind, scenario.CampaignTitle(), def.title), "",
+                    List.of(table.player(), def.opponentTableName()), table.player().equals(player.getName()),
                     false, false, null, table.startedAt(), false);
         }
+    }
+
+    /**
+     * A scripted game's table info, in sections as an ordinary table's is ("Casual - Blitz!", a league and its serie):
+     * "Puzzle - Decipher Puzzles - Like That Would Happen!", the kind of scenario, the campaign it is played as part of,
+     * and its title.  A section with nothing to show is left out ("Sandbox - Sandbox" for a sandbox in no campaign).
+     *
+     * @param campaignTitle The campaign's title; null if the scenario is in none.
+     */
+    static String scriptedTableInfo(ScenarioDefinition.Kind kind, String campaignTitle, String title) {
+        List<String> sections = new ArrayList<>();
+        sections.add(kindName(kind));
+        for (String section : new String[] {campaignTitle, title})
+            if (section != null && !section.isBlank())
+                sections.add(section.trim());
+        return String.join(" - ", sections);
     }
 
     private static String kindName(ScenarioDefinition.Kind kind) {
