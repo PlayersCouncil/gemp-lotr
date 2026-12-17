@@ -641,6 +641,11 @@ async function clickThroughParked(page, problems, slot) {
         parked.getBoundingClientRect().left + (target.left + target.width / 2 - (words.left + words.width / 2));
       const top =
         parked.getBoundingClientRect().top + (target.top + target.height / 2 - (words.top + words.height / 2));
+      // (where the page put it, to be put back after the click)
+      parked.dataset['checkWas'] = JSON.stringify([
+        parked.style.getPropertyValue('--gd-left'),
+        parked.style.getPropertyValue('--gd-top'),
+      ]);
       parked.style.setProperty('--gd-left', `${left}px`);
       parked.style.setProperty('--gd-top', `${top}px`);
       const x = target.left + target.width / 2;
@@ -656,16 +661,95 @@ async function clickThroughParked(page, problems, slot) {
   }
   if (at.onNote || !at.onSlot) problems.push(`a slot under the parked note's words is not what is clicked there`);
   await page.mouse.click(at.x, at.y);
+  // (the note back where the page put it: the page places it again only when its place changes)
+  await page.evaluate((note) => {
+    const parked = document.querySelector(note);
+    const [left, top] = JSON.parse(parked.dataset['checkWas']);
+    parked.style.setProperty('--gd-left', left);
+    parked.style.setProperty('--gd-top', top);
+    delete parked.dataset['checkWas'];
+  }, ui.parked);
   await page
     .locator(ui.chooser)
     .waitFor({ timeout: 5000 })
     .catch(() => problems.push("a click through the parked note opened no slot's chooser"));
   await sleep(400);
-  const during = await parkedNote(page);
-  if (during && !during.hidden) problems.push("the parked note did not give way to the slot's chooser");
+  // (the objective is read while choosing: it stays up, clear of the chooser)
+  const beside = await noteBeside(page, ui.chooser);
+  if (beside) problems.push(`with the slot's chooser open, ${beside}`);
   await page.keyboard.press('Escape');
   await until(async () => (await page.locator(ui.chooser).count()) === 0, 'the chooser closed');
   await expectParked(page, problems, 'after the chooser closed');
+}
+
+/**
+ * What is wrong with the parked note beside what is open (`selector`: a chooser, the search window), or null: it is to
+ * be on the page (unfolded, or folded to its tab by itself where there is no room) and clear of it; folded by itself
+ * it may lie on its edge.
+ */
+async function noteBeside(page, selector) {
+  await sleep(600);
+  return page.evaluate(
+    ({ note, selector }) => {
+      const parked = document.querySelector(note);
+      const open = document.querySelector(selector);
+      if (!open) return `there is no ${selector}`;
+      if (!parked || parked.hidden || !parked.hasAttribute('data-placed')) return 'the parked note is not on the page';
+      const a = parked.getBoundingClientRect();
+      const b = open.getBoundingClientRect();
+      const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      const over = x > 0 && y > 0 ? x * y : 0;
+      if (over === 0) return null;
+      // (its tab over the window's edge, where it folded itself for want of room)
+      if (parked.hasAttribute('data-auto-folded') && over < 0.25 * a.width * a.height + 1) return null;
+      return `the parked note lies over it (${Math.round(over)} px²${parked.hasAttribute('data-auto-folded') ? ', folded' : ''})`;
+    },
+    { note: ui.parked, selector },
+  );
+}
+
+/**
+ * A chooser's long list as the page draws it: its rows (headings and cards) each at its whole height and none over the
+ * next, the list scrolling inside the chooser, the chooser inside the window, and Search… in view in it.
+ */
+async function chooserRows(page) {
+  return page.evaluate(() => {
+    const chooser = document.querySelector('.gd-edit-chooser');
+    const list = chooser?.querySelector('gd-chooser-cards');
+    if (!chooser || !list) return { problem: 'no chooser with a list of cards' };
+    const rows = [...list.children];
+    // (the list at its top: a heading that stays at the top as its cards scroll is in its own place then)
+    list.scrollTop = 0;
+    const boxes = rows.map((row) => row.getBoundingClientRect());
+    const squeezed = rows.filter((row) => row.scrollHeight > row.clientHeight + 1 || row.clientHeight < 16).length;
+    let overlapping = 0;
+    for (let i = 1; i < boxes.length; i++) if (boxes[i].top < boxes[i - 1].bottom - 0.5) overlapping++;
+    const c = chooser.getBoundingClientRect();
+    const search = chooser.querySelector('[data-chooser="search"]').getBoundingClientRect();
+    return {
+      rows: rows.length,
+      heights: [...new Set(boxes.map((box) => Math.round(box.height)))],
+      squeezed,
+      overlapping,
+      scrolls: list.scrollHeight > list.clientHeight + 1,
+      inWindow: c.top >= 0 && c.bottom <= innerHeight + 0.5 && c.left >= 0 && c.right <= innerWidth + 0.5,
+      box: `${Math.round(c.left)},${Math.round(c.top)}..${Math.round(c.right)},${Math.round(c.bottom)} of ${innerWidth}x${innerHeight}`,
+      searchSeen: search.height > 0 && search.top >= c.top - 0.5 && search.bottom <= c.bottom + 0.5,
+    };
+  });
+}
+
+/** Whether the focused element is in view inside the chooser's list. */
+async function focusedInList(page) {
+  return page.evaluate(() => {
+    const focused = document.activeElement;
+    const list = document.querySelector('.gd-edit-chooser gd-chooser-cards');
+    if (!focused || !list || !list.contains(focused)) return false;
+    const a = focused.getBoundingClientRect();
+    const b = list.getBoundingClientRect();
+    return a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
+  });
 }
 
 const CHECKS = {
@@ -740,6 +824,14 @@ const CHECKS = {
       problems.push(`the parked note points ${parked.pointer ? 'elsewhere' : 'nowhere'}, not at Submit`);
     await seat.shot('briefing-parked');
     await clickThroughParked(page, problems, 'condition');
+    // The search window open: the objective stays up beside it
+    await seat.search('condition');
+    const besideSearch = await noteBeside(page, ui.search);
+    if (besideSearch) problems.push(`with the search window open, ${besideSearch}`);
+    await seat.shot('briefing-parked-search');
+    await page.locator(ui.searchClose).click();
+    await until(async () => (await page.locator(ui.search).count()) === 0, 'the search window shut');
+    await expectParked(page, problems, 'after the search window shut');
     // Again from the menu (the parked note giving way while it is read)
     if ((await page.locator(ui.briefing).count()) !== 1) problems.push('no Briefing in the menu while choosing');
     await seat.shot('briefing-menu');
@@ -1512,6 +1604,38 @@ const CHECKS = {
     await sleep(1000);
     if ((await page.locator(ui.panel).count()) > 0) problems.push('looking ended the game');
     if ((await page.locator(ui.bar).getAttribute('data-mode')) !== 'play') problems.push('the game is not in play');
+  },
+
+  /**
+   * Puzzle 03, whose hand slots take any card: a slot's chooser lists about twenty cards In this scenario. Each row at
+   * its whole height and none over the next, the list scrolling inside the chooser, the chooser in the window, Search…
+   * in view; Down through the list keeps the focused card in view. The parked objective stays up, clear of it.
+   */
+  async chooser(table, problems) {
+    const { seat } = table;
+    const { page } = seat;
+    await seat.open(await bring(table, 3, 'chooser'));
+    await seat.chooser('hand1');
+    // (placed again once its cards are known: a frame or two)
+    await sleep(500);
+    const drawn = await chooserRows(page);
+    table.note = `${drawn.rows} rows ${drawn.heights?.join('/')}px, scrolls ${drawn.scrolls}`;
+    if (drawn.problem) problems.push(drawn.problem);
+    else {
+      if (drawn.rows < 15) problems.push(`the chooser lists only ${drawn.rows} rows: not a long list`);
+      if (drawn.squeezed > 0) problems.push(`${drawn.squeezed} rows of the chooser are squeezed`);
+      if (drawn.overlapping > 0) problems.push(`${drawn.overlapping} rows of the chooser lie over the one before`);
+      if (!drawn.scrolls) problems.push("the chooser's list does not scroll");
+      if (!drawn.inWindow) problems.push(`the chooser runs off the window: ${drawn.box}`);
+      if (!drawn.searchSeen) problems.push('Search… is not in view');
+    }
+    await seat.shot('chooser-long');
+    for (let i = 0; i < 18; i++) await page.keyboard.press('ArrowDown');
+    if (!(await focusedInList(page))) problems.push('the card the keys moved to is not in view in the list');
+    await seat.shot('chooser-scrolled');
+    const beside = await noteBeside(page, ui.chooser);
+    if (beside) problems.push(`with the chooser open, ${beside}`);
+    await page.keyboard.press('Escape');
   },
 
   /** A puzzle whose file says `undo: on`: the Undo button and Revert are offered in its game. */

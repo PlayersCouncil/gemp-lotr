@@ -434,8 +434,9 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   Continue; then Choosing with no bubble, the last message parked (`section.gd-scenario-parked`, headed "The
   objective", over no card, slot, button or counter, its footer "Click Submit to check your answer.", which the last
   bubble said under its words too, and pointing at Submit); put over the condition slot, the slot is what lies under its
-  words and a click there opens the slot's chooser, to which the note gives way, coming back out of the way once it
-  closes; Briefing in the scenario's menu reads it again from the first (no parked note meanwhile); folded to a tab
+  words and a click there opens the slot's chooser, beside which the note stays up, clear of it; with the condition's
+  search window open the note is up beside it too (or, with no room, folded to its tab by itself on the window's
+  edge), and out of the way again once it shuts; Briefing in the scenario's menu reads it again from the first (no parked note meanwhile); folded to a tab
   (over nothing either, pointing at nothing), it stays folded after a reload, which shows the opening again; filled and Submitted, the
   game built with the picks shows no bubble by itself, still has the objective parked (with no Submit line and no
   pointer), and still has Briefing, which
@@ -499,6 +500,10 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   both slots and submits, and the spectator is taken along to the game built with them (Parapet and Aldor on its
   table); Change cards takes the spectator back with the solver to the puzzle held again, Aldor and Parapet in its
   slots as on the solver's page.
+- **chooser**: puzzle 03, whose hand slots take any card: a hand slot's chooser lists about twenty cards In this
+  scenario, each row at its whole height and none over the one before, the list scrolling inside the chooser, the
+  chooser inside the window and Search… in view; eighteen Downs leave the focused card in view in the list; the parked
+  objective is up, clear of the chooser.
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
