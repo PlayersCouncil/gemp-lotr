@@ -266,8 +266,18 @@ export interface ParkInput {
   /** What it points at, if anything (the menu's Submit): it goes below that, if that leaves everything clear. */
   target: Rect | null;
   gap: number;
-  /** Everything it is not to lie over: the cards, the slots, the controls, what is open. */
+  /** Everything it is not to lie over: the cards, the slots, the controls. */
   keepClear: readonly Rect[];
+  /**
+   * What it is far less to lie over than any of those (what is open and being worked in: a chooser, a window): it
+   * goes over the table first.
+   */
+  mustClear?: readonly Rect[];
+}
+
+/** Where a parked bubble goes, and how much of `mustClear` it still lies over there (0: nothing). */
+export interface Parking extends Placement {
+  over: number;
 }
 
 /**
@@ -275,25 +285,27 @@ export interface ParkInput {
  * over nothing the page needs. With a target, right below it (the arrow up at it), as near its middle as it can be;
  * otherwise, or where that lies over something, the place nearest its home (the top right, under the menu) that lies
  * over nothing, trying places down and leftwards; where every place lies over something, the one that lies over the
- * least. `side` is `below` only for a place right below the target.
+ * least, lying over the table rather than over `mustClear`. `side` is `below` only for a place right below the target.
  */
-export function parkBubble(input: ParkInput): Placement {
+export function parkBubble(input: ParkInput): Parking {
   const { width, height, viewWidth, viewHeight, home, target, gap, keepClear } = input;
+  const mustClear = input.mustClear ?? [];
   const maxLeft = Math.max(MARGIN, viewWidth - width - MARGIN);
   const maxTop = Math.max(MARGIN, viewHeight - height - MARGIN);
   const clamp = (value: number, most: number) => Math.max(MARGIN, Math.min(value, most));
-  const covered = (left: number, top: number) => {
+  const covered = (left: number, top: number, rects: readonly Rect[]) => {
     let area = 0;
-    for (const rect of keepClear) area += overlap({ left, top, width, height }, rect);
+    for (const rect of rects) area += overlap({ left, top, width, height }, rect);
     return area;
   };
-  const found: { best: (Placement & { cost: number }) | null } = { best: null };
+  const found: { best: (Parking & { cost: number }) | null } = { best: null };
   const beaten = (cost: number) => found.best !== null && found.best.cost <= cost;
   const consider = (left: number, top: number, side: PlacedSide, far: number) => {
     if (beaten(far)) return;
-    // (lying over anything costs far more than going a long way off)
-    const cost = covered(left, top) * 4 + far;
-    if (!beaten(cost)) found.best = { left, top, side, cost };
+    // (lying over anything costs far more than going a long way off; over what must stay clear, far more again)
+    const over = covered(left, top, mustClear);
+    const cost = over * 400 + covered(left, top, keepClear) * 4 + far;
+    if (!beaten(cost)) found.best = { left, top, side, cost, over };
   };
   if (target) {
     const middle = target.left + target.width / 2;
@@ -318,5 +330,7 @@ export function parkBubble(input: ParkInput): Placement {
     }
   }
   const best = found.best;
-  return best ? { left: best.left, top: best.top, side: best.side } : { left: startLeft, top: startTop, side: 'none' };
+  return best
+    ? { left: best.left, top: best.top, side: best.side, over: best.over }
+    : { left: startLeft, top: startTop, side: 'none', over: covered(startLeft, startTop, mustClear) };
 }

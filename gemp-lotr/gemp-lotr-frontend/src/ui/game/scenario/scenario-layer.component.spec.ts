@@ -120,6 +120,9 @@ describe('ScenarioLayerComponent', () => {
     const size = (index: 0 | 1) =>
       function (this: HTMLElement) {
         const known = Object.entries(SIZES).find(([name]) => this.classList.contains(name));
+        // (drawn narrower by the layer: as wide as it says)
+        const width = Number.parseFloat(this.style.getPropertyValue('--gd-width'));
+        if (known && index === 0 && !Number.isNaN(width)) return width;
         return known ? known[1][index] : 0;
       };
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: size(0) });
@@ -873,18 +876,102 @@ describe('ScenarioLayerComponent', () => {
       expect(el.querySelector('.gd-scenario-parked__body')).not.toBeNull();
     });
 
-    it("gives way to the slot's chooser while it is open, and comes back after", () => {
+    it("stays up beside a slot's chooser, clear of it", () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      page.querySelector('dialog')?.remove();
       guide.parked.set(NOTE);
       fixture.detectChanges();
-      expect(parked()?.hidden).toBe(false);
+      expect(placed(parked()!)).toEqual([1000, 42]);
       const chooser = document.createElement('div');
       chooser.className = 'gd-edit-chooser';
+      chooser.setAttribute('data-box', '950,30,300,200');
       page.append(chooser);
       vi.advanceTimersByTime(260);
       fixture.detectChanges();
-      expect(parked()?.hidden).toBe(true);
+      expect(parked()?.hidden).toBe(false);
+      expect(parked()?.hasAttribute('data-folded')).toBe(false);
+      const [left, top] = placed(parked()!);
+      const clear = left + 270 <= 950 || left >= 1250 || top >= 230 || top + 100 <= 30;
+      expect(clear, `${left},${top}`).toBe(true);
       chooser.remove();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(placed(parked()!)).toEqual([1000, 42]);
+      vi.useRealTimers();
+    });
+
+    it('goes narrower beside a window that leaves too little room for its own width, and back once it closes', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      page.querySelector('dialog')?.remove();
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      const search = document.createElement('dialog');
+      search.setAttribute('open', '');
+      search.setAttribute('data-box', '0,0,1040,800');
+      page.append(search);
+      for (let i = 0; i < 2; i++) {
+        vi.advanceTimersByTime(260);
+        fixture.detectChanges();
+      }
+      expect(parked()?.hasAttribute('data-folded')).toBe(false);
+      expect(parked()?.style.getPropertyValue('--gd-width')).toBe('220px');
+      expect(placed(parked()!)[0]).toBeGreaterThanOrEqual(1040);
+      search.remove();
+      for (let i = 0; i < 2; i++) {
+        vi.advanceTimersByTime(260);
+        fixture.detectChanges();
+      }
+      expect(parked()?.style.getPropertyValue('--gd-width')).toBe('');
+      vi.useRealTimers();
+    });
+
+    it('folds itself to its tab where a window leaves it no room, opens over it on +, and unfolds when it closes', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      page.querySelector('dialog')?.remove();
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      const search = document.createElement('dialog');
+      search.setAttribute('open', '');
+      search.setAttribute('data-dialog', 'edit-search');
+      search.setAttribute('data-box', '0,0,1280,800');
+      page.append(search);
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      // (never gone: its tab, over the window)
+      expect(parked()?.hidden).toBe(false);
+      expect(parked()?.hasAttribute('data-auto-folded')).toBe(true);
+      expect(parked()?.hasAttribute('data-folded')).toBe(true);
+      expect(el.querySelector('.gd-scenario-parked__body')).toBeNull();
+      // (the person's own choice is not touched)
+      expect(guide.foldParked).not.toHaveBeenCalled();
+      el.querySelector<HTMLButtonElement>('button.gd-scenario-parked__fold')!.click();
+      fixture.detectChanges();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hasAttribute('data-folded')).toBe(false);
+      expect(el.querySelector('.gd-scenario-parked__body')).not.toBeNull();
+      expect(guide.foldParked).not.toHaveBeenCalled();
+      search.remove();
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hasAttribute('data-folded')).toBe(false);
+      expect(placed(parked()!)).toEqual([1000, 42]);
+      vi.useRealTimers();
+    });
+
+    it('gives way to a card menu while it is open, and comes back after', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      const menu = document.createElement('div');
+      menu.className = 'gd-edit-menu';
+      page.append(menu);
+      vi.advanceTimersByTime(260);
+      fixture.detectChanges();
+      expect(parked()?.hidden).toBe(true);
+      menu.remove();
       vi.advanceTimersByTime(260);
       fixture.detectChanges();
       expect(parked()?.hidden).toBe(false);

@@ -562,8 +562,10 @@ opens it on this page, which shows the script's messages over the game. `game.ht
   last message stays on the page while the solver is at the puzzle, choosing and then playing, in a small note
   (`section.gd-scenario-parked`) that lies over nothing the page shows (the top right under the menu where that is
   clear, else the nearest place that is), measured again every quarter second, lets clicks through all but its head,
-  and gives way to the opening read again, a step's messages, the end, the chooser and the search window. It folds to a
-  tab, remembered for the sitting (the tab's session storage). Not kept by a tutorial, a sandbox or a draft being
+  and gives way to the opening read again, a step's messages, the end, a card's menu and the page's questions. A
+  slot's chooser and the search window it stays beside, over the table rather than over them, narrower where it must,
+  folded to its tab by itself where even so there is no room. It folds to a tab, remembered for the sitting (the
+  tab's session storage). Not kept by a tutorial, a sandbox or a draft being
   written. While the slots are being filled the page adds "Click Submit to check your answer." under it (and under the
   opening's last message as it is read: no author writes it), and points it at Submit: right under it with an arrow
   where that lies over nothing, else by a line; a puzzle with slots and no opening has that line alone. The menu's

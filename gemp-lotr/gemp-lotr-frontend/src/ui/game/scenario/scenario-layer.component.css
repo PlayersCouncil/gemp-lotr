@@ -205,7 +205,7 @@
   position: absolute;
   left: var(--gd-left);
   top: var(--gd-top);
-  width: 270px;
+  width: var(--gd-width, 270px);
   max-width: 70vw;
   border: 1px solid var(--theme-game-scenario-quiet-border);
   border-radius: 8px;
