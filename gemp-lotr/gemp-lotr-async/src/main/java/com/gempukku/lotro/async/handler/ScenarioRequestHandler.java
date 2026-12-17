@@ -53,10 +53,11 @@ import java.util.Map;
  * {@code {error}} body; one not yet checked, a 409.  A puzzle with slots started without picks is held, waiting for them (mode "edit" in the answer and
  * in its info); with picks that do not all fit, it is a 400 {@code {error, refused: {slot: why}}}.  briefed=true says the
  * page asking has shown the scenario's opening already (it starts the scenario again), so the new game's page does
- * not show it by itself.<br>
+ * not show it by itself.  choose=again (Change cards) starts a puzzle held for its picks with its slots holding the
+ * cards of the player's previous game of it, those that still fit.<br>
  * POST /scenarios/picks (form: id, picks, all) - whether cards fit a puzzle's slots: {@code {ok, picks: {slot: {fits, why, name}}}}.<br>
  * POST /scenarios/held (form: gameId, picks) - the solver of a held puzzle says what is in its slots so far, for
- * whoever watches: {@code {ok}}.<br>
+ * whoever watches: {@code {ok, problem, held}}, held as the shared "held" event says it (the picks as now kept).<br>
  * GET /scenarios/mine/unlisted?id=, /scenarios/admin/unlisted?id= - the games that solved a puzzle (the player's own, or any
  * for an admin) with picks none of its solutions lists: {@code {runs: [{run, player, version, started, ended, picks, score,
  * recordingId, replayId}]}}.<br>
@@ -315,7 +316,8 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
                 mediator = _lotroServer.createScenarioGame(player, entry.def(), entry.format(), _scenarios.textFor(entry),
                         "checkpoint".equals(getFormParameterSafely(postDecoder, "from")),
                         _scenarios.campaignInfo(entry.id(), player.getName(), player.hasType(Player.Type.ADMIN)), picks, samePicks,
-                        "true".equals(getFormParameterSafely(postDecoder, "briefed")));
+                        "true".equals(getFormParameterSafely(postDecoder, "briefed")),
+                        "again".equals(getFormParameterSafely(postDecoder, "choose")));
             } catch (RuntimeException exp) {
                 _log.error("Scenario " + id + " could not be started for " + player.getName(), exp);
                 writeError(responseWriter, 500, "The scenario could not be started.");
@@ -407,11 +409,17 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
             }
             String problem = mediator == null ? "This is not a puzzle you are choosing cards for"
                     : mediator.scenarioHoldPicks(player.getName(), picks);
-            if (problem != null) {
-                writeError(responseWriter, 400, problem);
+            Map<String, Object> held = mediator == null ? null : mediator.scenarioHeld(player.getName());
+            if (held == null) {
+                writeError(responseWriter, 400, problem != null ? problem : "This is not a puzzle you are choosing cards for");
                 return;
             }
-            responseWriter.writeJsonResponse(JsonUtils.SerializeWithNulls(Map.of("ok", true)));
+            //(the picks as now kept, whether or not every one was: see LiveScenario.HoldPicks)
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("ok", problem == null);
+            result.put("problem", problem);
+            result.put("held", held);
+            responseWriter.writeJsonResponse(JsonUtils.SerializeWithNulls(result));
         } finally {
             postDecoder.destroy();
         }

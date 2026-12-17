@@ -587,8 +587,12 @@ public class LiveScenario implements ScenarioSession.Listener {
         //...and, of a puzzle, its opening, and while it is held, its slots and what the solver has put in them so far
         if (_def.kind == ScenarioDefinition.Kind.PUZZLE && !_def.opening.isEmpty() && _author == null)
             _table.gameState().showSharedScenarioEvent(OPENING, JsonUtils.SerializeWithNulls(openingEvent()));
-        if (Holding())
+        if (Holding()) {
+            //(a puzzle held again by Change cards comes back with the cards it was built with, those that still fit)
+            if (!_seed.isEmpty())
+                _heldPicks = fitting(_seed);
             _table.gameState().showSharedScenarioEvent(HELD, JsonUtils.SerializeWithNulls(heldEvent()));
+        }
         //(the opening comes before anything the script says, so that the page has it before the first step)
         if (!_def.opening.isEmpty() || _author != null)
             show(BRIEFING, briefingEvent(BriefingShows()));
@@ -1101,8 +1105,9 @@ public class LiveScenario implements ScenarioSession.Listener {
     /**
      * A held puzzle as everybody at the game is shown it, spectators included: {type: "held", additionalCards, slots:
      * [{id, label, zone, seat, on, position, siteNumber, comes: {tokens, wounds}}], picks: {slot id: {blueprintId,
-     * name}}}: where each slot is drawn and what it is called (as slotInfo says, without what it may hold: its pool and
-     * filter are the solver's search), and the cards the solver has put in them so far (HoldPicks).
+     * name}}, change}: where each slot is drawn and what it is called (as slotInfo says, without what it may hold: its
+     * pool and filter are the solver's search), the cards in them so far (HoldPicks), and how many times they have been
+     * changed (so that a page told of them twice, by the event and by the answer to its own change, goes by the later).
      */
     private Map<String, Object> heldEvent() {
         List<Map<String, Object>> slots = new ArrayList<>();
@@ -1125,22 +1130,33 @@ public class LiveScenario implements ScenarioSession.Listener {
         event.put("additionalCards", _def.additionalCardsInForce().written);
         event.put("slots", slots);
         event.put("picks", picks);
+        event.put("change", _heldChange);
         return event;
+    }
+
+    /** A held puzzle as heldEvent shows it, for the solver's page; null while none is held.  Inside the game's lock. */
+    public Map<String, Object> HeldEvent() {
+        return Holding() ? heldEvent() : null;
     }
 
     /** The cards the solver of a held puzzle has put in its slots so far (slot id -> blueprint); see HoldPicks. */
     private Map<String, String> _heldPicks = Map.of();
+    /** How many times the picks so far have been changed (heldEvent's change). */
+    private int _heldChange;
+    /** The picks a held puzzle starts with (SeedHeldPicks); empty for none. */
+    private Map<String, String> _seed = Map.of();
 
     /**
-     * The solver of a held puzzle has put cards in its slots, changed or emptied them: the picks so far, every one of
-     * them (a slot not named is empty).  Kept, and shown to everybody at the game (heldEvent), so that whoever watches
-     * sees the slots filled as the solver fills them.  Only the picks that fit their slots are kept; the game is not
-     * changed (Submit builds a fresh one).  To be called inside the game's lock.
-     * @return Null if every pick was kept; otherwise why not.
+     * Has a held puzzle start with these cards in its slots, as its picks so far (Change cards: the cards of the game
+     * just played, to change one and Submit again).  Those that no longer fit their slots (the file has changed since)
+     * are left out.  To be called before Begin; nothing for a game that is not held.
      */
-    public String HoldPicks(Map<String, String> picks) {
-        if (!Holding())
-            return "This puzzle is not waiting for its cards";
+    public void SeedHeldPicks(Map<String, String> picks) {
+        _seed = picks == null ? Map.of() : Map.copyOf(picks);
+    }
+
+    /** The picks of these that fit their slots, in the order of the slots (a slot not named, or blank, is empty). */
+    private Map<String, String> fitting(Map<String, String> picks) {
         Map<String, String> named = new LinkedHashMap<>();
         for (String id : _def.slots.keySet()) {
             String pick = picks.get(id);
@@ -1153,7 +1169,22 @@ public class LiveScenario implements ScenarioSession.Listener {
             if (checked.get(id) == null)
                 kept.put(id, pick);
         });
-        _heldPicks = java.util.Collections.unmodifiableMap(kept);
+        return java.util.Collections.unmodifiableMap(kept);
+    }
+
+    /**
+     * The solver of a held puzzle has put cards in its slots, changed or emptied them: the picks so far, every one of
+     * them (a slot not named is empty).  Kept, and shown to everybody at the game (heldEvent), so that whoever watches
+     * sees the slots filled as the solver fills them.  Only the picks that fit their slots are kept; the game is not
+     * changed (Submit builds a fresh one).  To be called inside the game's lock.
+     * @return Null if every pick was kept; otherwise why not.
+     */
+    public String HoldPicks(Map<String, String> picks) {
+        if (!Holding())
+            return "This puzzle is not waiting for its cards";
+        Map<String, String> kept = fitting(picks);
+        _heldPicks = kept;
+        _heldChange++;
         _table.gameState().showSharedScenarioEvent(HELD, JsonUtils.SerializeWithNulls(heldEvent()));
         return kept.size() == picks.values().stream().filter(pick -> pick != null && !pick.isBlank()).count()
                 ? null : "Not every card fits its slot: only those that do were kept";

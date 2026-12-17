@@ -113,7 +113,7 @@ public class ScriptedPuzzleWatchingTest {
         assertTrue(objective.getString("html").contains("Keep every companion alive."));
 
         JSONObject heldEvent = said.get("held");
-        assertEquals(Set.of("type", "additionalCards", "slots", "picks"), heldEvent.keySet());
+        assertEquals(Set.of("type", "additionalCards", "slots", "picks", "change"), heldEvent.keySet());
         assertEquals("support", heldEvent.getString("additionalCards"));
         assertEquals(0, heldEvent.getJSONObject("picks").size());
         List<String> ids = heldEvent.getJSONArray("slots").stream().map(slot -> ((JSONObject) slot).getString("id")).toList();
@@ -181,5 +181,52 @@ public class ScriptedPuzzleWatchingTest {
         assertNotNull(built.scenarioHoldPicks(SOLVER.getName(), Map.of("ally", ALDOR)));
         ScriptedGameTablesTest.Page page = watch(built);
         assertEquals("a game in play shows no slots", Set.of("names", "opening"), said(page).keySet());
+    }
+
+    private LotroGameMediator start(ScenarioDefinition def, Map<String, String> picks, boolean chooseAgain) throws Exception {
+        return _server.createScenarioGame(SOLVER, def, ScenarioTesting.format(def.format), t -> t, false, null, picks,
+                false, true, chooseAgain);
+    }
+
+    @Test
+    public void changeCardsHoldsThePuzzleAgainWithTheCardsItWasBuiltWith() throws Exception {
+        ScenarioDefinition def = puzzle();
+        Map<String, String> tried = Map.of("ally", ALDOR, "condition", ARMORY);
+        LotroGameMediator built = start(def, tried, false);
+        assertFalse(built.getScenario().Holding());
+
+        LotroGameMediator again = start(def, null, true);
+        assertTrue(again.getScenario().Holding());
+        assertEquals(tried, again.getScenario().HeldPicks());
+        //...as the solver's page and whoever watches are told it from the first
+        assertEquals(Set.of("ally", "condition"), ((Map<?, ?>) again.scenarioHeld(SOLVER.getName()).get("picks")).keySet());
+        ScriptedGameTablesTest.Page page = watch(again);
+        JSONObject picks = said(page).get("held").getJSONObject("picks");
+        assertEquals(ALDOR, picks.getJSONObject("ally").getString("blueprintId"));
+        assertEquals(ARMORY, picks.getJSONObject("condition").getString("blueprintId"));
+
+        //Submit with nothing touched: the same game
+        LotroGameMediator resubmitted = start(def, again.getScenario().HeldPicks(), false);
+        assertEquals(tried, resubmitted.getScenario().Picks());
+
+        //A puzzle opened afresh (not Change cards) starts empty
+        LotroGameMediator fresh = start(def, null, false);
+        assertTrue(fresh.getScenario().Holding());
+        assertEquals(Map.of(), fresh.getScenario().HeldPicks());
+        assertEquals(0, said(watch(fresh)).get("held").getJSONObject("picks").size());
+    }
+
+    @Test
+    public void changeCardsLeavesOutACardThatNoLongerFitsItsSlot() throws Exception {
+        LotroGameMediator built = start(puzzle(), Map.of("ally", ALDOR, "condition", PARAPET), false);
+        assertFalse(built.getScenario().Holding());
+        //The file changed since: the ally slot now takes a Gondor ally, which Aldor is not
+        String text = ScenarioWriter.toHjson(puzzle(), ScenarioTesting.library())
+                .replace("culture:ROHAN cardtype:ALLY", "culture:GONDOR cardtype:ALLY");
+        ScenarioDefinition changed = ScenarioParser.parse(text);
+        changed.opponentDelayMs = 0;
+        assertNotEquals(puzzle().slots.get("ally").filter(), changed.slots.get("ally").filter());
+        LotroGameMediator again = start(changed, null, true);
+        assertEquals(Map.of("condition", PARAPET), again.getScenario().HeldPicks());
     }
 }
