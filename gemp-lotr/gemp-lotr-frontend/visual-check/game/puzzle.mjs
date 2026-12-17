@@ -29,6 +29,7 @@ import {
   followed,
   hallRow,
   pageFor,
+  rowOpponent,
   slotBecomes,
   watcherSession,
 } from './watching.mjs';
@@ -988,7 +989,10 @@ const CHECKS = {
     expectRow(row, { kind: 'Puzzle', title: 'Defending the Keep', player: PLAYER, gameId: held }, problems);
     if (row && row.cells[2] !== 'Choosing cards') problems.push(`the held puzzle's status says "${row.cells[2]}"`);
     if (!row?.href) return;
-    await expectSpectator(stands, server, watcher.who, held, row.href, problems, { allowed: ['.gd-puzzle-slot'] });
+    await expectSpectator(stands, server, watcher.who, held, row.href, problems, {
+      allowed: ['.gd-puzzle-slot'],
+      opponent: rowOpponent(row),
+    });
     await expectPersonsSide(stands, problems);
     await shot('watching');
     await expectQuietChat(page, watcher.name, problems);

@@ -18,7 +18,15 @@ import { gameCheckServer, SCENARIOS_DIR, startScenario } from './check-server.mj
 import { session } from '../local-server/seed.mjs';
 import { DEVICES } from './device-profiles.mjs';
 import { pairOf } from './players.mjs';
-import { expectPersonsSide, expectRow, expectSpectator, hallRow, pageFor, watcherSession } from './watching.mjs';
+import {
+  expectPersonsSide,
+  expectRow,
+  expectSpectator,
+  hallRow,
+  pageFor,
+  rowOpponent,
+  watcherSession,
+} from './watching.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK_DIR = path.resolve(HERE, '..');
@@ -1573,9 +1581,9 @@ const CHECKS = {
     const stands = await pageFor(browser, server, watcher.who, DEVICES.pc, table.theme);
     try {
       const row = await hallRow(stands, server, gameId);
-      expectRow(row, { kind: 'Sandbox', title: row?.cells[1] ?? '', player: pairOf(0).player, gameId }, problems);
+      expectRow(row, { kind: 'Sandbox', title: 'Sandbox', player: pairOf(0).player, gameId }, problems);
       if (!row?.href) return;
-      await expectSpectator(stands, server, watcher.who, gameId, row.href, problems);
+      await expectSpectator(stands, server, watcher.who, gameId, row.href, problems, { opponent: rowOpponent(row) });
       await expectPersonsSide(stands, problems);
       if ((await stands.locator('gd-open-spot, button.gd-open-spot').count()) > 0)
         problems.push('the spectator is shown open spots');
