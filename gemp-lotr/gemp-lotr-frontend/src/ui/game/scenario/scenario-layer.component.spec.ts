@@ -859,7 +859,7 @@ describe('ScenarioLayerComponent', () => {
       vi.useRealTimers();
     });
 
-    it('is as tall as the room under it, its body scrolling the rest with a fade, and asks the search window for room', () => {
+    it('is as tall as its words up to the room under it or 45% of the window, its body scrolling the rest with a fade', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       // (a body of 600px of words, shown as tall as it may be; the note its body and 40px of head and foot)
       const bodyShown = (body: HTMLElement) =>
@@ -886,20 +886,30 @@ describe('ScenarioLayerComponent', () => {
           return this.classList.contains('gd-scenario-parked__body') ? 600 : 0;
         },
       });
-      card('1150,300,60,80');
+      const below = card('1150,500,60,80');
       guide.parked.set(NOTE);
+      const settle = () => {
+        for (let i = 0; i < 3; i++) {
+          vi.advanceTimersByTime(260);
+          fixture.detectChanges();
+        }
+      };
       fixture.detectChanges();
-      for (let i = 0; i < 2; i++) {
-        vi.advanceTimersByTime(260);
-        fixture.detectChanges();
-      }
+      settle();
       const body = el.querySelector<HTMLElement>('.gd-scenario-parked__body')!;
-      // (from its top at 42 down to 10px above the card at 300)
+      // (from its top at 42 down to 10px above the card at 500: more than the floor, 45% of 800)
       expect(placed(parked()!)).toEqual([1000, 42]);
-      expect(body.style.getPropertyValue('--gd-body-max')).toBe('208px');
+      expect(body.style.getPropertyValue('--gd-body-max')).toBe('408px');
       expect(body.hasAttribute('data-scrolls')).toBe(true);
       expect(body.hasAttribute('data-more')).toBe(true);
       expect(room.parkedRoom()).toBe(270 + 20);
+      // With rows of cards across the table leaving it no room as tall as the floor, it is that tall, over a row
+      below.remove();
+      card('0,250,1280,60');
+      const lower = card('0,520,1280,60');
+      lower.setAttribute('data-card-id', '12');
+      settle();
+      expect(body.style.getPropertyValue('--gd-body-max')).toBe(`${360 - 40}px`);
       for (const name of ['clientHeight', 'scrollHeight'] as const) Reflect.deleteProperty(HTMLElement.prototype, name);
       guide.parked.set(null);
       fixture.detectChanges();

@@ -297,7 +297,7 @@
 
 /* More below what it shows: its last lines fade out */
 .gd-scenario-parked__body[data-more] {
-  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, currentColor calc(100% - 28px), transparent);
 }
 
 .gd-scenario-parked__body :is(a, .cardHint),

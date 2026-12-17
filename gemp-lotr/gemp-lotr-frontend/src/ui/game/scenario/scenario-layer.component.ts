@@ -96,9 +96,13 @@ const PARKED_GAP = 10;
 const PARKED_ARROW_GAP = 14;
 /** The narrower widths the parked note tries beside a chooser or a window before it folds itself (px). */
 const PARKED_NARROWER = [320, 260, 200] as const;
-/** The least of its words it shows (px of its body; past it, the body scrolls), and its most height, of the window's. */
-const PARKED_BODY_MIN = 90;
-const PARKED_HEIGHT_MAX = 0.5;
+/**
+ * Its height, as shares of the window's: it is as tall as its words up to a cap, past which its body scrolls. The cap
+ * is the room under it before it would lie over a card or a slot, but never less than PARKED_HEIGHT_FLOOR (a long
+ * objective may lie over cards so far: it lets clicks through, and folds) nor more than PARKED_HEIGHT_MAX.
+ */
+const PARKED_HEIGHT_FLOOR = 0.45;
+const PARKED_HEIGHT_MAX = 0.7;
 /** What the parked note lies over nothing of: what the page shows and takes clicks on. */
 const PARKED_CLEAR = [
   'gemp-game [data-card-id]',
@@ -170,8 +174,8 @@ const px = (value: number) => `${Math.round(value)}px`;
  * `data-placed` once it has its place, `hidden` while it gives way to a card's menu or the page's own questions) with
  * `header.gd-scenario-parked__head` (`.gd-scenario-parked__title`, `button.gd-scenario-parked__fold`) and, unfolded,
  * `.gd-scenario-parked__body` (`data-scrolls` when it is too long to show whole, `data-more` while it has more below
- * what it shows; its height `--gd-body-max`: as tall as the room under the note, at least PARKED_BODY_MIN, at most
- * PARKED_HEIGHT_MAX of the window with the note's head and foot) and
+ * what it shows; its height `--gd-body-max`: the note as tall as its words up to the room under it, but at least
+ * PARKED_HEIGHT_FLOOR and at most PARKED_HEIGHT_MAX of the window) and
  * `footer.gd-scenario-parked__foot` (the Submit line, while the slots are being filled). It lies over nothing the page
  * shows and takes clicks on, nearest the top right under the scenario's menu (`parkBubble`), measured again every
  * PARKED_MS. A chooser and an open window (a slot's search window) it stays beside, over the table rather than over
@@ -845,11 +849,12 @@ export class ScenarioLayerComponent {
     };
     const park = (size: { width: number; height: number }, target: Rect | null) =>
       parkBubble({ ...size, viewWidth, viewHeight, home, target, gap: PARKED_ARROW_GAP, keepClear, mustClear });
-    // Its height: all of it, where it has the room; else as tall as the room under where it goes (its body scrolls),
-    // never shorter than PARKED_BODY_MIN of its words, nor taller than PARKED_HEIGHT_MAX of the window
+    // Its height (see PARKED_HEIGHT_FLOOR): placed for as much of it as the floor lets it have, the place covering
+    // least for that; then as tall as its words, up to the room under that place or the floor, whichever is more
     const frame = body ? box.offsetHeight - body.clientHeight : box.offsetHeight;
     const whole = body ? frame + body.scrollHeight : box.offsetHeight;
-    const least = Math.min(whole, frame + PARKED_BODY_MIN);
+    const most = Math.min(viewHeight * PARKED_HEIGHT_MAX, viewHeight - PARKED_GAP * 2);
+    const least = Math.min(whole, viewHeight * PARKED_HEIGHT_FLOOR, most);
     // (beside what is open: narrower, where it has no room at its own width; folded by itself, where it has none even
     // so; as it was again once there is room, or that closes)
     const auto = this.autoFold();
@@ -879,13 +884,16 @@ export class ScenarioLayerComponent {
     const place = { left: Math.round(placed.left), top: Math.round(placed.top) };
     let height = box.offsetHeight;
     if (!folded && body) {
-      // (the room under it: down to the first thing it is not to lie over, below the least it needs)
+      // (the room under it: down to the first thing it is not to lie over, if any is under its top)
       const right = place.left + box.offsetWidth;
       const under = [...keepClear, ...mustClear]
-        .filter((rect) => rect.left < right && rect.left + rect.width > place.left && rect.top >= place.top + least)
+        .filter(
+          (rect) => rect.left < right && rect.left + rect.width > place.left && rect.top + rect.height > place.top,
+        )
         .map((rect) => rect.top - PARKED_GAP);
       const room = Math.min(viewHeight - PARKED_GAP, ...under) - place.top;
-      height = Math.max(least, Math.min(whole, room, viewHeight * PARKED_HEIGHT_MAX));
+      const cap = Math.min(Math.max(room, least), most, viewHeight - PARKED_GAP - place.top);
+      height = Math.max(Math.min(least, viewHeight - PARKED_GAP - place.top), Math.min(whole, cap));
       const bodyMax = Math.round(height - frame);
       if (bodyMax !== this.parkedBodyMax()) this.parkedBodyMax.set(bodyMax);
     }
