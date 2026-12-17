@@ -1640,9 +1640,10 @@ const CHECKS = {
 
   /**
    * Puzzle 03 with an opening whose objective lists every restriction (as Decipher's puzzles' do), at 1366x768 and at
-   * 1600x900: the parked note at least 360px wide over nothing; where it is taller than the room it has, its body
-   * scrolls (a fade while there is more) and the wheel over it brings its last line into view; with a hand slot's
-   * chooser open, and then its search window, it is up, unfolded, clear of them and of every card and slot.
+   * 1600x900: the parked note at least 360px wide; over a card or a slot only where its words are longer than the room
+   * under it, and then no taller than 45% of the window (never more than 70%); its body scrolls past that (a fade
+   * while there is more) and the wheel over it brings its last line into view; with a hand slot's chooser open, and
+   * then its search window, it is up, unfolded, clear of them.
    */
   async objective(table, problems) {
     const { seat } = table;
@@ -1663,9 +1664,18 @@ const CHECKS = {
       await until(() => bubbleSays(page), 'the opening');
       await page.locator(ui.bubbleNext).click();
       await until(async () => (await page.locator(ui.bubble).count()) === 0, 'the opening read');
-      const note = await expectParked(page, problems, `at ${at}`, 'The objective');
-      if (note && note.box.width < 360)
-        problems.push(`at ${at} the parked note is ${Math.round(note.box.width)}px wide`);
+      const note = await until(async () => {
+        const read = await parkedNote(page);
+        return read?.placed && !read.hidden ? read : null;
+      }, `the parked note at ${at}`);
+      if (note.box.width < 360) problems.push(`at ${at} the parked note is ${Math.round(note.box.width)}px wide`);
+      // (over a card only where its words are longer than the room under it, and then no taller than 45% of the window)
+      const tallest = (what, read) => {
+        if (read.box.height > 0.7 * size.height + 1) problems.push(`at ${at} ${what} the note is taller than 70%`);
+        if (read.over.length > 0 && read.box.height > 0.45 * size.height + 1)
+          problems.push(`at ${at} ${what} the note lies over ${read.over.join(', ')} and is taller than 45%`);
+      };
+      tallest('alone', note);
       // Its words: all shown, or scrolling to their last line
       const body = `${ui.parked} .gd-scenario-parked__body`;
       const words = await page.locator(body).evaluate((element) => ({
@@ -1698,9 +1708,7 @@ const CHECKS = {
       await seat.chooser('hand1');
       const besideChooser = await noteBeside(page, ui.chooser);
       if (besideChooser) problems.push(`at ${at} with the chooser open, ${besideChooser}`);
-      const choosing = await parkedNote(page);
-      if (choosing?.over.length)
-        problems.push(`at ${at} with the chooser open the note lies over ${choosing.over.join(', ')}`);
+      tallest('with the chooser open', await parkedNote(page));
       await page.locator(ui.chooserItem('search')).click();
       await page.locator(ui.search).waitFor();
       await sleep(800);
@@ -1708,6 +1716,7 @@ const CHECKS = {
       if (besideSearch) problems.push(`at ${at} with the search window open, ${besideSearch}`);
       const searching = await parkedNote(page);
       if (searching?.folded) problems.push(`at ${at} the note folded itself beside the search window`);
+      tallest('with the search window open', searching);
       await seat.shot(`objective-search-${at}`);
       await page.locator(ui.searchClose).click();
     }

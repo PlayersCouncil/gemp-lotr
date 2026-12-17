@@ -505,9 +505,10 @@ event's slots and picks, `POST /scenarios/picks`, `GET /scenarios`, the authorin
   chooser inside the window and Search… in view; eighteen Downs leave the focused card in view in the list; the parked
   objective is up, clear of the chooser.
 - **objective**: puzzle 03 with an opening whose objective lists sixteen restrictions, at 1366x768 and at 1600x900: the
-  parked note at least 360px wide over nothing; where its words are taller than its room they scroll, with a sign of
-  more, and the wheel over them brings the last line into view; with a hand slot's chooser open, and then its search
-  window, the note is up, unfolded, clear of them and of every card and slot (the window makes room for it).
+  parked note at least 360px wide; over a card or a slot only where its words are longer than the room under it, and
+  then no taller than 45% of the window (never more than 70%); its words scroll past that, with a sign of more, and
+  the wheel over them brings the last line into view; with a hand slot's chooser open, and then its search window,
+  the note is up, unfolded, clear of them (the window makes room for it).
 - **undo**: a copy of puzzle 10 with `undo: on`: Revert is offered, and after the first answers its list has places.
 - **author**: a new puzzle draft with a slot and a pool: the Board tab's Find… opens the card search over the page,
   Card Type Allies and Gondor chosen, "Use as bound" sends that filter as the slot's bound (on the server's draft);
