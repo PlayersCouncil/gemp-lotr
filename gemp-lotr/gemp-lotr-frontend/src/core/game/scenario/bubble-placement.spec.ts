@@ -248,6 +248,14 @@ describe('bubble placement', () => {
       expect(overlap({ ...placed, width: 200, height: 100 }, rect(600, 30, 400, 130))).toBe(0);
     });
 
+    it('goes right of its home, as far as the window goes, where what is open comes up to just left of it', () => {
+      // (home's left edge at 790; a window up to 791: the nearest clear place, just right of it)
+      const placed = parkBubble(park({ mustClear: [rect(0, 0, 791, 800)] }));
+      expect(placed.over).toBe(0);
+      expect(placed.top).toBe(40);
+      expect(placed.left).toBe(791);
+    });
+
     it('lies over the table rather than over what must stay clear, and says how much of that it lies over', () => {
       // (a chooser at the top right; the rest of the window's top a row of cards)
       const chooser = rect(700, 30, 300, 200);

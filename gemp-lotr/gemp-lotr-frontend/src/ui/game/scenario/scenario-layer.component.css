@@ -205,8 +205,8 @@
   position: absolute;
   left: var(--gd-left);
   top: var(--gd-top);
-  width: var(--gd-width, 270px);
-  max-width: 70vw;
+  width: var(--gd-width, 380px);
+  max-width: calc(100vw - 16px);
   border: 1px solid var(--theme-game-scenario-quiet-border);
   border-radius: 8px;
   background: var(--theme-game-scenario-bg);
@@ -286,9 +286,18 @@
 }
 
 .gd-scenario-parked__body {
-  max-height: 40vh;
+  max-height: var(--gd-body-max, 40vh);
   padding: 2px 11px 8px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  /* (a scrollbar to be seen on the note's dark ground) */
+  scrollbar-width: thin;
+  scrollbar-color: var(--theme-game-scenario-muted) transparent;
+}
+
+/* More below what it shows: its last lines fade out */
+.gd-scenario-parked__body[data-more] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 28px), transparent);
 }
 
 .gd-scenario-parked__body :is(a, .cardHint),

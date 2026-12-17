@@ -859,6 +859,52 @@ describe('ScenarioLayerComponent', () => {
       vi.useRealTimers();
     });
 
+    it('is as tall as the room under it, its body scrolling the rest with a fade, and asks the search window for room', () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      // (a body of 600px of words, shown as tall as it may be; the note its body and 40px of head and foot)
+      const bodyShown = (body: HTMLElement) =>
+        Math.min(600, Number.parseFloat(body.style.getPropertyValue('--gd-body-max')) || 300);
+      const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!.get!;
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          const body = this.querySelector<HTMLElement>(':scope > .gd-scenario-parked__body');
+          return this.classList.contains('gd-scenario-parked') && body ? 40 + bodyShown(body) : height.call(this);
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('gd-scenario-parked__body') ? bodyShown(this) : 0;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('gd-scenario-parked__body') ? 600 : 0;
+        },
+      });
+      card('1150,300,60,80');
+      guide.parked.set(NOTE);
+      fixture.detectChanges();
+      for (let i = 0; i < 2; i++) {
+        vi.advanceTimersByTime(260);
+        fixture.detectChanges();
+      }
+      const body = el.querySelector<HTMLElement>('.gd-scenario-parked__body')!;
+      // (from its top at 42 down to 10px above the card at 300)
+      expect(placed(parked()!)).toEqual([1000, 42]);
+      expect(body.style.getPropertyValue('--gd-body-max')).toBe('208px');
+      expect(body.hasAttribute('data-scrolls')).toBe(true);
+      expect(body.hasAttribute('data-more')).toBe(true);
+      expect(room.parkedRoom()).toBe(270 + 20);
+      for (const name of ['clientHeight', 'scrollHeight'] as const) Reflect.deleteProperty(HTMLElement.prototype, name);
+      guide.parked.set(null);
+      fixture.detectChanges();
+      expect(room.parkedRoom()).toBe(0);
+      vi.useRealTimers();
+    });
+
     it('folds to its head and unfolds by its button', () => {
       guide.parked.set(NOTE);
       fixture.detectChanges();
@@ -907,15 +953,15 @@ describe('ScenarioLayerComponent', () => {
       fixture.detectChanges();
       const search = document.createElement('dialog');
       search.setAttribute('open', '');
-      search.setAttribute('data-box', '0,0,1040,800');
+      search.setAttribute('data-box', '0,0,1010,800');
       page.append(search);
       for (let i = 0; i < 2; i++) {
         vi.advanceTimersByTime(260);
         fixture.detectChanges();
       }
       expect(parked()?.hasAttribute('data-folded')).toBe(false);
-      expect(parked()?.style.getPropertyValue('--gd-width')).toBe('220px');
-      expect(placed(parked()!)[0]).toBeGreaterThanOrEqual(1040);
+      expect(parked()?.style.getPropertyValue('--gd-width')).toBe('260px');
+      expect(placed(parked()!)[0]).toBeGreaterThanOrEqual(1010);
       search.remove();
       for (let i = 0; i < 2; i++) {
         vi.advanceTimersByTime(260);

@@ -284,8 +284,9 @@ export interface Parking extends Placement {
  * Where a parked bubble goes (a message kept on the page to be glanced at, ScenarioGuide.parked): out of the way,
  * over nothing the page needs. With a target, right below it (the arrow up at it), as near its middle as it can be;
  * otherwise, or where that lies over something, the place nearest its home (the top right, under the menu) that lies
- * over nothing, trying places down and leftwards; where every place lies over something, the one that lies over the
- * least, lying over the table rather than over `mustClear`. `side` is `below` only for a place right below the target.
+ * over nothing, trying places down, leftwards and (as far as the window goes) rightwards; where every place lies over
+ * something, the one that lies over the least, lying over the table rather than over `mustClear`. `side` is `below`
+ * only for a place right below the target.
  */
 export function parkBubble(input: ParkInput): Parking {
   const { width, height, viewWidth, viewHeight, home, target, gap, keepClear } = input;
@@ -321,9 +322,12 @@ export function parkBubble(input: ParkInput): Parking {
   const startTop = clamp(home.top, maxTop);
   // (a step down is dearer than a step left: the top right is out of the way of most tables. A place no nearer than
   // the best found can't beat it, and the places after it in its row, or in the rows below, are further still)
-  const far = (left: number, top: number) => 20 + (startLeft - left) / 4 + (top - startTop) / 2;
+  const far = (left: number, top: number) => 20 + Math.abs(startLeft - left) / 4 + (top - startTop) / 2;
+  // (right of home too, as far as the window goes: where what is open comes up to just left of it)
+  const rightwards = startLeft < maxLeft ? steps(maxLeft, startLeft + 1, -PARK_STEP) : [];
   for (const top of steps(startTop, maxTop, PARK_STEP)) {
     if (beaten(far(startLeft, top))) break;
+    for (const left of rightwards) consider(left, top, 'none', far(left, top));
     for (const left of steps(startLeft, MARGIN, -PARK_STEP)) {
       if (beaten(far(left, top))) break;
       consider(left, top, 'none', far(left, top));
