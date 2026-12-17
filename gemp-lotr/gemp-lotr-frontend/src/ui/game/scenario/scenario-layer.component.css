@@ -286,6 +286,8 @@
 }
 
 .gd-scenario-parked__body {
+  /* (its height limit with its padding: what the layer measures and sets) */
+  box-sizing: border-box;
   max-height: var(--gd-body-max, 40vh);
   padding: 2px 11px 8px;
   overflow-y: auto;
