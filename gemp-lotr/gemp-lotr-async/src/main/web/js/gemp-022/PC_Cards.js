@@ -1303,7 +1303,7 @@ var PCCards = {
 	// A Royal Welcome (3U4) [Errata]
 	//'53_4'   : 'https://i.lotrtcgpc.net/errata/LOTR-EN03E004.2_card.jpg',
 	// Hospitality of the Dwarves (V1C1) [Errata]
-	'101_1'  : 'https://i.lotrtcgpc.net/sets/vset1/LOTR-ENV1E001.1_card.jpg',
+	'101_1'  : 'https://cdn.lotrtcgpc.net/wiki/1X/EN/V1/LOTR-ENV1S001.1_card.jpg',
 	// The Palantir of Orthanc (3R67) [Errata]
 	'53_67'  : 'https://i.lotrtcgpc.net/errata/LOTR-EN03E067.2_card.jpg',
 	// Roll of Thunder (4U99) [Errata]
