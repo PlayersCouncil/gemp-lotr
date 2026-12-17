@@ -8,4 +8,9 @@ import { Injectable, signal } from '@angular/core';
 export class ScenarioRoom {
   /** How much of the window's right is taken (px). */
   readonly reservedRight = signal(0);
+  /**
+   * How much of the window's right a puzzle slot's search window leaves for the parked objective beside it (px; 0: no
+   * note, or folded by the person): the window shifts left, then narrows, to leave it (search-window.component.css).
+   */
+  readonly parkedRoom = signal(0);
 }

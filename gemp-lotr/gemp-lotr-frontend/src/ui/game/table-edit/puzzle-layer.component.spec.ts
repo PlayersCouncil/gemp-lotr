@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { CardSearch, FoundCard } from '../../../core/game/table-edit/card-search';
 import { PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
+import { ScenarioRoom } from '../../../core/game/scenario/scenario-room';
 import { RecentCards } from '../../../core/game/table-edit/recent-cards';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
 import { provideTestCardInteractions } from '../../../testing/card-interactions';
@@ -26,13 +27,14 @@ describe('PuzzleLayerComponent', () => {
         { provide: TableEdit, useValue: edit },
         { provide: PuzzleBackend, useValue: puzzle },
         { provide: CardSearch, useValue: {} },
+        ScenarioRoom,
       ],
     });
     // (the search window and the chooser have specs of their own: here, what the layer gives them)
     TestBed.overrideComponent(PuzzleLayerComponent, {
       set: {
         imports: [],
-        template: `<i class="bound">{{ bound()?.pool }}|{{ bound()?.filter }}|{{ bound()?.label }}|{{ heading() }}|{{ said() }}</i>`,
+        template: `<i class="bound">{{ bound()?.pool }}|{{ bound()?.filter }}|{{ bound()?.label }}|{{ heading() }}|{{ said() }}</i><i class="room">{{ noteRoom() }}</i>`,
       },
     });
     popups = TestBed.inject(PuzzlePopups);
@@ -68,5 +70,13 @@ describe('PuzzleLayerComponent', () => {
     edit.apply.mockResolvedValueOnce(false);
     await layer.chosen(PARAPET);
     expect(popups.search()).toBe('condition');
+  });
+
+  it('asks the search window to leave the parked objective its room at its right, while there is one', () => {
+    const { fixture, el } = render();
+    expect(el.querySelector('.room')?.textContent).toBe('');
+    TestBed.inject(ScenarioRoom).parkedRoom.set(400);
+    fixture.detectChanges();
+    expect(el.querySelector('.room')?.textContent).toBe('400px');
   });
 });
