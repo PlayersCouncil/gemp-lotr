@@ -256,6 +256,10 @@ export const SCENARIO_HEADING = 'Scenarios & Tutorials';
 export const SCENARIO_BLURB =
   'Scenarios are single-player puzzles or examples of gameplay.  Tutorial scenarios walk the player through the ' +
   'basics of the game, or explore more advanced topics in an interactive guide.';
+/** The blurb when the list has no tutorial in it: it promises none. */
+export const SCENARIO_BLURB_NO_TUTORIALS =
+  'Scenarios are single-player puzzles or examples of gameplay: a position to find the way out of, or a table to try ' +
+  'things on.';
 export const SCENARIO_SMALL_WINDOW =
   'This window is small for a tutorial, which points at things on the game table.  It will be easier to follow on a ' +
   'desktop or laptop, or with the window made larger.';

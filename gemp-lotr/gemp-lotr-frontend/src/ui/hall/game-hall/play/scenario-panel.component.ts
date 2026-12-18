@@ -6,7 +6,8 @@ import { APP_URL } from '../../../../core/platform/app-paths';
 import { ResultBoxComponent } from './result-box.component';
 
 /**
- * Play ▸ Scenarios & Tutorials (PlayScenario, #create-scenario): the blurb, the small-window note, the game in
+ * Play ▸ Scenarios & Tutorials (PlayScenario, #create-scenario): the blurb (which speaks of tutorials only when the list
+ * has one), the small-window note, the game in
  * progress with Continue, the folders and the scenarios of the one chosen, the authors' link to My Scenarios, the files
  * with mistakes (Edit when the authoring tool can open them), and the result. Starting a game (or opening one for
  * writing, or Continue) reports `started`, which closes the overlay; following the My Scenarios link reports
@@ -29,7 +30,9 @@ import { ResultBoxComponent } from './result-box.component';
   host: { class: 'gd-play-form gd-scenario', 'data-heading': 'outer' },
   template: `
     <h1>{{ w.SCENARIO_HEADING }}</h1>
-    <div class="gd-play-form__blurb">{{ w.SCENARIO_BLURB }}</div>
+    <div class="gd-play-form__blurb">
+      {{ play.hasTutorials() ? w.SCENARIO_BLURB : w.SCENARIO_BLURB_NO_TUTORIALS }}
+    </div>
     @if (smallWindow()) {
       <div class="gd-scenario__note" role="note">{{ w.SCENARIO_SMALL_WINDOW }}</div>
     }

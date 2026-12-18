@@ -147,4 +147,19 @@ describe('ScenarioPanelComponent (Play ▸ Play Scenario or Tutorial, PlayScenar
     expect(play.text('[data-scenario=t2] .gd-scenario__notes')).toBe(w.BEING_CHECKED);
     expect(play.el.querySelector<HTMLButtonElement>('[data-scenario=t1] [data-action=play]')!.disabled).toBe(false);
   });
+
+  it('speaks of tutorials in its blurb only when the list has one', async () => {
+    const json = SCENARIOS as { scenarios: Record<string, unknown>[] };
+    const withThem = await openScenarios();
+    expect(withThem.text('.gd-play-form__blurb')).toBe(w.SCENARIO_BLURB.replace(/\s+/g, ' ').trim());
+    TestBed.inject(PlayOverlay).choose('scenario');
+    hall
+      .request('/scenarios', 'GET')
+      .flush({ ...json, scenarios: json.scenarios.filter((s) => s['kind'] !== 'tutorial') });
+    await withThem.update();
+    expect(withThem.text('.gd-play-form__blurb')).toBe(w.SCENARIO_BLURB_NO_TUTORIALS);
+    expect(
+      Array.from(withThem.el.querySelectorAll('.gd-scenario__folder-name')).map((e) => e.textContent),
+    ).not.toContain('Tutorials');
+  });
 });

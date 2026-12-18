@@ -142,6 +142,12 @@ export class PlayScenario {
     return { gameId: current.gameId, title: scenario?.title ?? current.id };
   });
 
+  /** The list has a tutorial in it (the blurb speaks of tutorials only then); true until it has come. */
+  readonly hasTutorials = computed(() => {
+    const listing = this.listing();
+    return listing === null || listing.scenarios.some((scenario) => scenario.kind === 'tutorial');
+  });
+
   private readonly next = computed(() => {
     const listing = this.listing();
     return listing === null ? new Set<string>() : nextIds(listing.scenarios, listing.current);
