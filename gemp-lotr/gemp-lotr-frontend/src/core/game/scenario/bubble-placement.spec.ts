@@ -208,7 +208,7 @@ describe('bubble placement', () => {
     });
 
     it('goes home where that lies over nothing: its top right corner there', () => {
-      expect(parkBubble(park({}))).toEqual({ left: 790, top: 40, side: 'none' });
+      expect(parkBubble(park({}))).toEqual({ left: 790, top: 40, side: 'none', over: 0 });
     });
 
     it('goes left rather than down, as far as clears what it would lie over', () => {
@@ -246,6 +246,24 @@ describe('bubble placement', () => {
       const placed = parkBubble(park({ target: rect(900, 10, 60, 20), keepClear: [rect(600, 30, 400, 130)] }));
       expect(placed.side).toBe('none');
       expect(overlap({ ...placed, width: 200, height: 100 }, rect(600, 30, 400, 130))).toBe(0);
+    });
+
+    it('goes right of its home, as far as the window goes, where what is open comes up to just left of it', () => {
+      // (home's left edge at 790; a window up to 791: the nearest clear place, just right of it)
+      const placed = parkBubble(park({ mustClear: [rect(0, 0, 791, 800)] }));
+      expect(placed.over).toBe(0);
+      expect(placed.top).toBe(40);
+      expect(placed.left).toBe(791);
+    });
+
+    it('lies over the table rather than over what must stay clear, and says how much of that it lies over', () => {
+      // (a chooser at the top right; the rest of the window's top a row of cards)
+      const chooser = rect(700, 30, 300, 200);
+      const placed = parkBubble(park({ keepClear: [rect(0, 30, 700, 150)], mustClear: [chooser] }));
+      expect(placed.over).toBe(0);
+      expect(overlap({ ...placed, width: 200, height: 100 }, chooser)).toBe(0);
+      const everything = parkBubble(park({ mustClear: [rect(0, 0, 1000, 800)] }));
+      expect(everything.over).toBe(200 * 100);
     });
   });
 });

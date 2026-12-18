@@ -1,0 +1,26 @@
+/* The cards a chooser offers (chooser.component.css has the rows' look): in a chooser, the part that gives way and
+   scrolls, every row keeping its whole height, a section's heading staying at the list's top while its cards scroll
+   under it (and clear of an item the keys bring into view) */
+
+@import './chooser.component.css';
+
+:host(.gd-edit-chooser__list) {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 3em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 2em;
+}
+
+:host > * {
+  flex-shrink: 0;
+}
+
+:host > .gd-edit-chooser__heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--theme-game-edit-menu-bg);
+}

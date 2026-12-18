@@ -17,6 +17,7 @@
   min-width: 180px;
   max-width: 300px;
   max-height: min(420px, calc(100vh - 16px));
+  /* (a chooser with a list of cards scrolls that list, its head and Search… staying put; one without scrolls whole) */
   overflow-y: auto;
   padding: 4px 0;
   border: 1px solid var(--theme-game-edit-menu-edge);
@@ -29,6 +30,20 @@
 
 .gd-edit-chooser[data-placing] {
   visibility: hidden;
+}
+
+/* Every row keeps its whole height: in the height-limited column a row would otherwise shrink (a button that hides
+   what overflows it may shrink to nothing), its words overlapping the next row's. The list of cards offered
+   (gd-chooser-cards, chooser-cards.component.css) is the part that gives way, and scrolls */
+.gd-edit-chooser > :not(gd-chooser-cards) {
+  flex-shrink: 0;
+}
+
+.gd-edit-chooser__heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--theme-game-edit-menu-bg);
 }
 
 .gd-edit-chooser__heading {

@@ -94,6 +94,15 @@ const PARKED_MS = 250;
 /** The parked note keeps this far below the scenario's menu (px); and from Submit, its arrow between them. */
 const PARKED_GAP = 10;
 const PARKED_ARROW_GAP = 14;
+/** The narrower widths the parked note tries beside a chooser or a window before it folds itself (px). */
+const PARKED_NARROWER = [320, 260, 200] as const;
+/**
+ * Its height, as shares of the window's: it is as tall as its words up to a cap, past which its body scrolls. The cap
+ * is the room under it before it would lie over a card or a slot, but never less than PARKED_HEIGHT_FLOOR (a long
+ * objective may lie over cards so far: it lets clicks through, and folds) nor more than PARKED_HEIGHT_MAX.
+ */
+const PARKED_HEIGHT_FLOOR = 0.45;
+const PARKED_HEIGHT_MAX = 0.7;
 /** What the parked note lies over nothing of: what the page shows and takes clicks on. */
 const PARKED_CLEAR = [
   'gemp-game [data-card-id]',
@@ -108,13 +117,15 @@ const PARKED_CLEAR = [
   '.gd-game__theme',
   '.gd-game__fight',
   '.gd-scenario-menu',
-  'dialog[open]',
 ].join(', ');
 /**
- * What the parked note gives way to while it is open, being what needs the page: the slot's chooser and search window,
- * a card's menu, the page's own questions.
+ * What the parked note lies over far less than any of those, being what the person is working in: a chooser and any
+ * window that is open (the slot's search window among them: the objective is read while cards are chosen, Ketura).
+ * Where it can't be clear of them it folds to its tab by itself.
  */
-const PARKED_AWAY = `.gd-edit-chooser, .gd-edit-menu, dialog[open][data-dialog="edit-search"], ${PAGE_QUESTION}`;
+const PARKED_MUST_CLEAR = '.gd-edit-chooser, dialog[open]';
+/** What the parked note gives way to while it is open: a card's menu, the page's own questions. */
+const PARKED_AWAY = `.gd-edit-menu, ${PAGE_QUESTION}`;
 
 /**
  * Where the parked note is drawn: its place (null until measured), whether it is out of sight for now, and how it is
@@ -159,13 +170,18 @@ const px = (value: number) => `${Math.round(value)}px`;
  * pointer through).
  *
  * A puzzle's parked note (ScenarioGuide.parked: its opening's last message, kept to be glanced at) is
- * `section.gd-scenario-parked` (`data-folded` while folded to a tab, `data-placed` once it has its place, `hidden` while
- * it gives way to what needs the page: the slot's chooser and search window, a card's menu, the page's questions) with
+ * `section.gd-scenario-parked` (`data-folded` while folded to a tab, `data-auto-folded` while it is folded by itself,
+ * `data-placed` once it has its place, `hidden` while it gives way to a card's menu or the page's own questions) with
  * `header.gd-scenario-parked__head` (`.gd-scenario-parked__title`, `button.gd-scenario-parked__fold`) and, unfolded,
- * `.gd-scenario-parked__body` (`data-scrolls` when it is too long to show whole) and
+ * `.gd-scenario-parked__body` (`data-scrolls` when it is too long to show whole, `data-more` while it has more below
+ * what it shows; its height `--gd-body-max`: the note as tall as its words up to the room under it, but at least
+ * PARKED_HEIGHT_FLOOR and at most PARKED_HEIGHT_MAX of the window) and
  * `footer.gd-scenario-parked__foot` (the Submit line, while the slots are being filled). It lies over nothing the page
  * shows and takes clicks on, nearest the top right under the scenario's menu (`parkBubble`), measured again every
- * PARKED_MS; and lets clicks through all but its head, its links and its card names, so that a card that comes under
+ * PARKED_MS. A chooser and an open window (a slot's search window) it stays beside, over the table rather than over
+ * them, narrower (`--gd-width`) where its own width leaves it no room; where even so it can't be clear of them it
+ * folds itself to its tab (over their edge if need be), which its +
+ * unfolds over them until they close. It lets clicks through all but its head, its links and its card names, so that a card that comes under
  * it can still be clicked. With the Submit line, unfolded, it points at the menu's Submit (`ui:menu:submit`): right
  * under it, by `.gd-scenario-parked__arrow` (`data-edge=top`), where that lies over nothing; from anywhere else by
  * `svg.gd-scenario-parked__pointer`'s line, unless a window is open (which the line would cross).
@@ -329,11 +345,13 @@ const px = (value: number) => `${Math.round(value)}px`;
             #parkedBox
             class="gd-scenario-parked"
             [attr.aria-label]="note.header ?? 'Submit'"
-            [attr.data-folded]="guide.parkedFolded() ? '' : null"
+            [attr.data-folded]="parkedFolded() ? '' : null"
+            [attr.data-auto-folded]="autoFolded() ? '' : null"
             [attr.data-placed]="parkedAt().place ? '' : null"
             [hidden]="parkedAt().away"
             [style.--gd-left]="px(parkedAt().place?.left ?? 0)"
             [style.--gd-top]="px(parkedAt().place?.top ?? 0)"
+            [style.--gd-width]="parkedWidth() === null ? null : px(parkedWidth()!)"
           >
             @if (parkedAt().pointer; as pointer) {
               @if (pointer.kind === 'arrow') {
@@ -349,20 +367,23 @@ const px = (value: number) => `${Math.round(value)}px`;
               <button
                 type="button"
                 class="gd-scenario-parked__fold"
-                [attr.aria-expanded]="!guide.parkedFolded()"
-                [title]="guide.parkedFolded() ? 'Show this again' : 'Fold this away'"
-                (click)="guide.foldParked(!guide.parkedFolded())"
+                [attr.aria-expanded]="!parkedFolded()"
+                [title]="parkedFolded() ? 'Show this again' : 'Fold this away'"
+                (click)="foldParked()"
               >
-                {{ guide.parkedFolded() ? '+' : '–' }}
+                {{ parkedFolded() ? '+' : '–' }}
               </button>
             </header>
-            @if (!guide.parkedFolded()) {
+            @if (!parkedFolded()) {
               @if (note.html) {
                 <div
                   #parkedBody
                   class="gd-scenario-parked__body"
                   gdCardHints
                   [attr.data-scrolls]="parkedScrolls() ? '' : null"
+                  [attr.data-more]="parkedMore() ? '' : null"
+                  [style.--gd-body-max]="parkedBodyMax() === null ? null : px(parkedBodyMax()!)"
+                  (scroll)="parkedScrolled()"
                   [innerHTML]="note.html"
                 ></div>
               }
@@ -417,6 +438,36 @@ export class ScenarioLayerComponent {
 
   /** Where the parked note is (see the DOM contract). */
   protected readonly parkedAt = signal<Parked>(NOT_PARKED);
+  /**
+   * The parked note has no room beside the chooser or the window open (PARKED_MUST_CLEAR): it is folded to its tab by
+   * itself until they close; `openedOver`: its + pressed meanwhile, it is open over them.
+   */
+  private readonly autoFold = signal<{ folded: boolean; openedOver: boolean; width: number | null }>({
+    folded: false,
+    openedOver: false,
+    width: null,
+  });
+  /** The width it is drawn at beside what is open, where its own is too wide to be clear of it (null: its own). */
+  protected readonly parkedWidth = computed(() =>
+    this.parkedFolded() || this.guide.parkedFolded() ? null : this.autoFold().width,
+  );
+  protected readonly autoFolded = computed(() => this.autoFold().folded && !this.guide.parkedFolded());
+  /** Folded, by the person (kept for the sitting) or by itself. */
+  protected readonly parkedFolded = computed(() => this.guide.parkedFolded() || this.autoFolded());
+  /** The size the note had last unfolded: whether it would fit unfolded is tried at that size while it is folded. */
+  private unfoldedSize: { width: number; height: number } | null = null;
+
+  /** The note's fold button: folded by itself, it opens over what is open; else the person's own fold. */
+  protected foldParked(): void {
+    if (this.autoFolded()) {
+      this.autoFold.set({ folded: false, openedOver: true, width: null });
+    } else if (this.autoFold().openedOver) {
+      this.autoFold.set({ folded: true, openedOver: false, width: null });
+    } else {
+      this.guide.foldParked(!this.guide.parkedFolded());
+    }
+  }
+
   /** The line from the parked note to Submit, where it does not sit right under it. */
   protected readonly parkedLines = computed(() => {
     const at = this.parkedAt();
@@ -424,6 +475,10 @@ export class ScenarioLayerComponent {
   });
   /** The parked note's message is too long to show whole: it scrolls, and takes the pointer for that. */
   protected readonly parkedScrolls = signal(false);
+  /** The body has more below what it shows. */
+  protected readonly parkedMore = signal(false);
+  /** The height the note's body may take (px; null before it is measured): past it, it scrolls. */
+  protected readonly parkedBodyMax = signal<number | null>(null);
   private parkedTimer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly drawn = signal<Drawn>(NOTHING);
@@ -547,7 +602,7 @@ export class ScenarioLayerComponent {
     // it is there
     effect(() => {
       const note = this.guide.parked();
-      this.guide.parkedFolded();
+      this.parkedFolded();
       untracked(() => {
         if (!note) {
           this.unpark();
@@ -563,8 +618,8 @@ export class ScenarioLayerComponent {
     this.document.addEventListener('keydown', keyed, true);
     inject(DestroyRef).onDestroy(() => {
       this.document.removeEventListener('keydown', keyed, true);
-      this.stop();
       this.unpark();
+      this.stop();
       for (const wait of this.waits) clearTimeout(wait);
     });
   }
@@ -755,6 +810,11 @@ export class ScenarioLayerComponent {
     if (this.parkedTimer !== null) clearTimeout(this.parkedTimer);
     this.parkedTimer = null;
     if (this.parkedAt() !== NOT_PARKED) this.parkedAt.set(NOT_PARKED);
+    if (this.room.parkedRoom() !== 0) this.room.parkedRoom.set(0);
+    const auto = this.autoFold();
+    if (auto.folded || auto.openedOver || auto.width !== null) {
+      this.autoFold.set({ folded: false, openedOver: false, width: null });
+    }
   }
 
   /** Where the parked note goes now (see parkBubble): over nothing, nearest the top right under the menu. */
@@ -765,6 +825,7 @@ export class ScenarioLayerComponent {
     const body = this.parkedBody()?.nativeElement;
     const scrolls = !!body && body.scrollHeight > body.clientHeight + 1;
     if (scrolls !== this.parkedScrolls()) this.parkedScrolls.set(scrolls);
+    this.parkedScrolled(body);
     const was = this.parkedAt();
     if (away) {
       if (!was.away) this.parkedAt.set({ ...was, away: true });
@@ -775,25 +836,68 @@ export class ScenarioLayerComponent {
     const menu = rectOf(this.document.querySelector('.gd-scenario-menu'));
     // (pointing at Submit while it says to press it)
     const note = this.guide.parked();
-    const target = note?.submit && !this.guide.parkedFolded() ? resolveAnchor(this.context(), 'ui:menu:submit') : null;
-    const keepClear = [...this.document.querySelectorAll(PARKED_CLEAR)].flatMap((element) => {
-      const rect = box.contains(element) ? null : rectOf(element);
-      return rect ? [rect] : [];
-    });
-    const size = { width: box.offsetWidth, height: box.offsetHeight };
-    const placed = parkBubble({
-      ...size,
-      viewWidth,
-      viewHeight,
-      home: {
-        right: menu ? menu.left + menu.width : viewWidth,
-        top: (menu ? menu.top + menu.height : 0) + PARKED_GAP,
-      },
-      target,
-      gap: PARKED_ARROW_GAP,
-      keepClear,
-    });
+    const rects = (selector: string) =>
+      [...this.document.querySelectorAll(selector)].flatMap((element) => {
+        const rect = box.contains(element) ? null : rectOf(element);
+        return rect ? [rect] : [];
+      });
+    const keepClear = rects(PARKED_CLEAR);
+    const mustClear = rects(PARKED_MUST_CLEAR);
+    const home = {
+      right: menu ? menu.left + menu.width : viewWidth,
+      top: (menu ? menu.top + menu.height : 0) + PARKED_GAP,
+    };
+    const park = (size: { width: number; height: number }, target: Rect | null) =>
+      parkBubble({ ...size, viewWidth, viewHeight, home, target, gap: PARKED_ARROW_GAP, keepClear, mustClear });
+    // Its height (see PARKED_HEIGHT_FLOOR): placed for as much of it as the floor lets it have, the place covering
+    // least for that; then as tall as its words, up to the room under that place or the floor, whichever is more
+    const frame = body ? box.offsetHeight - body.clientHeight : box.offsetHeight;
+    const whole = body ? frame + body.scrollHeight : box.offsetHeight;
+    const most = Math.min(viewHeight * PARKED_HEIGHT_MAX, viewHeight - PARKED_GAP * 2);
+    const least = Math.min(whole, viewHeight * PARKED_HEIGHT_FLOOR, most);
+    // (beside what is open: narrower, where it has no room at its own width; folded by itself, where it has none even
+    // so; as it was again once there is room, or that closes)
+    const auto = this.autoFold();
+    if (!this.guide.parkedFolded()) {
+      if (!this.autoFolded() && auto.width === null) this.unfoldedSize = { width: box.offsetWidth, height: least };
+      const natural = this.unfoldedSize;
+      let width: number | null = null;
+      let folded = false;
+      if (mustClear.length > 0 && natural !== null && !auto.openedOver) {
+        const widths = [null, ...PARKED_NARROWER.filter((narrower) => narrower < natural.width)];
+        const at = widths.findIndex(
+          (narrower) => park({ ...natural, width: narrower ?? natural.width }, null).over === 0,
+        );
+        width = at > 0 ? (widths[at] ?? null) : null;
+        folded = at < 0;
+      }
+      const openedOver = auto.openedOver && mustClear.length > 0;
+      if (folded !== auto.folded || openedOver !== auto.openedOver || width !== auto.width) {
+        this.autoFold.set({ folded, openedOver, width });
+        // (measured again at its new size once it is drawn so)
+        return;
+      }
+    }
+    const folded = this.parkedFolded();
+    const target = note?.submit && !folded ? resolveAnchor(this.context(), 'ui:menu:submit') : null;
+    const placed = park({ width: box.offsetWidth, height: folded ? box.offsetHeight : least }, target);
     const place = { left: Math.round(placed.left), top: Math.round(placed.top) };
+    let height = box.offsetHeight;
+    if (!folded && body) {
+      // (the room under it: down to the first thing it is not to lie over, if any is under its top)
+      const right = place.left + box.offsetWidth;
+      const under = [...keepClear, ...mustClear]
+        .filter(
+          (rect) => rect.left < right && rect.left + rect.width > place.left && rect.top + rect.height > place.top,
+        )
+        .map((rect) => rect.top - PARKED_GAP);
+      const room = Math.min(viewHeight - PARKED_GAP, ...under) - place.top;
+      const cap = Math.min(Math.max(room, least), most, viewHeight - PARKED_GAP - place.top);
+      height = Math.max(Math.min(least, viewHeight - PARKED_GAP - place.top), Math.min(whole, cap));
+      const bodyMax = Math.round(height - frame);
+      if (bodyMax !== this.parkedBodyMax()) this.parkedBodyMax.set(bodyMax);
+    }
+    const size = { width: box.offsetWidth, height };
     // (a line would cross whatever window is open: only the arrow, right under Submit, points at it then)
     const windowOpen = this.document.querySelector('dialog[open]') !== null;
     const pointed: Pointer = target
@@ -807,6 +911,15 @@ export class ScenarioLayerComponent {
     const pointer: Pointer = pointed.kind === 'lines' && windowOpen ? { kind: 'none' } : pointed;
     const next: Parked = { place, away: false, pointer };
     if (JSON.stringify(next) !== JSON.stringify(was)) this.parkedAt.set(next);
+    // (the room a puzzle slot's search window leaves at its right for the note: see ScenarioRoom.parkedRoom)
+    const room = this.guide.parkedFolded() || !this.unfoldedSize ? 0 : this.unfoldedSize.width + PARKED_GAP * 2;
+    if (room !== this.room.parkedRoom()) this.room.parkedRoom.set(room);
+  }
+
+  /** Whether the note's body has more below what it shows (a fade at its foot says so). */
+  protected parkedScrolled(body: HTMLElement | undefined = this.parkedBody()?.nativeElement): void {
+    const more = !!body && body.scrollTop + body.clientHeight < body.scrollHeight - 1;
+    if (more !== this.parkedMore()) this.parkedMore.set(more);
   }
 
   /**

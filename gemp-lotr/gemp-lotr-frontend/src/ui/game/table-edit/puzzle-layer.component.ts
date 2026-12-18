@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { ScenarioRoom } from '../../../core/game/scenario/scenario-room';
 import { FoundCard } from '../../../core/game/table-edit/card-search';
 import { PuzzleBackend } from '../../../core/game/table-edit/puzzle-backend';
 import { slotLabel, slotSearch } from '../../../core/game/table-edit/puzzle-slots';
@@ -12,7 +13,9 @@ import { SearchWindowComponent } from './search-window.component';
  * What the puzzle page draws over the table while its slots are being filled: the chooser of a slot, and the search
  * window held to a slot's bound (its label shown, its pool and filter in the label's title; the server searches
  * inside them, so the person's filters can only narrow it: CardSearch, slotSearch), opened with every filter cleared
- * each time (`cleared`: what was set for one slot never hides the cards another takes). The slots themselves are the
+ * each time (`cleared`: what was set for one slot never hides the cards another takes), and placed to leave the
+ * parked objective room at its right (`--gd-note-room`, ScenarioRoom.parkedRoom: the objective is read while cards
+ * are chosen). The slots themselves are the
  * table's: its rows' (gd-game-cards), the adventure path's (a site's), and the slots strip in the person's support row
  * (gd-puzzle-strip, the slots with no place on the table). Drawn by gd-table-edit for a puzzle.
  *
@@ -26,6 +29,7 @@ import { SearchWindowComponent } from './search-window.component';
     <gd-puzzle-chooser />
     <gd-edit-search
       data-for="slot"
+      [style.--gd-note-room]="noteRoom()"
       [open]="searched() !== null"
       [cleared]="true"
       [bound]="bound()"
@@ -41,6 +45,13 @@ export class PuzzleLayerComponent {
   protected readonly edit = inject(TableEdit);
   private readonly puzzle = inject(PuzzleBackend);
   private readonly recent = inject(RecentCards);
+  private readonly room = inject(ScenarioRoom, { optional: true });
+
+  /** The room the window leaves at its right for the parked objective, as a length; null for none. */
+  protected readonly noteRoom = computed(() => {
+    const room = this.room?.parkedRoom() ?? 0;
+    return room > 0 ? `${room}px` : null;
+  });
 
   /** The slot the search window fills, while it is open. */
   protected readonly searched = computed(() => {

@@ -5,7 +5,7 @@ import { addTo } from '../../../core/game/table-edit/edit-ops';
 import { placeBeside, Size } from '../../../core/game/table-edit/popup-place';
 import { RecentCard, RecentCards } from '../../../core/game/table-edit/recent-cards';
 import { TableEdit } from '../../../core/game/table-edit/table-edit.service';
-import { CardHoverDirective } from '../authoring/widgets/card-hover.directive';
+import { ChooserCardsComponent } from './chooser-cards.component';
 import { EditPopups } from './edit-popups';
 import { MenuKeysDirective } from './menu-keys.directive';
 import { PopupPlaceDirective } from './popup-place.directive';
@@ -17,15 +17,16 @@ import { PopupPlaceDirective } from './popup-place.directive';
  * is shown large while the mouse rests on it. Escape, or a press outside it, closes it.
  *
  * DOM contract: `gd-edit-chooser` holding `.gd-edit-backdrop` and `.gd-edit-chooser` (`role=menu`, `data-seat`,
- * `data-zone`; placed by gdPopupPlace) with `.gd-edit-chooser__heading`s and `button[role=menuitem]`:
- * `[data-chooser=recent]` and `[data-chooser=scenario]` (each with `data-blueprint`), then `[data-chooser=search]`;
+ * `data-zone`; placed by gdPopupPlace) with `button[role=menuitem]`s: `gd-chooser-cards` (Recent and In this
+ * scenario, `[data-chooser=recent]` and `[data-chooser=scenario]`, each with `data-blueprint`: a list of its own that
+ * scrolls; see ChooserCardsComponent), then `[data-chooser=search]`, always in view at the chooser's foot;
  * for the author of a puzzle, `[data-chooser=slot]` (Open slot: a slot of the puzzle at this place, its form shown in
  * the Board tab).
  */
 @Component({
   selector: 'gd-edit-chooser',
   styleUrl: './chooser.component.css',
-  imports: [CardHoverDirective, MenuKeysDirective, PopupPlaceDirective],
+  imports: [ChooserCardsComponent, MenuKeysDirective, PopupPlaceDirective],
   template: `
     @if (popups.chooser(); as open) {
       <div class="gd-edit-backdrop" (pointerdown)="close()" (contextmenu)="$event.preventDefault(); close()"></div>
@@ -39,40 +40,7 @@ import { PopupPlaceDirective } from './popup-place.directive';
         gdMenuKeys
         (escape)="close(true)"
       >
-        @if (recent().length > 0) {
-          <div class="gd-edit-chooser__heading">Recent</div>
-          @for (card of recent(); track card.blueprintId) {
-            <button
-              type="button"
-              role="menuitem"
-              class="gd-edit-chooser__item"
-              data-chooser="recent"
-              [attr.data-blueprint]="card.blueprintId"
-              [gdCardHover]="card.blueprintId"
-              [disabled]="edit.busy()"
-              (click)="choose(card)"
-            >
-              {{ card.name }}
-            </button>
-          }
-        }
-        @if (inGame().length > 0) {
-          <div class="gd-edit-chooser__heading">In this scenario</div>
-          @for (card of inGame(); track card.blueprintId) {
-            <button
-              type="button"
-              role="menuitem"
-              class="gd-edit-chooser__item"
-              data-chooser="scenario"
-              [attr.data-blueprint]="card.blueprintId"
-              [gdCardHover]="card.blueprintId"
-              [disabled]="edit.busy()"
-              (click)="choose(card)"
-            >
-              {{ card.name }}
-            </button>
-          }
-        }
+        <gd-chooser-cards [recent]="recent()" [inGame]="inGame()" [disabled]="edit.busy()" (chosen)="choose($event)" />
         <button
           type="button"
           role="menuitem"
