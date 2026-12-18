@@ -1,5 +1,8 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, output } from '@angular/core';
+import { Notifier } from '../../../core/notifier/notifier';
 import { AliasList } from '../../../core/session/alias-list.service';
+import { DialogNotifier } from '../notifier/dialog-notifier';
+import { NotifierDialogComponent } from '../notifier/notifier-dialog.component';
 import { PcFormComponent, PcFormField } from './pc-form.component';
 import { Alias, ALIAS_NAME_MAX, PcSession } from '../../../core/session/pc-account';
 import {
@@ -23,14 +26,18 @@ import {
   PAGE_PREVIOUS,
   pageLine,
   LOGGED_IN_AS,
+  RETURN_TO_LOGIN,
+  SIGN_OUT_PC_ACCOUNT,
   SIGNED_IN_AS,
 } from '../../../core/session/pc-account-messages';
 
 /**
  * The alias list (PC-ACCOUNT.md, "What A Person Does"; on screen the aliases are "Gemp profiles"), the same on the
  * login page and on My Account. Its first line says who is signed in ("Signed in as" the PC account's name, or for a
- * password login "Logged in as" its account, the name in bold), with Log Out at the line's end; on the login page the
- * sentence is centred. Then the aliases, ten to a page, each with Enter Gemp; then, further down, Create New Gemp
+ * password login "Logged in as" its account, the name in bold), and its buttons: for a PC account Sign Out PC Account
+ * (secondary: it signs the account out of every PC service, asked first in the list's own site-styled dialog), and on
+ * the login page Return to Login before it (primary: the login page's first screen, the account still signed in); for
+ * a password login Log Out. On the login page the sentence is centred, the buttons on a line under it. Then the aliases, ten to a page, each with Enter Gemp; then, further down, Create New Gemp
  * Profile and Link Existing Gemp Account (a PC account; centred on the login page). Either opens a row at the end of
  * the list, where the next alias would show, laid out as an alias's row: the field(s) in place of the name and the
  * confirming button and Cancel where Enter Gemp is (`gd-pc-form`), its note and its refusal (red) under it. Only one
@@ -41,7 +48,10 @@ import {
  *
  * DOM contract: `gd-alias-list.gd-alias-list` (`data-place` = login | account, `data-kind` = pc | password,
  * `data-busy` and `aria-busy` while a call is under way) holding `div.gd-alias-list__head` (`p.gd-alias-list__signed-in`
- * with `b.gd-alias-list__who`, and `button.gd-button[data-action=logout]`), then `p.gd-alias-list__blocked` (`id`,
+ * with `b.gd-alias-list__who`, then `div.gd-alias-list__exits`: a PC account's
+ * `button.gd-button[data-action=return-to-login]` (login page only) and
+ * `button.gd-button[data-action=sign-out-pc][data-weight=secondary]`, or a password login's
+ * `button.gd-button[data-action=logout]`; the dialog is `gd-notifier`'s, after everything), then `p.gd-alias-list__blocked` (`id`,
  * while blocked), `p.gd-alias-list__refusal` (`role=alert`: a refused Enter Gemp whose alias has left the list),
  * `p.gd-alias-list__empty` (pc, no aliases), `ul.gd-alias-list__aliases` (`aria-label`) of `li.gd-alias-list__alias`
  * (`data-alias` = its name, `data-current`, `data-busy`) with `span.gd-alias-list__name`, `span.gd-alias-list__tag`
@@ -55,8 +65,9 @@ import {
 @Component({
   selector: 'gd-alias-list',
   styleUrl: './alias-list.component.css',
-  imports: [PcFormComponent],
-  providers: [AliasList],
+  imports: [PcFormComponent, NotifierDialogComponent],
+  // Its own dialog: what Sign Out PC Account asks is in the site's style wherever the list is
+  providers: [AliasList, DialogNotifier, { provide: Notifier, useExisting: DialogNotifier }],
   host: {
     class: 'gd-alias-list',
     '[attr.data-place]': 'place()',
@@ -72,9 +83,35 @@ import {
             <span>{{ signedIn(session) }}</span
             >&ngsp;<b class="gd-alias-list__who">{{ who(session) }}</b>
           </p>
-          <button type="button" class="gd-button" data-action="logout" [disabled]="list.busy()" (click)="logout()">
-            {{ text.logout }}
-          </button>
+          <div class="gd-alias-list__exits">
+            @if (kind() === 'pc') {
+              @if (place() === 'login') {
+                <button
+                  type="button"
+                  class="gd-button"
+                  data-action="return-to-login"
+                  [disabled]="list.busy()"
+                  (click)="returnToLogin.emit()"
+                >
+                  {{ text.returnToLogin }}
+                </button>
+              }
+              <button
+                type="button"
+                class="gd-button"
+                data-action="sign-out-pc"
+                data-weight="secondary"
+                [disabled]="list.busy()"
+                (click)="signOutPcAccount()"
+              >
+                {{ text.signOutPc }}
+              </button>
+            } @else {
+              <button type="button" class="gd-button" data-action="logout" [disabled]="list.busy()" (click)="logout()">
+                {{ text.logout }}
+              </button>
+            }
+          </div>
         </div>
         @if (list.blockedBy(); as busy) {
           <p class="gd-alias-list__blocked" id="gd-alias-list-blocked">{{ blockedReason(busy) }}</p>
@@ -202,11 +239,14 @@ import {
         }
       }
     }
+    <gd-notifier />
   `,
 })
 export class AliasListComponent {
   /** Where the list is: the login page (its form's place and look) or My Account. */
   readonly place = input<'login' | 'account'>('account');
+  /** Return to Login (the login page's list): the page shows its first screen. */
+  readonly returnToLogin = output();
 
   protected readonly list = inject(AliasList);
   /** pc or password; null for anyone else, who gets nothing here. */
@@ -236,6 +276,8 @@ export class AliasListComponent {
     create: CREATE_ALIAS,
     link: LINK_ACCOUNT,
     logout: LOG_OUT,
+    returnToLogin: RETURN_TO_LOGIN,
+    signOutPc: SIGN_OUT_PC_ACCOUNT,
     previous: PAGE_PREVIOUS,
     next: PAGE_NEXT,
     createSubmit: CREATE_SUBMIT,
@@ -264,5 +306,9 @@ export class AliasListComponent {
 
   protected logout(): void {
     void this.list.logout();
+  }
+
+  protected signOutPcAccount(): void {
+    void this.list.signOutPcAccount();
   }
 }

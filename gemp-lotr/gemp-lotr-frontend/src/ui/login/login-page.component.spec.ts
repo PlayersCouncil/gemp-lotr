@@ -10,6 +10,7 @@ import { PAGE_QUERY_STRING } from '../../core/platform/page-location';
 import { PageNavigation } from '../../core/platform/page-navigation';
 import { FakeNotifier, provideFakeNotifier, settle } from '../../testing/fake-notifier';
 import { readServerResponse } from '../../testing/files';
+import { DialogNotifier } from '../shared/notifier/dialog-notifier';
 import { LoginPageComponent } from './login-page.component';
 
 class FakeNavigation {
@@ -83,6 +84,7 @@ describe('LoginPageComponent', () => {
       'div.gd-login__brand',
       'h1.gd-login__banner',
       'div.gd-login__content',
+      'gd-notifier.',
     ]);
     expect(query('.gd-login__brand')!.getAttribute('aria-hidden')).toBe('true');
     expect(query('h1.gd-login__banner')!.textContent).toBe('GEMP: Play the Lord of the Rings TCG');
@@ -475,6 +477,69 @@ describe('LoginPageComponent and the PC account', () => {
       'Underhill',
       'Ringbearer',
     ]);
+  });
+
+  it("goes back to the first screen with the list's Return to Login: who is signed in, Enter Gemp, Sign Out", async () => {
+    setUp();
+    const { fixture, el, query } = await render('argonauth-session-aliases.json');
+    (query('gd-alias-list [data-action="return-to-login"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(query('gd-alias-list')).toBeNull();
+    // Legacy Login as for nobody; PC SSO's sign-in links replaced by who is signed in and the two buttons
+    expect(query('.gd-login__column[data-column="legacy"] .gd-login__form')).not.toBeNull();
+    const sso = query('.gd-login__column[data-column="sso"]')!;
+    expect(sso.querySelector('.gd-login__heading')!.textContent).toBe('PC SSO');
+    expect(sso.querySelector('.gd-login__signed-in')!.textContent!.trim()).toBe('Currently logged in as Frodo Baggins');
+    expect(sso.querySelector('b.gd-login__who')!.textContent).toBe('Frodo Baggins');
+    expect(
+      Array.from(sso.querySelectorAll<HTMLElement>('.gd-login__sso > .gd-button')).map((b) => [
+        b.localName,
+        b.dataset['action'],
+        b.textContent!.trim(),
+        b.dataset['weight'] ?? null,
+      ]),
+    ).toEqual([
+      ['button', 'enter-gemp', 'Enter Gemp', null],
+      ['button', 'sign-out-pc', 'Sign Out PC Account', 'secondary'],
+    ]);
+    expect(sso.querySelector('[data-action="pc-login"]')).toBeNull();
+    expect(el.dataset['pc']).toBe('pc');
+    // Enter Gemp: the profiles again, nothing asked of the server
+    (sso.querySelector('[data-action="enter-gemp"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(query('gd-alias-list .gd-alias-list__name')).not.toBeNull();
+    expect(query('.gd-login__columns')).toBeNull();
+  });
+
+  it('asks before Sign Out PC Account on the first screen, then signs it out everywhere', async () => {
+    setUp();
+    const { fixture, query } = await render('argonauth-session-aliases.json');
+    const navigation = TestBed.inject(PageNavigation) as unknown as FakeNavigation;
+    const dialog = fixture.debugElement.injector.get(DialogNotifier);
+    (query('gd-alias-list [data-action="return-to-login"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const signOut = () => query('.gd-login__sso [data-action="sign-out-pc"]') as HTMLButtonElement;
+    signOut().click();
+    await settle();
+    expect(dialog.current()?.message).toBe(
+      'This will sign Frodo Baggins out of all PC services, including RedBook and GEMP. Sign out everywhere?',
+    );
+    // No: nothing sent, the button usable again
+    dialog.answer(false);
+    await settle();
+    await fixture.whenStable();
+    backend.expectNone((r) => r.url.endsWith('/sso/logout'));
+    expect(signOut().disabled).toBe(false);
+    // Yes: the server's log-out of everything, then the PC account's own sign-out
+    signOut().click();
+    await settle();
+    dialog.answer(true);
+    await settle();
+    const request = backend.expectOne((r) => r.url === '/gemp-lotr-server/sso/logout');
+    expect((request.request.body as HttpParams).toString()).toBe('scope=all');
+    request.flush(readServerResponse('argonauth-logout-all.json'));
+    await settle();
+    expect(navigation.visited[0]).toMatch(/^https:\/\/auth\.lotrtcgpc\.net\/logout/);
   });
 
   it('shows a password login its one account', async () => {

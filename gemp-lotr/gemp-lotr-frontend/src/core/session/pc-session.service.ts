@@ -9,7 +9,17 @@ import { PAGE_QUERY_STRING } from '../platform/page-location';
 import { PageNavigation } from '../platform/page-navigation';
 import { Alias, NO_PC_SESSION, PcSession, PcSessionKind, pcSignInAddress, sessionKind } from './pc-account';
 import { LogoutScope, PcAccountApi } from './pc-account-api.service';
-import { LOG_OUT, logOutQuestion, PcAction, refusalCode, refusalMessage } from './pc-account-messages';
+import {
+  LOG_OUT,
+  logOutQuestion,
+  NO,
+  PcAction,
+  refusalCode,
+  refusalMessage,
+  SIGN_OUT_PC_ACCOUNT,
+  signOutEverywhereQuestion,
+  YES,
+} from './pc-account-messages';
 
 /** Why an action was refused: the server's code (or the likeliest, see refusalCode) and its wording. */
 export interface Refusal {
@@ -108,17 +118,32 @@ export class PcSessionService {
   }
 
   /**
-   * Log Out: `alias` from the hall, `all` from the alias list (and for a password login). When it would end
-   * something in the hall (a waiting table, a queue, a game in play) the player is asked first, and saying no
-   * leaves everything as it is: false then, true once on the way out.
+   * Sign Out PC Account: asked first (signOutEverywhereQuestion, Yes or No), then the `all` log-out, whose answer
+   * sends the browser through the PC account's own sign-out, which signs it out of every PC service and comes back to
+   * the login page. `ask` is the page's own dialog (a site-styled one); No leaves everything as it is: false then.
    */
-  async logout(scope: LogoutScope): Promise<boolean> {
+  async signOutPcAccount(ask: Notifier = this.notifier): Promise<boolean> {
+    const account = this.session_()?.pcAccount?.name ?? '';
+    const sure = await ask.confirm(signOutEverywhereQuestion(account), {
+      title: SIGN_OUT_PC_ACCOUNT,
+      ok: YES,
+      cancel: NO,
+    });
+    return sure && this.logout('all', ask);
+  }
+
+  /**
+   * Log Out: `alias` from the hall, `all` from Sign Out PC Account (and a password login's Log Out). When it would end
+   * something in the hall (a waiting table, a queue, a game in play) the player is asked first, through `ask`, and
+   * saying no leaves everything as it is: false then, true once on the way out.
+   */
+  async logout(scope: LogoutScope, ask: Notifier = this.notifier): Promise<boolean> {
     this.acting();
     let next = '';
     try {
       let answer = await firstValueFrom(this.api.logout(scope));
       if ('ends' in answer) {
-        if (!(await this.notifier.confirm(logOutQuestion(answer.ends), { title: LOG_OUT, ok: LOG_OUT }))) {
+        if (!(await ask.confirm(logOutQuestion(answer.ends), { title: LOG_OUT, ok: LOG_OUT }))) {
           return false;
         }
         answer = await firstValueFrom(this.api.logout(scope, true));

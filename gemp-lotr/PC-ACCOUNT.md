@@ -98,12 +98,18 @@ aliases:
 - each alias with **Enter Gemp**;
 - **Create New Gemp Profile**: asks for a name, creates the account, enters the hall as it;
 - **Link Existing Gemp Account**: asks for an old username and password, and adds that account;
-- **Log Out**.
+- **Return to Login** (the primary of the two by the name): the login page's first screen, the PC account still
+  signed in. Legacy Login is on its left as ever; in PC SSO's place, "Currently logged in as" the account, with
+  **Enter Gemp** (back to this list) and **Sign Out PC Account** under it;
+- **Sign Out PC Account** (secondary): signs the PC account out of every PC service. It asks first, in the site's
+  own dialog, never the browser's: "This will sign <account> out of all PC services, including RedBook and GEMP.
+  Sign out everywhere?" with Yes and No (Ketura, 2026-12-18). Yes is the log-out of everything (below).
 
 The list is paged at 10. There is no limit on aliases.
 
 **The same list** shows whenever someone with a PC account signed in opens the login page,
-and on the profile page (My Account), which also has a link to manage the PC account.
+and on the profile page (My Account), which also has a link to manage the PC account. My Account has Sign Out PC
+Account (asked the same way) and no Return to Login.
 
 **An account a PC account has claimed has no password login** (Ketura, 2026-11-24). From the
 moment it is linked, by its owner or by an admin, the login form answers for it "That account is
@@ -139,10 +145,10 @@ sent again with `sure=1`.
 
 | From | Ends | Lands on |
 |---|---|---|
-| The hall | The alias. The PC account stays signed in | The alias list on the login page |
-| The alias list | Everything, the PC session at Argonauth included | Argonauth's sign-out page, then the login page |
+| The hall's Log Out | The alias. The PC account stays signed in | The alias list on the login page |
+| Sign Out PC Account (the alias list, the login page's first screen, My Account), once Yes is said | Everything: Gemp's session, then the PC session at Argonauth (the browser goes to Argonauth's sign-out, which signs it out of every PC service) | Argonauth's sign-out page, then the login page |
 
-For a password login both simply log out.
+For a password login the list keeps a plain **Log Out**, and both simply log out.
 
 **Registration** in `optional` is Register PC Account, then Create New Gemp Profile. The
 old registration form is gone there. An alias made this way has no Gemp password.

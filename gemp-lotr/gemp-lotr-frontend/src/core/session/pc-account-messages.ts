@@ -15,12 +15,25 @@ export const ENTER_GEMP = 'Enter Gemp';
 export const CREATE_ALIAS = 'Create New Gemp Profile';
 export const LINK_ACCOUNT = 'Link Existing Gemp Account';
 export const LOG_OUT = 'Log Out';
+/** Signs the PC account out everywhere (Gemp, RedBook and the rest), asked first: signOutEverywhereQuestion. */
+export const SIGN_OUT_PC_ACCOUNT = 'Sign Out PC Account';
+/** Back to the login page's first screen, the PC account still signed in (CURRENTLY_LOGGED_IN_AS there). */
+export const RETURN_TO_LOGIN = 'Return to Login';
 export const CONNECT_PC_ACCOUNT = 'Connect PC Account';
 export const MANAGE_PC_ACCOUNT = 'Manage PC Account';
 
 /** The list's first line, before the PC account's name (or a password login's account), in bold. */
 export const SIGNED_IN_AS = 'Signed in as';
 export const LOGGED_IN_AS = 'Logged in as';
+/** The login page's first screen with a PC account signed in: in the PC SSO column, before its name in bold. */
+export const CURRENTLY_LOGGED_IN_AS = 'Currently logged in as';
+
+/** Asked before Sign Out PC Account, with its buttons. */
+export function signOutEverywhereQuestion(account: string): string {
+  return `This will sign ${account} out of all PC services, including RedBook and GEMP. Sign out everywhere?`;
+}
+export const YES = 'Yes';
+export const NO = 'No';
 
 export const ALIASES_HEADING = 'Your Gemp profiles';
 export const NO_ALIASES = 'No Gemp profile yet: create one, or link an account you had.';

@@ -220,6 +220,12 @@ a.gd-button:focus-visible {
 }
 
 /* The two PC buttons, stacked, one width, centred under their heading */
+/* A PC account signed in, on the first screen: who, over Enter Gemp and Sign Out PC Account */
+.gd-login__signed-in {
+  margin: 0 0 0.2em;
+  text-align: center;
+}
+
 .gd-login__sso {
   display: inline-flex;
   flex-direction: column;

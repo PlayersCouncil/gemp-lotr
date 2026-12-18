@@ -329,7 +329,7 @@ const SCENARIOS = [
       await t.texts(NAMES, ['Frodo', 'Underhill', 'Ringbearer']);
       await t.texts(`${ALIAS('Frodo')} [data-action="enter"]`, ['Enter Gemp']);
       await t.texts('.gd-alias-list__actions .gd-button', ['Create New Gemp Profile', 'Link Existing Gemp Account']);
-      await t.text('.gd-alias-list__head [data-action="logout"]', 'Log Out');
+      await t.texts('.gd-alias-list__exits .gd-button', ['Return to Login', 'Sign Out PC Account']);
       await t.text('.gd-alias-list__head .gd-alias-list__who', 'Frodo Baggins');
       await t.absent('.gd-login__form');
       await t.absent('.gd-alias-list__pager');
@@ -417,7 +417,7 @@ const SCENARIOS = [
   },
   {
     name: 'list-layout',
-    note: 'the list on the login page: the sentence centred on the box with Log Out on its line, Create and Link centred, a row opened after the last profile; at 1366 and 390',
+    note: 'the list on the login page: the sentence centred on the box with its two buttons centred under it, Create and Link centred, a row opened after the last profile; at 1366 and 390',
     server: {
       session: 'argonauth-session-aliases.json',
       refuse: { link: [409, 'linked-elsewhere'] },
@@ -432,11 +432,11 @@ const SCENARIOS = [
         await t.page.setViewportSize({ width, height });
         await t.open(`${NG}login`);
         await t.text('.gd-alias-list__signed-in', 'Signed in as Frodo Baggins');
-        const [panel, sentence, logout, create, link] = await Promise.all(
+        const [panel, sentence, exits, create, link] = await Promise.all(
           [
             '.gd-login__box',
             '.gd-alias-list__signed-in',
-            '.gd-alias-list__head [data-action="logout"]',
+            '.gd-alias-list__exits',
             ACTION('create'),
             ACTION('link'),
           ].map(box),
@@ -445,13 +445,11 @@ const SCENARIOS = [
         if (Math.abs(centre(sentence) - centre(list)) > 1.5) {
           throw new Failed(`${width}: the sentence is not centred (${centre(sentence)}, ${centre(list)})`);
         }
-        if (
-          width > 480 &&
-          (Math.abs(centre(sentence) - centre(panel)) > 1.5 ||
-            logout.y > sentence.y + sentence.height ||
-            logout.y + logout.height < sentence.y)
-        ) {
-          throw new Failed(`${width}: the sentence is off the box's centre, or Log Out is not on its line`);
+        if (width > 480 && Math.abs(centre(sentence) - centre(panel)) > 1.5) {
+          throw new Failed(`${width}: the sentence is off the box's centre`);
+        }
+        if (exits.y < sentence.y + sentence.height - 1 || Math.abs(centre(exits) - centre(list)) > 1.5) {
+          throw new Failed(`${width}: Return to Login and Sign Out PC Account are not centred under the sentence`);
         }
         // Side by side, the pair is centred; wrapped, each on its line is
         const lines =
@@ -636,11 +634,48 @@ const SCENARIOS = [
   },
   {
     name: 'logout-all',
-    note: "the alias list's Log Out: everything, to the PC Account's sign-out",
+    note: "the alias list's Sign Out PC Account: asked in the site's dialog; No keeps everything, Yes signs out everywhere, to the PC Account's sign-out",
     server: { session: 'argonauth-session-aliases.json' },
     run: async (t) => {
       await t.open(`${NG}login`);
-      await t.click(ACTION('logout'));
+      await t.click(ACTION('sign-out-pc'));
+      await t.visible('gd-alias-list dialog[data-dialog="confirm"] .gd-notifier__message');
+      await t.text(
+        'gd-alias-list .gd-notifier__message',
+        'This will sign Frodo Baggins out of all PC services, including RedBook and GEMP. Sign out everywhere?',
+      );
+      await t.texts('gd-alias-list .gd-dialog__actions .gd-button', ['Yes', 'No']);
+      await t.click('gd-alias-list .gd-dialog__actions [data-action="cancel"]');
+      await t.absent('gd-alias-list .gd-notifier__message');
+      t.sent([]);
+      await t.click(ACTION('sign-out-pc'));
+      await t.click('gd-alias-list .gd-dialog__actions [data-action="ok"]');
+      await t.arrives(read('argonauth-logout-all.json').next.split('?')[0]);
+      t.sent(['/logout scope=all']);
+    },
+  },
+  {
+    name: 'return-to-login',
+    note: "the list's Return to Login: the first screen, Legacy Login beside who is signed in, Enter Gemp back to the list, and its Sign Out PC Account asked too",
+    server: { session: 'argonauth-session-aliases.json' },
+    run: async (t) => {
+      await t.open(`${NG}login`);
+      await t.click(ACTION('return-to-login'));
+      await t.visible('.gd-login__column[data-column="legacy"] .gd-login__form');
+      await t.text('.gd-login__column[data-column="sso"] .gd-login__signed-in', 'Currently logged in as Frodo Baggins');
+      await t.texts('.gd-login__sso .gd-button', ['Enter Gemp', 'Sign Out PC Account']);
+      await t.absent('[data-action="pc-login"]');
+      await t.absent('gd-alias-list');
+      t.sent([]);
+      await t.click('.gd-login__sso [data-action="enter-gemp"]');
+      await t.texts(NAMES, ['Frodo', 'Underhill', 'Ringbearer']);
+      await t.click(ACTION('return-to-login'));
+      await t.click('.gd-login__sso [data-action="sign-out-pc"]');
+      await t.text(
+        '.gd-login > gd-notifier .gd-notifier__message',
+        'This will sign Frodo Baggins out of all PC services, including RedBook and GEMP. Sign out everywhere?',
+      );
+      await t.click('.gd-login > gd-notifier .gd-dialog__actions [data-action="ok"]');
       await t.arrives(read('argonauth-logout-all.json').next.split('?')[0]);
       t.sent(['/logout scope=all']);
     },

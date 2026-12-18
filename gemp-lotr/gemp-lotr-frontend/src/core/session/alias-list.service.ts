@@ -1,4 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { Notifier } from '../notifier/notifier';
 import { PAGE_QUERY_STRING } from '../platform/page-location';
 import { Alias, canEnter, isAliasName, openedForm } from './pc-account';
 import { INVALID_ALIAS_NAME } from './pc-account-messages';
@@ -22,6 +23,8 @@ export type AliasForm = 'create' | 'link';
 @Injectable()
 export class AliasList {
   private readonly pc = inject(PcSessionService);
+  /** The list's own dialog (a site-styled one, its component's), for what Sign Out PC Account and Log Out ask. */
+  private readonly notifier = inject(Notifier);
   private readonly opened = openedForm(inject(PAGE_QUERY_STRING));
 
   private readonly page_ = signal(0);
@@ -139,11 +142,18 @@ export class AliasList {
     return this.form_() === 'link' ? this.link() : this.create();
   }
 
-  /** Log Out from the list: everything, the PC account's sign-in included. */
+  /** Sign Out PC Account: asked first; Yes signs the PC account out of every PC service. */
+  async signOutPcAccount(): Promise<void> {
+    if (this.busy_()) return;
+    this.aliasError_.set(null);
+    await this.during(() => this.pc.signOutPcAccount(this.notifier));
+  }
+
+  /** A password login's Log Out: its account, there being no PC account. */
   async logout(): Promise<void> {
     if (this.busy_()) return;
     this.aliasError_.set(null);
-    await this.during(() => this.pc.logout('all'));
+    await this.during(() => this.pc.logout('all', this.notifier));
   }
 
   /** Enter Gemp for a password login's one account. */

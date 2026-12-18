@@ -86,20 +86,23 @@
   margin: 0;
 }
 
-/* On the login page the sentence is centred on the box, Log Out at the right end: empty | sentence | Log Out */
+/* The buttons that leave the list: Return to Login, Sign Out PC Account (or a password login's Log Out) */
+.gd-alias-list__exits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+}
+
+/* On the login page the sentence is centred on the box, the buttons on a line under it, centred too */
 :host([data-place='login']) .gd-alias-list__head {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  flex-direction: column;
+  align-items: center;
 }
 
 :host([data-place='login']) .gd-alias-list__signed-in {
-  grid-column: 2;
   text-align: center;
-}
-
-:host([data-place='login']) .gd-alias-list__head > [data-action='logout'] {
-  grid-column: 3;
-  justify-self: end;
 }
 
 /* The row being added: as a profile's row, its form across it */
@@ -124,18 +127,4 @@
 
 :host([data-place='login']) .gd-alias-list__actions {
   justify-content: center;
-}
-
-/* A narrow window: the sentence and Log Out each on a line, centred */
-@media (max-width: 480px) {
-  :host([data-place='login']) .gd-alias-list__head {
-    grid-template-columns: auto;
-    justify-items: center;
-  }
-
-  :host([data-place='login']) .gd-alias-list__signed-in,
-  :host([data-place='login']) .gd-alias-list__head > [data-action='logout'] {
-    grid-column: 1;
-    justify-self: center;
-  }
 }

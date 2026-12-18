@@ -31,6 +31,15 @@
   cursor: default;
 }
 
+/*
+ * A secondary button (data-weight=secondary), beside the primary one: no fill and quieter text, until it is hovered or
+ * focused, when it is a button like the rest
+ */
+.gd-button[data-weight='secondary']:not(:hover, :focus-visible) {
+  background: transparent;
+  color: var(--theme-account-help);
+}
+
 /* An icon from the sprite, drawn by ::before; data-icon picks it */
 .gd-button[data-icon]::before {
   content: '';

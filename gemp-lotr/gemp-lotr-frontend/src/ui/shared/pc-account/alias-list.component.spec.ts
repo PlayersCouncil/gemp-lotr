@@ -6,6 +6,7 @@ import { SessionChannel } from '../../../core/platform/hall-tab.service';
 import { PAGE_QUERY_STRING } from '../../../core/platform/page-location';
 import { PageNavigation } from '../../../core/platform/page-navigation';
 import { provideFakeNotifier, settle } from '../../../testing/fake-notifier';
+import { DialogNotifier } from '../notifier/dialog-notifier';
 import { readServerResponse } from '../../../testing/files';
 import { sessionWithAliases } from '../../../testing/pc-sessions';
 import { AliasListComponent } from './alias-list.component';
@@ -78,7 +79,13 @@ describe('AliasListComponent', () => {
       query<HTMLFormElement>('form.gd-pc-form__form')!.requestSubmit();
       await stable();
     };
-    return { fixture, el, query, all, names, row, enterOf, button, type, submit, stable };
+    /** The list's own dialog (a site-styled one): what is asked, and the answer to it. */
+    const dialog = fixture.debugElement.injector.get(DialogNotifier);
+    const answer = async (ok: boolean) => {
+      dialog.answer(ok);
+      await stable();
+    };
+    return { fixture, el, query, all, names, row, enterOf, button, type, submit, stable, dialog, answer };
   }
 
   it('shows a PC account and its aliases, each with Enter Gemp (DOM contract)', async () => {
@@ -96,16 +103,22 @@ describe('AliasListComponent', () => {
       'playing:playing',
     ]);
     expect(enterOf('Underhill').textContent!.trim()).toBe('Enter Gemp');
-    // Create and Link under the list; Log Out on the first line, after the sentence
+    // Create and Link under the list; the sentence first, then Return to Login and Sign Out PC Account (secondary)
     expect(all('.gd-alias-list__actions .gd-button').map((b) => b.textContent!.trim())).toEqual([
       'Create New Gemp Profile',
       'Link Existing Gemp Account',
     ]);
     const head = query('.gd-alias-list__head')!;
-    expect(Array.from(head.children).map((child) => child.localName)).toEqual(['p', 'button']);
+    expect(Array.from(head.children).map((child) => child.className)).toEqual([
+      'gd-alias-list__signed-in',
+      'gd-alias-list__exits',
+    ]);
     expect(head.querySelector('b.gd-alias-list__who')!.textContent).toBe('Frodo Baggins');
-    expect(head.querySelector('button')!.textContent!.trim()).toBe('Log Out');
-    expect(head.querySelector('button')!.dataset['action']).toBe('logout');
+    const exits = Array.from(head.querySelectorAll<HTMLButtonElement>('.gd-alias-list__exits > button'));
+    expect(exits.map((b) => [b.dataset['action'], b.textContent!.trim(), b.dataset['weight'] ?? null])).toEqual([
+      ['return-to-login', 'Return to Login', null],
+      ['sign-out-pc', 'Sign Out PC Account', 'secondary'],
+    ]);
     expect(query('.gd-alias-list__pager')).toBeNull();
     expect(query('form')).toBeNull();
   });
@@ -309,18 +322,58 @@ describe('AliasListComponent', () => {
     expect(query('form')).toBeNull();
   });
 
-  it('logs out everything', async () => {
+  it('asks before Sign Out PC Account, in its own dialog; No leaves everything as it was', async () => {
     setUp();
-    const { button, stable } = await render(readServerResponse('argonauth-session-aliases.json'));
-    button('logout').click();
+    const { button, stable, dialog, answer } = await render(readServerResponse('argonauth-session-aliases.json'));
+    button('sign-out-pc').click();
     await stable();
-    expect(button('logout').disabled).toBe(true);
+    const asked = dialog.current();
+    expect(asked?.kind).toBe('confirm');
+    expect(asked?.message).toBe(
+      'This will sign Frodo Baggins out of all PC services, including RedBook and GEMP. Sign out everywhere?',
+    );
+    expect(asked?.kind === 'confirm' ? asked.words : null).toEqual({
+      title: 'Sign Out PC Account',
+      ok: 'Yes',
+      cancel: 'No',
+    });
+    expect(button('sign-out-pc').disabled).toBe(true);
+    await answer(false);
+    backend.expectNone((r) => r.url.endsWith('/logout'));
+    expect(button('sign-out-pc').disabled).toBe(false);
+    expect(navigation.visited).toEqual([]);
+  });
+
+  it('signs the PC account out everywhere on Yes: the server, then its sign-out page', async () => {
+    setUp();
+    const { button, stable, answer } = await render(readServerResponse('argonauth-session-aliases.json'));
+    button('sign-out-pc').click();
+    await stable();
+    await answer(true);
+    expect(button('sign-out-pc').disabled).toBe(true);
     const request = expectPost('/logout');
     expect(bodyOf(request)).toBe('scope=all');
     request.flush(readServerResponse('argonauth-logout-all.json'));
     await stable();
     expect(announced).toBe(1);
     expect(navigation.visited[0]).toMatch(/^https:\/\/auth\.lotrtcgpc\.net\/logout/);
+  });
+
+  it('says Return to Login to the page that shows the list', async () => {
+    setUp();
+    const { fixture, button } = await render(readServerResponse('argonauth-session-aliases.json'));
+    let returned = 0;
+    fixture.componentInstance.returnToLogin.subscribe(() => returned++);
+    button('return-to-login').click();
+    expect(returned).toBe(1);
+    backend.expectNone(() => true);
+    expect(navigation.visited).toEqual([]);
+  });
+
+  it('has no Return to Login on My Account, only Sign Out PC Account', async () => {
+    setUp();
+    const { all } = await render(readServerResponse('argonauth-session-aliases.json'), 'account');
+    expect(all('.gd-alias-list__exits > button').map((b) => b.dataset['action'])).toEqual(['sign-out-pc']);
   });
 
   it('shows a password login its one account, with Enter Gemp and Log Out', async () => {
@@ -333,6 +386,7 @@ describe('AliasListComponent', () => {
     expect(names()).toEqual(['Samwise']);
     expect(query('.gd-alias-list__actions')).toBeNull();
     expect(all('.gd-alias-list__head .gd-button').map((b) => b.dataset['action'])).toEqual(['logout']);
+    expect(query('.gd-alias-list__head .gd-button')!.textContent!.trim()).toBe('Log Out');
     enterOf('Samwise').click();
     expect(navigation.visited).toEqual(['/gemp-lotr/ng/account']);
     button('logout').click();
@@ -345,7 +399,8 @@ describe('AliasListComponent', () => {
     async (fixture) => {
       setUp();
       const { el } = await render(readServerResponse(fixture));
-      expect(el.children.length).toBe(0);
+      // Only the list's dialog, closed
+      expect(Array.from(el.children).map((child) => child.localName)).toEqual(['gd-notifier']);
       expect(el.hasAttribute('data-kind')).toBe(false);
     },
   );
