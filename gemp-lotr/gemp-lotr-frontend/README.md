@@ -48,14 +48,11 @@ That build needs `libstdc++`, which `docker/gemp_app.Dockerfile` installs.
 The server reads static files from disk (its file cache lasts only one connection), so a rebuild is served at once,
 without a restart.
 
-## Deploying: the `frontend` Docker service
+## Deploying
 
-The build output is not in git, so after a `git pull` something has to run `ng build`. In the Docker setup that's the
-`frontend` service (`docker/docker-compose.yml`, `docker/frontend-watch.sh`). It checks the frontend sources every 5
-seconds (and the legacy card data files the card images are generated from) and, when they change, builds into `web/.ng-build/` while the old build stays live, then adds the
-new files next to the old ones and replaces `index.html` last, so the page and what it names are always there (the
-previous build's files stay until the next deploy). A build that fails leaves the old one in place (see `docker logs gemp_frontend_1`). So deploying a
-frontend change is just `git pull`, as with the legacy pages.
+The build output is not in git, so after a `git pull` that changes the frontend, build it again: the Maven build does
+(`pom.xml` runs `npm run build` into `web/ng/`), or `npm run build` here on its own. The server reads the folder from
+disk, so the new build is served without a restart.
 
 ## Developing with `ng serve`
 
@@ -150,8 +147,6 @@ not when lotrtcg-card-data publishes. `snapshot.mjs` keeps a snapshot of that bu
   without the network, or from data not yet published. Such a source is asked for its version on each
   `npm run card-data`; `card-data:offline` builds from the snapshot there is.
 - Maven: `pom.xml` runs `npm run lint`, `npm test` and `npm run build`, so the pre-scripts apply.
-- Docker: `docker/frontend-watch.sh` runs `npm run card-data` before its `npx ng build` (which skips npm's
-  pre-scripts). Naming another commit in `snapshot.mjs` starts a build, as any change under `scripts/` does.
 
 `npm run card-images:check` asks the CDN's file list whether every picture the table names is there.
 
@@ -606,7 +601,7 @@ test:parity` repeats it.
 logic (a comparison, a
 condition, a constant, a message) and runs the unit tests of that file; a change no test notices is listed in
 `visual-check/report-mutation/survivors.md`. It works on copies in `visual-check/.local-server/mutation/`, so the
-`frontend` container never rebuilds from a mutated file. `--files <part of a path>` limits it, `--with-parity` adds
+checkout is never changed. `--files <part of a path>` limits it, `--with-parity` adds
 `src/parity`.
 
 ### The visual check

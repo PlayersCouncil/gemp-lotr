@@ -148,7 +148,7 @@ server isn't touched, and a rebuild elsewhere can't change the page during a run
 `--keep` leaves the server up afterwards (`npm run check:local:down` stops it), `--skip-build` reuses the last build, and
 every other option goes to `run.mjs`.
 
-Both this and `check:deploy` below use `gemp-lotr-async/target/web.jar`; set `CHECK_WEB_JAR` to test another server build.
+This uses `gemp-lotr-async/target/web.jar`; set `CHECK_WEB_JAR` to test another server build.
 
 ## Decks saved by the legacy page
 
@@ -162,14 +162,6 @@ shows, what the Angular page shows (deck name, format, every card, stats, notes)
 leave what the server stores exactly as it was, and the legacy page must show it as before. The legacy page showed
 notes one level of escaping deeper than the server stored them; the Angular page shows them as stored. Report:
 `report-legacy-decks/results.json`.
-
-## Deploying a frontend change
-
-`npm run check:deploy` tests what `docker/frontend-watch.sh` promises, on a throwaway copy of the repository with its own
-containers (`local-server/deploy-compose.yml`, port 17102): with the Java server running, a real `git pull` must rebuild
-the app and swap it in. It covers a brand-new container, a frontend change, a pull that changes no frontend file, a pull
-that breaks the build and the one that fixes it, a changed `package-lock.json`, a change to the card definitions and a
-recreated container, and loads the page continuously during each swap to catch any moment players can't.
 
 ## Without a server or a login
 

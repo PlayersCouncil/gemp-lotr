@@ -5,8 +5,7 @@ part of the Maven build: run them by hand after a change (`npm install` here onc
 and writes its report to a `report-*` folder here.
 
 - **`deckbuilder/`**: the deck builder (`/gemp-lotr/ng/deckbuilder/` against `deckBuild.html`): `npm run check`,
-  `check:stubbed`, `check:local`, `check:matrix`, `check:phone`, `check:selftest`, `check:legacy-decks`,
-  `check:deploy`. See [`deckbuilder/README.md`](deckbuilder/README.md).
+  `check:stubbed`, `check:local`, `check:matrix`, `check:phone`, `check:selftest`, `check:legacy-decks`. See [`deckbuilder/README.md`](deckbuilder/README.md).
 - **`game/`**: the game screen (`/gemp-lotr/ng/game` against `game.html`): `npm run check:game`, `check:game:table`,
   `check:game:devices`, `check:game:phone`, `check:game:modern`, `check:game:phones` and more. See
   [`game/README.md`](game/README.md).

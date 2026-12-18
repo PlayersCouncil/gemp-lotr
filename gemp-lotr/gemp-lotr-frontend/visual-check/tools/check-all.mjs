@@ -77,7 +77,6 @@ const PARTS = [
   ...(quick || browser
     ? []
     : [['The modern theme on a phone', reported(npm(VISUAL_CHECK, 'run', 'check:phone'), 'report-phone')]]),
-  ['Deploying with git pull', npm(VISUAL_CHECK, 'run', 'check:deploy')],
   // The hall and the login page against hall-legacy.html and login-legacy.html, without a server (hall/README.md)
   [
     'Hall and login page: every scenario and the old addresses',
