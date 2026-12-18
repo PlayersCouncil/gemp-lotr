@@ -122,9 +122,97 @@ public class ScenarioShelfTest {
         assertEquals("updated from the repository", library.archive().list().get(0).reason());
         assertTrue(library.conflicts().isEmpty());
 
-        //A file that the repository no longer has is not taken away
+        //A file that the repository no longer has, as the server last took it: taken out here too, into the archive
         assertTrue(new File(shipped, "tutorials/one.hjson").delete());
+        assertNull(library.get("one"));
+        assertFalse(new File(pub, "tutorials/one.hjson").exists());
+        assertEquals("removed from the repository", library.archive().list().get(0).reason());
+        assertEquals("tutorials/one.hjson", library.archive().list().get(0).path());
+        assertFalse(manifest().contains("tutorials/one.hjson"));
+        assertTrue(library.conflicts().isEmpty());
+    }
+
+    /** What the public folder says the repository last had (public/.shipped.json), as text. */
+    private String manifest() throws Exception {
+        File file = new File(pub, ".shipped.json");
+        return file.isFile() ? read(pub, ".shipped.json") : "";
+    }
+
+    private ScenarioLibrary restarted() {
+        library = new ScenarioLibrary(shipped, data, ScenarioTesting.library(), ScenarioShelfTest::format, null, 0, () -> now);
+        shelf = new ScenarioShelf(library, ScenarioTesting.library(), () -> now);
+        return library;
+    }
+
+    @Test
+    public void ARemovedFileChangedOnTheServerIsLeftAndListedToSettle() throws Exception {
+        write(shipped, "puzzles/one.hjson", working("one", "One"));
+        write(shipped, "puzzles/two.hjson", working("two", "Two"));
+        library.getAll();
+        //Changed here (an admin's edit, an approved submission in its place), then gone from the repository
+        write(pub, "puzzles/one.hjson", working("one", "One, ours"));
+        write(pub, "puzzles/two.hjson", working("two", "Two, ours"));
+        assertTrue(new File(shipped, "puzzles/one.hjson").delete());
+        assertTrue(new File(shipped, "puzzles/two.hjson").delete());
+        assertEquals(List.of(new ScenarioLibrary.Conflict("puzzles/one.hjson", "removed"), new ScenarioLibrary.Conflict("puzzles/two.hjson", "removed")),
+                library.conflicts());
+        assertEquals("One, ours", library.get("one").def().title);
+        assertTrue("Kept in the manifest until it is settled", manifest().contains("puzzles/one.hjson"));
+        assertEquals("Still there after a restart", 2, restarted().conflicts().size());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> shown = (List<Map<String, Object>>) shelf.adminState(10).get("conflicts");
+        assertEquals("removed", shown.get(0).get("kind"));
+
+        //Kept as the server's own: no longer the repository's business
+        shelf.settle("puzzles/one.hjson", false, "admin");
+        assertEquals("One, ours", library.get("one").def().title);
+        assertFalse(manifest().contains("puzzles/one.hjson"));
+        //Removed as the repository has: archived first
+        shelf.settle("puzzles/two.hjson", true, "admin");
+        assertNull(library.get("two"));
+        assertFalse(new File(pub, "puzzles/two.hjson").exists());
+        assertEquals("removed, as the repository has", library.archive().list().get(0).reason());
+        assertFalse(manifest().contains("puzzles/two.hjson"));
+        assertTrue(library.conflicts().isEmpty());
+        assertTrue(restarted().conflicts().isEmpty());
         assertNotNull(library.get("one"));
+    }
+
+    @Test
+    public void ARemovedFileAlreadyGoneHereIsForgotten() throws Exception {
+        write(shipped, "puzzles/one.hjson", working("one", "One"));
+        library.getAll();
+        assertTrue(new File(pub, "puzzles/one.hjson").delete());
+        assertTrue(new File(shipped, "puzzles/one.hjson").delete());
+        library.getAll();
+        assertTrue(library.conflicts().isEmpty());
+        assertFalse(manifest().contains("puzzles/one.hjson"));
+        assertTrue("Nothing to archive", library.archive().list().isEmpty());
+    }
+
+    @Test
+    public void ACampaignAndItsScenariosLeaveWithTheRepository() throws Exception {
+        write(shipped, "puzzles/one.hjson", working("one", "One"));
+        write(shipped, "puzzles/two.hjson", working("two", "Two"));
+        write(shipped, "puzzles/three.hjson", working("three", "Three"));
+        write(shipped, "campaigns/set.hjson", "{\n\tid: set\n\ttitle: Set\n\tscenarios: [\n\t\tone\n\t\ttwo\n\t\tthree\n\t]\n}");
+        assertEquals("two", ((Map<?, ?>) library.campaignInfo("one", "anybody", false).get("next")).get("id"));
+
+        //The middle one goes: the campaign still names it, and the list and the next one offered pass over it
+        assertTrue(new File(shipped, "puzzles/two.hjson").delete());
+        assertNull(library.get("two"));
+        assertEquals(List.of("one", "three"), library.getAvailableTo("anybody", false).stream().map(ScenarioLibrary.Entry::id).toList());
+        assertEquals("three", ((Map<?, ?>) library.campaignInfo("one", "anybody", false).get("next")).get("id"));
+        assertEquals(3, library.campaignInfo("three", "anybody", false).get("position"));
+        assertNull(library.campaignInfo("three", "anybody", false).get("next"));
+
+        //The campaign file goes: archived, and its scenarios are in none
+        assertTrue(new File(shipped, "campaigns/set.hjson").delete());
+        assertNull(library.campaignOf("one"));
+        assertFalse(new File(pub, "campaigns/set.hjson").exists());
+        assertTrue(library.archive().list().stream().anyMatch(record -> "campaigns/set.hjson".equals(record.path())
+                && "removed from the repository".equals(record.reason())));
+        assertTrue(library.conflicts().isEmpty());
     }
 
     @Test

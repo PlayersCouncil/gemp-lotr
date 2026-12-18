@@ -47,7 +47,9 @@ import java.util.stream.Stream;
  * new in the repository is put there, and one the repository has changed is put there in place of the old, as long
  * as the server's copy is still the one the repository last had.  A public scenario that was changed on the server
  * (a submission approved in its place, say) is never overwritten by the repository: where both have changed it, the
- * difference is listed for an admin to settle (conflicts), and one that was deleted on the server stays deleted.
+ * difference is listed for an admin to settle (conflicts), and one that was deleted on the server stays deleted.  A
+ * file the repository no longer has is taken out of public/ too (archived first), as long as the server's copy is
+ * still the one the repository last had; one changed on the server since is listed to settle instead.
  * What the repository last had is kept in public/.shipped.json.  Without a data folder (a developer's checkout, the
  * tests) the shipped folder is read as the public one.
  *
@@ -176,7 +178,10 @@ public class ScenarioLibrary implements Cached {
      * @param path The file's path, within the public folder.
      * @param kind "changed": both changed it since the server last took the repository's.  "deleted": it was deleted
      *             here, and the repository has changed it since.  "different": the server had its own file there
-     *             before it kept track, and it is not the repository's.
+     *             before it kept track, and it is not the repository's.  "removed": the repository no longer has it,
+     *             and the server's has been changed since the server last took the repository's (an approved
+     *             submission in its place, an admin's edit).  Settling a removed one either removes it here as well
+     *             (archived first) or keeps it as the server's own, no longer the repository's.
      */
     public record Conflict(String path, String kind) { }
 
@@ -694,7 +699,9 @@ public class ScenarioLibrary implements Cached {
     /**
      * Settles a difference between the public folder and the repository.
      * @param takeRepository True to take the repository's file (what the server has is archived); false to keep the
-     *                       server's (or its having deleted it), until the repository changes it again.
+     *                       server's (or its having deleted it), until the repository changes it again.  For a file
+     *                       the repository no longer has ("removed"): true removes it here as well (archived first),
+     *                       false keeps it as the server's own, which the repository no longer has any say in.
      */
     public void settle(String path, boolean takeRepository, String by) throws IOException {
         state();
@@ -712,6 +719,23 @@ public class ScenarioLibrary implements Cached {
         File shipped = new File(_shippedFolder, path.replace('/', File.separatorChar));
         File ours = new File(_canonicalFolder, path.replace('/', File.separatorChar));
         Map<String, String> manifest = readManifest();
+        if (conflict.kind().equals("removed")) {
+            //The repository's way: gone here too (archived first).  The server's: kept, as its own.  Either way the
+            // repository has nothing more to say about it.
+            if (takeRepository && ours.isFile()) {
+                Entry entry = known(path);
+                archiveFile(ours, null, path, entry == null ? null : entry.id(), entry == null || entry.def() == null ? null : entry.def().title,
+                        "removed, as the repository has", by, metaOf(null).get(path));
+                Files.delete(ours.toPath());
+                prune(null, ours);
+                putMeta(null, path, null);
+            }
+            manifest.remove(path);
+            writeManifest(manifest);
+            _synced = null;
+            changed(ours);
+            return null;
+        }
         if (takeRepository) {
             if (ours.isFile()) {
                 Entry entry = at(null, path);
@@ -726,6 +750,14 @@ public class ScenarioLibrary implements Cached {
         _synced = null;
         changed(ours);
         return ours.isFile() ? ours : null;
+    }
+
+    /** A public file as it was last read (without reading the folders again: this is for while they are read). */
+    private Entry known(String path) {
+        for (Entry entry : _state.entries())
+            if (entry.owner() == null && entry.path().equals(path))
+                return entry;
+        return null;
     }
 
     /** "path size time;" for each scenario file of a folder: what has to be the same for nothing to have changed. */
@@ -840,6 +872,33 @@ public class ScenarioLibrary implements Cached {
                     changed = true;
                 } else {
                     conflicts.add(new Conflict(relative, "changed"));
+                }
+            }
+            //What the repository had and no longer has
+            Set<String> inRepository = new HashSet<>();
+            for (Path path : shipped)
+                inRepository.add(_shippedFolder.toPath().relativize(path).toString().replace(File.separatorChar, '/'));
+            for (String relative : new ArrayList<>(manifest.keySet())) {
+                if (inRepository.contains(relative))
+                    continue;
+                File ours = new File(_canonicalFolder, relative.replace('/', File.separatorChar));
+                if (!ours.isFile()) {
+                    //(gone here already)
+                    manifest.remove(relative);
+                    changed = true;
+                } else if (hash(ours).equals(manifest.get(relative))) {
+                    Entry entry = known(relative);
+                    archiveFile(ours, null, relative, entry == null ? null : entry.id(), entry == null || entry.def() == null ? null : entry.def().title,
+                            "removed from the repository", null, metaOf(null).get(relative));
+                    Files.delete(ours.toPath());
+                    prune(null, ours);
+                    putMeta(null, relative, null);
+                    manifest.remove(relative);
+                    changed = true;
+                    LOG.info("Scenario " + relative + " is no longer in the repository, and has been taken out of the public ones (it is in the archive)");
+                } else {
+                    //(the manifest keeps it until it is settled, so that the difference is still known after a restart)
+                    conflicts.add(new Conflict(relative, "removed"));
                 }
             }
             if (changed)
