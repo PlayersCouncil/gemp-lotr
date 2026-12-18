@@ -7,16 +7,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A campaign: scenarios meant to be played one after another ("Learn to Play").  A campaign file is HJSON, kept in a
- * campaigns/ folder beside the scenarios it lists:
+ * A campaign: scenarios meant to be played one after another ("Decipher Puzzles").  A campaign file is HJSON, kept in
+ * a campaigns/ folder beside the scenarios it lists:
  *
  *     {
- *         id: basics
- *         title: Learn to Play
+ *         id: decipher
+ *         title: Decipher Puzzles
  *         order: 10
  *         scenarios: [
- *             basics-01-into-the-wild
- *             basics-02-shadow-phase
+ *             decipher-01-like-this-would-happen
+ *             decipher-03-like-this-would-happen-2b
  *         ]
  *     }
  *

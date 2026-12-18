@@ -33,13 +33,12 @@ public class ScenarioCanonTest {
     @Parameterized.Parameters(name = "{0}")
     public static Collection<Object[]> scenarios() throws IOException {
         List<Object[]> result = new ArrayList<>();
-        //The ones kept with the tests as fixtures.  (Not the scenarios that ship with the game: they are changing too
-        // much to hold the build to yet.  The server plays each through as it reads it, and says what fails.)
+        //The ones kept with the tests as fixtures
         List<File> roots = new ArrayList<>(List.of(new File("src/test/resources/scenarios")));
-        //The sandboxes that ship are held to it, though: they have no script to change, only a board to lay out
+        //And the scenarios that ship with the game: the sandboxes, which have no script, only a board to lay out
         roots.add(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes"));
-        //So are the puzzles that ship: each is a finished thing with its solutions written down, and a change to a card
-        // or a rule that breaks one should fail the build rather than be found by a player
+        //and the puzzles: each is a finished thing with its solutions written down, and a change to a card or a rule
+        // that breaks one should fail the build rather than be found by a player
         roots.add(new File("../gemp-lotr-cards/src/main/resources/scenarios/puzzles"));
         //(named apart from the fixtures, some of which are earlier copies of the same puzzles under the same names)
         List<File> shipped = List.copyOf(roots.subList(1, roots.size()));

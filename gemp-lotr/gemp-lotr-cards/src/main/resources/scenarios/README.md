@@ -1,16 +1,19 @@
 # Scenarios
 
 Scripted games: tutorials, puzzles and sandboxes. One `.hjson` file per scenario, in whatever subfolders are
-convenient; campaign files (ordered lists of scenarios) go in `campaigns/`.
+convenient; campaign files (ordered lists of scenarios) go in `campaigns/`. What ships here is Decipher's puzzles
+(`puzzles/`, in the campaign `campaigns/decipher.hjson`) and the sandbox (`sandboxes/`); there are no tutorials
+among them.
 
-Every puzzle and sandbox in this folder is played through headless by `ScenarioCanonTest` as part of the ordinary
-test run, so one that has fallen out of step with the cards or the rules fails the build. Tutorials are not held to
-it: the server plays each through as it reads it, and Play > Scenarios says what fails.
+Every scenario in this folder is played through headless by `ScenarioCanonTest` as part of the ordinary test run, so
+one that has fallen out of step with the cards or the rules fails the build.
 
 The file format is described at the top of `ScenarioParser` (gemp-lotr-server, package `com.gempukku.lotro.scenario`).
-The fullest worked example is `tutorials/basics-01-into-the-wild.hjson` here: three turns, a choice of two ways
-through its last one, and a `note` on everything that is not obvious. A short one is
-`gemp-lotr-server/src/test/resources/scenarios/into-the-wild-opening.hjson`.
+The fullest worked example of a tutorial is the test fixture
+`gemp-lotr-server/src/test/resources/scenarios/tutorials/basics-01-companions-skirmishes.hjson`: three turns, a
+choice of two ways through its last one, and a `note` on everything that is not obvious. A short one is
+`gemp-lotr-server/src/test/resources/scenarios/into-the-wild-opening.hjson`. For a puzzle (slots, solutions, a
+scripted opponent), see `puzzles/` here, `06-finding-the-path.hjson` especially.
 
 Scenarios can be written and changed in the game itself: Play > Scenarios, then Edit (admins). What that saves is
 the scenario written out afresh (`ScenarioWriter`), so anything said in a comment is lost; say it in a `note`
