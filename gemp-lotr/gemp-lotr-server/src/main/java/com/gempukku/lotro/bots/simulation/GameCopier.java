@@ -76,9 +76,15 @@ public final class GameCopier {
     private final List<Class<?>> uninitialised = new ArrayList<>();
 
     public GameCopier(LotroCardBlueprintLibrary library, Object... sharedRoots) {
-        List<Class<?>> classes = new ArrayList<>();
+        // The engine's classes: those in the jars of the two anchors that are the engine's by name. By name, because
+        // the server runs from one jar that holds everything (web.jar), and there "beside the library" is every class
+        // of the server and of every library it uses: walking their statics walks the hall, the database's caches and
+        // every open connection (2026-12-16: it ran a server out of heap the first time a council was seated).
+        Set<Class<?>> classes = new LinkedHashSet<>();
         for (Class<?> anchor : List.of(LotroCardBlueprintLibrary.class, com.gempukku.lotro.common.Phase.class))
-            classes.addAll(classesBesides(anchor));
+            for (Class<?> beside : classesBesides(anchor))
+                if (isEngine(beside.getName()))
+                    classes.add(beside);
         uninitialised.addAll(classes);
         frozenLock.writeLock().lock();
         try {
@@ -94,6 +100,38 @@ public final class GameCopier {
     /** How many objects are shared; for the curious. */
     public int sharedCount() {
         return frozen.size();
+    }
+
+    /** Whether {@code o} is one of the objects every game shares: a copy points at it, and does not copy it. */
+    public boolean shares(Object o) {
+        frozenLock.readLock().lock();
+        try {
+            return frozen.contains(o);
+        } finally {
+            frozenLock.readLock().unlock();
+        }
+    }
+
+    /**
+     * The packages of the engine: the common and logic modules, which are everything a game is made of. Two of
+     * them, com.gempukku.lotro.game and com.gempukku.lotro.packs, the server module adds classes to (and
+     * game.formats is all its own: the formats, which every game shares); those are taken for the engine's too,
+     * so they may hold nothing in a static field but constants (GameCopierTest holds them to that).
+     */
+    private static final List<String> ENGINE_PACKAGES = List.of("com.gempukku.lotro.logic.", "com.gempukku.lotro.cards.",
+            "com.gempukku.lotro.filters.", "com.gempukku.lotro.communication.", "com.gempukku.lotro.common.",
+            "com.gempukku.lotro.game.", "com.gempukku.lotro.packs.", "com.gempukku.util.", "com.gempukku.polling.");
+
+    /**
+     * Whether a class of that name is the engine's: its statics are walked for what every game shares, and an
+     * object of it met on such a walk is looked into. Any other class of this code base is the server's (the
+     * hall, the database, the bots): an object of one is shared whole if it is met, and the walk stops there.
+     */
+    public static boolean isEngine(String className) {
+        for (String engine : ENGINE_PACKAGES)
+            if (className.startsWith(engine))
+                return true;
+        return false;
     }
 
     /** Engine classes whose statics are still to be walked, once something initialises them. */
@@ -127,7 +165,7 @@ public final class GameCopier {
         }
     }
 
-    private static List<Class<?>> classesBesides(Class<?> anchor) {
+    static List<Class<?>> classesBesides(Class<?> anchor) {
         List<Class<?>> out = new ArrayList<>();
         try {
             URI location = anchor.getProtectionDomain().getCodeSource().getLocation().toURI();
@@ -558,10 +596,15 @@ public final class GameCopier {
                 || c == Object.class;
     }
 
-    /** Non-JDK classes that are not looked into while walking what is shared (and are shared if met). */
+    /**
+     * Non-JDK classes that are not looked into while walking what is shared (and are shared if met): loggers, and
+     * whatever of the server's the engine holds on to (somebody's callback, say), since behind any one of the
+     * server's objects is the whole server.
+     */
     private static boolean isOpaque(Class<?> c) {
         String n = c.getName();
-        return n.startsWith("org.apache.logging.") || n.startsWith("org.slf4j.");
+        return n.startsWith("org.apache.logging.") || n.startsWith("org.slf4j.")
+                || n.startsWith("com.gempukku.") && !isEngine(n);
     }
 
     /** JDK classes copied field by field: no hashing inside, no native state. Their inner nodes too. */

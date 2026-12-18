@@ -55,7 +55,10 @@ public class LotroCardBlueprintLibrary {
     private final File _setDefsPath;
     private final File _raritiesFolder;
 
-    private final Set<Runnable> refreshCallbacks = new HashSet<>();
+    // Whoever asked to hear when the cards are read again: the server's own services, not part of the library.
+    // transient so that a walk of what the library holds (the bots' GameCopier, which leaves the transient fields of
+    // this code's classes alone) does not go on through them into the whole server.
+    private final transient Set<Runnable> refreshCallbacks = new HashSet<>();
 
     public LotroCardBlueprintLibrary() {
         this(AppConfig.getCardsPath(), AppConfig.getMappingsPath(), AppConfig.getSetDefinitionsPath(), AppConfig.getResourceFile("rarities"));

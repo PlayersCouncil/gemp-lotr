@@ -760,6 +760,20 @@ models by the profiles they had there (`BotProfile.on`), so every bot is always 
 | `~Goblin-bot` | shipped | yes | yes | thinks in no phase; only checks, in the regroup phase, whether a second move is free (`skip=<every phase>&run=price`) |
 | `~Uruk-bot` | shipped | yes | yes | every decision of both its sides; `sites=1` |
 
+**On a server a council ran it out of heap (16 December), and it was the copier.** A `GameCopier` finds what every
+game shares by walking from the card library, the formats and the static fields of the engine's classes. On a
+server the library also held its refresh callbacks, which are the server's services (the collections manager, the
+patch notes, the model directory), and the walk went through them into everything they hold; and "the engine's
+classes" were found as the classes in the engine's jar, which on a server is the one jar that holds everything.
+Ketura's local server died in `GameCopier.<init>` six seconds into seating Uruk, every time. A probe with one
+service that had asked for reloads and held 20,000 cached collections: 8.2 million objects taken for shared
+before, 176,491 after, the same from one jar as from separate ones, and the classes looked over on every copy down
+from 33,328 to about 1,000 in the one jar. Now the callbacks are transient in the library, the engine's classes are
+told by package (`GameCopier.isEngine`), and a walk does not look into an object of the server's. `GameCopierTest`
+holds all three, and fails with them taken out. Play is the same game for game (Uruk 61 to 3, without sp-m12 58 to
+6, and 61 to 3 run from one jar). The server prints how many objects its copies share when the first council is
+seated; a number far from the harness's says something of the server's is being walked again.
+
 In the harness `server@~Uruk-bot` is the bot a server seats, with sp-m12 if the machine has it, and
 `server@~Uruk-bot?models=none` the one a server without it seats. Each reproduces the trial game for game
 (Fellowship block, seed 1, against Snaga): Goblin 111 to 17 as plain sp-m12 did, Uruk 61 to 3 as Uruk3 did, and

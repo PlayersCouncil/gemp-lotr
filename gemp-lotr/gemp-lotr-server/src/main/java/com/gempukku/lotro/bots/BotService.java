@@ -318,7 +318,13 @@ public class BotService {
                 writeTranscriptTo(Path.of(transcript));
             System.out.println("Bots sit as a council: judge " + judgeFile.toAbsolutePath() + ", usual cards "
                     + (Files.isRegularFile(cardsFile) ? cardsFile.toAbsolutePath() : "none"));
-            council = new Council(CouncilJudge.load(judgeFile), new GameCopier(library, formatLibrary), belief);
+            long began = System.nanoTime();
+            GameCopier copier = new GameCopier(library, formatLibrary);
+            // worth a line in the log: it is the cards and the engine and should be the same on every start; a count
+            // that is far larger says the walk has gone into something of the server's (GameCopier.isEngine)
+            System.out.println("Bots' copies of a game share " + copier.sharedCount() + " objects with it, found in "
+                    + (System.nanoTime() - began) / 1_000_000 + " ms");
+            council = new Council(CouncilJudge.load(judgeFile), copier, belief);
         }
         return council;
     }
