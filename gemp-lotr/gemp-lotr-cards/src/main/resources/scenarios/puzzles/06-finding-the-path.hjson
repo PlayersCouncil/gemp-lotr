@@ -1,0 +1,493 @@
+{
+	id: decipher-06-finding-the-path
+	version: 1
+	kind: puzzle
+	title: Finding the Path
+	summary: Frodo stands alone at Helm's Gate. Name the three cards in your support area and the four cards in your draw deck that let him limp into Hornburg Armory this turn and live through it.
+	author: Decipher (Playmat Puzzle, 23 June 2003)
+	note: Transcribed from the Wayback Machine capture; the published key is the solution 'published', with 'any-bilbo', 'dagger-strike' and 'bounder' for the variants it describes.  The task is judged at the end of this turn: the fellowship has to move to Hornburg Armory and Frodo has to be alive when the turn ends.  Not given by the article and filled in here: your hand's Shadow cards are Goblin Marksman, Goblin Sneak and Goblin Scimitar; the two Shadow cards on top of your draw deck are Goblin Patrol Troop and Goblin Warrior; sites 1 to 4 and 7 to 9 are The Two Towers sites.  The support-area slot takes only cards that play to the support area.  Gemp's Rule of Four applies: the published line takes exactly four cards into hand, so the second Proudfoot cannot also take Pippin.
+	format: scenario
+	human: freeps
+	opponent: {
+		fallback: eager
+		leftovers: ringBearer
+		orders: [
+			{
+				note: The Goblin Runner first: its (2) pays for more, and it is the Moria Orc the Cave Troll needs to spot.
+				when: opponent, action, phase(shadow)
+				answer: play(runner)
+			}
+			{
+				note: The Cave Troll whenever the pool can pay for it: Power According to His Stature cannot kill it, and only a Frodo of strength 8 or more is not overwhelmed by it.
+				when: opponent, action, phase(shadow)
+				answer: play(troll)
+			}
+			{
+				note: Against a hand holding Power According to His Stature, Moria Scouts (vitality 2) before Backstabbers (vitality 1).
+				when: {
+					terms: opponent, action, phase(shadow)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: title(Power According to His Stature)
+						}
+					]
+				}
+				answer: play(scout1)
+			}
+			{
+				note: Against a hand holding Power According to His Stature, Moria Scouts (vitality 2) before Backstabbers (vitality 1).
+				when: {
+					terms: opponent, action, phase(shadow)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: title(Power According to His Stature)
+						}
+					]
+				}
+				answer: play(scout2)
+			}
+			{
+				note: Against a hand holding Power According to His Stature, Moria Scouts (vitality 2) before Backstabbers (vitality 1).
+				when: {
+					terms: opponent, action, phase(shadow)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: title(Power According to His Stature)
+						}
+					]
+				}
+				answer: play(scout3)
+			}
+			{
+				note: An Armory saves a Backstabber (damage +2) from the last wound-all event in Frodo's hand, never from one with another to follow.
+				when: {
+					terms: opponent, action, text(Wound Goblin Backstabber)
+					require: [
+						{
+							type: not
+							requires: {
+								type: hasCardInHand
+								player: freeps
+								filter: title(Power According to His Stature)
+							}
+						}
+					]
+				}
+				answer: use(armory1)
+			}
+			{
+				note: An Armory saves a Backstabber (damage +2) from the last wound-all event in Frodo's hand, never from one with another to follow.
+				when: {
+					terms: opponent, action, text(Wound Goblin Backstabber)
+					require: [
+						{
+							type: not
+							requires: {
+								type: hasCardInHand
+								player: freeps
+								filter: title(Power According to His Stature)
+							}
+						}
+					]
+				}
+				answer: use(armory2)
+			}
+			{
+				note: An Armory saves a Moria Scout from the last wound-all event once every Scout is wounded (so the wound would kill it).
+				when: {
+					terms: opponent, action, text(Wound Moria Scout)
+					require: [
+						{
+							type: not
+							requires: {
+								type: hasCardInHand
+								player: freeps
+								filter: title(Power According to His Stature)
+							}
+						}
+						{
+							type: cantSpot
+							filter: title(Moria Scout), unwounded
+						}
+					]
+				}
+				answer: use(armory1)
+			}
+			{
+				note: An Armory saves a Moria Scout from the last wound-all event once every Scout is wounded (so the wound would kill it).
+				when: {
+					terms: opponent, action, text(Wound Moria Scout)
+					require: [
+						{
+							type: not
+							requires: {
+								type: hasCardInHand
+								player: freeps
+								filter: title(Power According to His Stature)
+							}
+						}
+						{
+							type: cantSpot
+							filter: title(Moria Scout), unwounded
+						}
+					]
+				}
+				answer: use(armory2)
+			}
+			{
+				note: The Runner is saved only when no Backstabber is left to save.
+				when: {
+					terms: opponent, action, text(Wound Goblin Runner)
+					require: [
+						{
+							type: not
+							requires: {
+								type: hasCardInHand
+								player: freeps
+								filter: title(Power According to His Stature)
+							}
+						}
+						{
+							type: cantSpot
+							filter: title(Goblin Backstabber)
+						}
+					]
+				}
+				answer: use(armory1)
+			}
+			{
+				note: The Runner is saved only when no Backstabber is left to save.
+				when: {
+					terms: opponent, action, text(Wound Goblin Runner)
+					require: [
+						{
+							type: not
+							requires: {
+								type: hasCardInHand
+								player: freeps
+								filter: title(Power According to His Stature)
+							}
+						}
+						{
+							type: cantSpot
+							filter: title(Goblin Backstabber)
+						}
+					]
+				}
+				answer: use(armory2)
+			}
+			{
+				note: Otherwise the Armories are held.
+				when: opponent, action, offers(armory1)
+				answer: pass
+			}
+			{
+				note: Otherwise the Armories are held.
+				when: opponent, action, offers(armory2)
+				answer: pass
+			}
+		]
+	}
+	coverage: guided
+	options: {
+		autoPass: true
+		opponentDelayMs: 0
+		openPiles: opp.hand, self.deck
+	}
+	cards: {
+		freeps: {
+			frodo: 2_102
+			ring: 1_1
+			sword: 1_299
+			bounderDead: 1_286
+			pahsDiscard1: 1_308
+			pahsDiscard2: 1_308
+			deckShadow1: 1_177
+			deckShadow2: 1_185
+			pippin: 4_314
+			handShadow1: 1_176
+			handShadow2: 1_181
+			handShadow3: 1_180
+		}
+		shadow: {
+			oppFrodo: 2_102
+			armory1: 1_173
+			armory2: 1_173
+			runner: 1_178
+			stabber1: 1_174
+			stabber2: 1_174
+			stabber3: 1_174
+			scout1: 1_191
+			scout2: 1_191
+			scout3: 1_191
+			troll: 1_165
+		}
+	}
+	ringBearer: {
+		freeps: frodo
+		shadow: oppFrodo
+	}
+	ring: {
+		freeps: ring
+	}
+	sites: {
+		freeps: 4_326, 4_330, 4_339, 4_343, 4_349, 4_354, 4_355, 4_358, 5_120
+		shadow: 4_326, 4_330, 4_339, 4_343, 4_349, 4_354, 4_355, 4_358, 5_120
+	}
+	rules: {
+		oneSided: true
+		forbid: shuffle
+	}
+	pool: set:1-5
+	slots: {
+		card1: {
+			zone: support
+			filter: side:FREE_PEOPLE cardtype:CONDITION,POSSESSION twilight:2 twilightcompare:EQUALS itemclass:SUPPORT_AREA
+			label: a 2-twilight-cost condition or possession
+		}
+		card2: {
+			zone: support
+			filter: culture:SHIRE cardtype:ALLY
+			label: a Shire ally
+		}
+		card3: {
+			zone: support
+			filter: culture:SHIRE cardtype:ALLY
+			label: a Shire ally
+		}
+		card4: {
+			zone: deck
+			position: 3
+			filter: side:FREE_PEOPLE keyword:TALE
+			label: a tale
+		}
+		card5: {
+			zone: deck
+			position: 4
+			filter: side:FREE_PEOPLE keyword:TALE
+			label: a tale
+		}
+		card6: {
+			zone: deck
+			position: 5
+			filter: side:FREE_PEOPLE cardtype:EVENT twilight:0 twilightcompare:EQUALS
+			label: a 0-twilight-cost Free Peoples event
+		}
+		card7: {
+			zone: deck
+			position: 6
+			filter: culture:SHIRE cardtype:EVENT twilight:0 twilightcompare:EQUALS
+			label: a 0-twilight-cost Shire event
+		}
+	}
+	setup: {
+		startAt: {
+			phase: fellowship
+			site: 5
+			opponentSite: 6
+		}
+		freeps: {
+			hand: handShadow1, handShadow2, handShadow3
+			deck: deckShadow1, deckShadow2, pippin
+			discard: pahsDiscard1, pahsDiscard2
+			deadPile: bounderDead
+		}
+		shadow: {
+			support: armory1, armory2
+			hand: runner, stabber1, stabber2, stabber3, scout1, scout2, scout3, troll
+		}
+		attach: {
+			sword: frodo
+		}
+	}
+	outcome: {
+		judge: {
+			at: endOfTurn
+			win: {
+				type: canSpot
+				filter: alias(frodo)
+			}
+		}
+		lose: {
+			type: cantSpot
+			filter: alias(frodo)
+		}
+		winMessages: Frodo limps into Hornburg Armory and lives to see your Shadow turn.
+		loseMessages: Frodo fell on the road to the Hornburg.
+	}
+	opening: [
+		{
+			header: Finding the Path
+			text: "*A Decipher Playmat Puzzle, first published June 23, 2003 (author not credited).* [Read the original on the Wayback Machine](https://web.archive.org/web/20030802040203/http://lotrtcg.decipher.com:80/contests/findingthepath/findingthepath.php).\n\nThe Shadow side for both players has been devastating. Both of you are down to just Frodo, having lost all other companions by site 5. If you can manage to limp into site 6, you can pull off a Shadow win: your opponent is already there, with 8 dead companions."
+		}
+		{
+			text: "For this one, you can see your opponent's hand and even the contents of your own draw deck. What's the challenge, then? You only know some information about seven of your cards: three in your support area and four in your draw deck."
+		}
+		{
+			text: "It is the start of your Fellowship phase at site 5.\n\n**Choose the seven missing cards, then move to site 6 and keep Frodo alive to the end of the turn.**\n\nYour hand is all Shadow cards, and unusable. You may not shuffle your draw deck."
+		}
+	]
+	steps: [
+	]
+	solutions: [
+		{
+			name: published
+			note: Master Proudfoot takes There and Back Again; each tale played draws a card through the Red Book (Consorting with Wizards, then the first Power According to His Stature); Proudfoot again takes the second; Bilbo discards the Red Book and Consorting with Wizards to discard both Goblin Armories. The pool is 8, so the Cave Troll cannot be paid for: seven Orcs come, and the two Powers kill them all.
+			picks: {
+				card1: 2_113
+				card2: 2_96
+				card3: 1_301
+				card4: 1_317
+				card5: 2_97
+				card6: 1_308
+				card7: 1_308
+			}
+			answers: [
+				use(card3)
+				pass
+				play(card4)
+				use(card1)
+				play(card5)
+				use(card1)
+				use(card3)
+				pass
+				use(card2)
+				choose(card1)
+				choose(armory1)
+				use(card2)
+				choose(card5)
+				use(card4)
+				pass
+				choose(frodo)
+				play(card6)
+				play(card7)
+			]
+		}
+		{
+			name: any-bilbo
+			note: Any Bilbo will do, says the key: Bilbo, Retired Adventurer cannot discard the Armories, so There and Back Again carries Frodo. The Armories keep two Moria Scouts alive through the second Power; their 12 does not overwhelm Frodo's 8, and he takes one wound.
+			picks: {
+				card1: 2_113
+				card2: 1_284
+				card3: 1_301
+				card4: 1_317
+				card5: 2_97
+				card6: 1_308
+				card7: 1_308
+			}
+			answers: [
+				use(card3)
+				pass
+				play(card4)
+				use(card1)
+				play(card5)
+				use(card1)
+				use(card3)
+				pass
+				pass
+				use(card4)
+				pass
+				choose(frodo)
+				play(card6)
+				play(card7)
+			]
+		}
+		{
+			name: dagger-strike
+			note: The key's skirmish-boost variant: Dagger Strike as card 6. One Power leaves the three Moria Scouts (18) alive; Frodo is 6 + 2 (There and Back Again) + 2 (Dagger Strike) = 10, is not overwhelmed, and takes one wound.
+			picks: {
+				card1: 2_113
+				card2: 2_96
+				card3: 1_301
+				card4: 1_317
+				card5: 2_97
+				card6: 1_102
+				card7: 1_308
+			}
+			answers: [
+				use(card3)
+				pass
+				play(card4)
+				use(card1)
+				play(card5)
+				use(card1)
+				use(card3)
+				pass
+				use(card2)
+				choose(card1)
+				choose(armory1)
+				use(card2)
+				choose(card5)
+				use(card4)
+				pass
+				choose(frodo)
+				play(card6)
+				play(card7)
+			]
+		}
+		{
+			name: bounder
+			note: The key's Bounder variant: no Bilbo, so the Armories stay and Proudfoot alone finds both Powers (the tales are taken but not played). The Armories keep two Moria Scouts alive (12), which would overwhelm Frodo's 6; the Bounder prevents it (unless tripled: 18), and Frodo takes one wound.
+			picks: {
+				card1: 2_113
+				card2: 1_301
+				card3: 1_286
+				card4: 2_108
+				card5: 1_314
+				card6: 1_308
+				card7: 1_308
+			}
+			answers: [
+				use(card2)
+				pass
+				use(card2)
+				pass
+				pass
+				pass
+				choose(frodo)
+				play(card6)
+				play(card7)
+				use(card3)
+				choose(frodo)
+			]
+		}
+		{
+			name: stone-trolls
+			note: Not in the key; kept to show the Cave Troll line in play. Stone Trolls on Frodo costs 1, so the pool reaches 9 and, with the Goblin Runner's 2, pays for the Troll. Frodo (6, +3 against a Troll) is not overwhelmed by it, the two Powers kill the Runner, and he takes 2 wounds in each of the Troll's two skirmishes (4 of his 5 vitality).
+			picks: {
+				card1: 2_113
+				card2: 2_96
+				card3: 1_301
+				card4: 1_317
+				card5: 1_314
+				card6: 1_308
+				card7: 1_308
+			}
+			answers: [
+				use(card3)
+				pass
+				play(card4)
+				use(card1)
+				use(card3)
+				pass
+				play(card5)
+				choose(frodo)
+				use(card2)
+				choose(card1)
+				choose(armory1)
+				use(card2)
+				choose(card4)
+				pass
+				choose(frodo)
+				play(card6)
+				play(card7)
+			]
+		}
+	]
+}

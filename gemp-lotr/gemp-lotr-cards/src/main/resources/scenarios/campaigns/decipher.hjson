@@ -1,0 +1,16 @@
+{
+	id: decipher
+	title: "Decipher Puzzles"
+	order: 20
+	scenarios: [
+		decipher-01-like-this-would-happen
+		decipher-03-like-this-would-happen-2b
+		decipher-04-we-hates-the-hunters
+		decipher-05-the-witch-kings-solo-project
+		decipher-06-finding-the-path
+		decipher-07-assault-on-isengard
+		decipher-08-ambush-of-the-southrons
+		decipher-09-smeagol-slinks-in
+		decipher-10-defending-the-keep
+	]
+}

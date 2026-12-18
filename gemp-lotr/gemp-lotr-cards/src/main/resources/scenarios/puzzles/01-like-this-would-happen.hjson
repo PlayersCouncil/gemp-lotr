@@ -1,0 +1,304 @@
+{
+	id: decipher-01-like-this-would-happen
+	version: 1
+	kind: puzzle
+	title: Like This Would Happen!
+	summary: Nine skirmishes at the Summit of Amon Hen, a burdened Frodo and three cards in hand: choose the order the skirmishes resolve and every action in each, and survive to win the game.
+	author: Geoffrey Snider (Decipher, Realms of the Elf-lords Contest #5, 12 June 2002)
+	note: Transcribed from the Wayback Machine capture.  The board is the article's, wounds and burdens included (Frodo: 4 wounds, 11 burdens; Gemp keeps burdens on the Ring-bearer, so Sam starts his time as Ring-bearer with none, as the answer key counts).  Not stated, and supplied so they cannot matter: sites 1 to 8 (Fellowship-block sites with no text active away from them), empty draw decks, and the Shadow seat's own Frodo.  Scored: companions in the dead pile when the game ends, fewer being better (Decipher's results: three to six in a winning line).  The solutions 'gimli-first' and 'legolas-second' are the key's two families for step 2; 'six-lost' is a winning line losing the most.
+	format: scenario
+	human: freeps
+	opponent: {
+		fallback: eager
+	}
+	coverage: guided
+	options: {
+		autoPass: true
+		opponentDelayMs: 0
+	}
+	cards: {
+		freeps: {
+			frodo: 1_290
+			ring: 1_1
+			elbereth: 2_108
+			phial: 3_24
+			merry: 1_302
+			sam: 2_114
+			hobbitSword: 1_299
+			pippin: 1_306
+			gimli: 1_13
+			battleAxe: 1_14
+			arwen: 3_7
+			gwemegil: 1_47
+			gandalf: 1_72
+			narya: 3_34
+			staff: 2_22
+			boromir: 1_97
+			bladeOfGondor: 1_95
+			legolas: 3_121
+			bow: 1_33
+			knives: 3_21
+			bounder: 1_286
+			dagger: 1_102
+			asunder: 2_27
+			flee: 2_33
+		}
+		shadow: {
+			oppFrodo: 1_290
+			scavengers: 1_179
+			moriaAxe: 1_190
+			berserker: 3_66
+			troop: 1_143
+			ravager: 3_75
+			orcAssassin: 1_262
+			orthancAssassin: 1_131
+			hunter: 1_256
+			otsea: 3_86
+			nazgulSword: 1_218
+			witchKing: 1_237
+			paleBlade: 1_221
+			rager: 1_150
+			messenger: 1_149
+			guard: 1_147
+			worry: 1_162
+		}
+	}
+	ringBearer: {
+		freeps: frodo
+		shadow: oppFrodo
+	}
+	ring: {
+		freeps: ring
+	}
+	sites: {
+		freeps: 1_323, 1_327, 1_340, 1_343, 1_349, 1_350, 1_353, 1_356, 1_362
+		shadow: 1_323, 1_327, 1_340, 1_343, 1_349, 1_350, 1_353, 1_356, 1_362
+	}
+	rules: {
+		oneSided: true
+		markers: together
+	}
+	setup: {
+		startAt: {
+			phase: skirmish
+			site: 9
+			twilight: 0
+		}
+		freeps: {
+			characters: merry, sam, pippin, gimli, arwen, gandalf, boromir, legolas
+			support: bounder
+			hand: dagger, asunder, flee
+		}
+		shadow: {
+			minions: scavengers, berserker, troop, ravager, orcAssassin, orthancAssassin, hunter, otsea, witchKing, rager, messenger, guard
+			support: worry
+		}
+		attach: {
+			elbereth: frodo
+			phial: frodo
+			hobbitSword: sam
+			battleAxe: gimli
+			gwemegil: arwen
+			narya: gandalf
+			staff: gandalf
+			bladeOfGondor: boromir
+			bow: legolas
+			knives: legolas
+			moriaAxe: scavengers
+			nazgulSword: otsea
+			paleBlade: witchKing
+		}
+		wounds: {
+			frodo: 4
+			sam: 2
+			arwen: 1
+			boromir: 1
+			hunter: 2
+		}
+		burdens: 11
+		skirmishes: {
+			merry: scavengers
+			sam: berserker + troop + ravager
+			pippin: orcAssassin
+			gimli: orthancAssassin
+			arwen: hunter
+			frodo: otsea
+			gandalf: witchKing
+			boromir: rager + messenger
+			legolas: guard
+		}
+	}
+	outcome: {
+		gameWon: {
+			result: complete
+			messages: [
+				The Ring-bearer survives every skirmish at the Summit of Amon Hen, and the game is yours.
+			]
+		}
+		gameLost: {
+			result: fail
+			messages: [
+				The Ring-bearer was killed or corrupted before the skirmishes were over.
+			]
+		}
+		score: {
+			value: {
+				type: forEachInDeadPile
+				filter: companion
+			}
+			better: lower
+			label: Companions lost
+		}
+	}
+	opening: [
+		{
+			header: Like This Would Happen!
+			text: "*By Geoffrey Snider, Game Developer at Decipher, first published June 12, 2002, as Realms of the Elf-lords Contest #5.* [Read the original on the Wayback Machine](https://web.archive.org/web/20050209170336/http://www.decipher.com:80/lordoftherings/expansions/realms/contest5.html).\n\nYour fellowship has moved to the Summit of Amon Hen (site 9), your opponent drew a TON of cards, and played them all. Since you've been playing for 12 hours in the biggest tournament of your career, you've made some bad assignment choices!"
+		}
+		{
+			text: "However, as luck would have it, you've still got 3 cards in hand and your opponent has made some terrible mistakes as well. He's spent all his twilight pool, completely emptied his hand, and totally forgotten his maneuver phase.\n\nAny action or response your opponent can take, he will."
+		}
+		{
+			text: "It's your skirmish phase. Fortunately there is a way out of this, and you may yet survive!\n\n**Choose the order in which the nine skirmishes resolve, and what to do in each one, so that you win the game.**\n\nYour score is the number of companions you lose on the way: fewer is better."
+		}
+	]
+	steps: [
+	]
+	solutions: [
+		{
+			name: gimli-first
+			note: Gimli's skirmish first (exert him twice: 12 against 10; the Battle Axe wounds the Goblin Scavengers), then Frodo's, Sam's, Boromir's, Pippin's (before Arwen's, so the Morgul Hunter is not strong enough to overwhelm her), Arwen's, Legolas's, and Gandalf's Staff cancels the Witch-king twice.  Three companions lost: Frodo, Boromir, Pippin.
+			answers: [
+				choose(gimli)
+				use(gimli)
+				use(gimli)
+				pass
+				use(battleAxe)
+				choose(scavengers)
+				choose(frodo)
+				pass
+				use(sam)
+				choose(sam)
+				use(merry)
+				choose(sam)
+				use(boromir)
+				choose(sam)
+				use(bounder)
+				choose(sam)
+				pass
+				use(worry)
+				option(Add a burden)
+				use(arwen)
+				pass
+				pass
+				use(ring)
+				choose(boromir)
+				pass
+				use(worry)
+				use(rager)
+				choose(pippin)
+				pass
+				choose(arwen)
+				pass
+				choose(legolas)
+				pass
+				pass
+				choose(gandalf)
+				use(staff)
+				assign(gandalf: witchKing)
+				choose(gandalf)
+				use(staff)
+			]
+		}
+		{
+			name: legolas-second
+			note: Frodo's skirmish first, then Legolas's (he wins, 8 against 7; the Bow of the Galadhrim wounds the Goblin Scavengers), Sam's, Boromir's, Pippin's, Arwen's, Gimli's (exerting twice; he has to win, the Orthanc Assassin being an Uruk-hai), and Gandalf's Staff cancels the Witch-king twice.  Three companions lost.
+			answers: [
+				choose(frodo)
+				pass
+				use(sam)
+				choose(legolas)
+				pass
+				use(bow)
+				choose(scavengers)
+				choose(sam)
+				use(merry)
+				choose(sam)
+				use(boromir)
+				choose(sam)
+				use(bounder)
+				choose(sam)
+				pass
+				use(worry)
+				option(Add a burden)
+				use(arwen)
+				pass
+				pass
+				use(ring)
+				choose(boromir)
+				pass
+				use(worry)
+				use(rager)
+				choose(pippin)
+				pass
+				choose(arwen)
+				pass
+				choose(gimli)
+				use(gimli)
+				use(gimli)
+				pass
+				pass
+				choose(gandalf)
+				use(staff)
+				assign(gandalf: witchKing)
+				choose(gandalf)
+				use(staff)
+			]
+		}
+		{
+			name: six-lost
+			note: The most a winning line loses: as legolas-second, but Arwen's skirmish comes while seven companions stand (the Morgul Hunter at 16 overwhelms her), Gandalf is left to lose to the Witch-king (overwhelmed), and in the fierce skirmish the Witch-king is given Merry.  Six companions lost: Frodo, Boromir, Arwen, Pippin, Gandalf, Merry.
+			answers: [
+				choose(frodo)
+				pass
+				use(sam)
+				choose(legolas)
+				pass
+				use(bow)
+				choose(scavengers)
+				choose(sam)
+				use(merry)
+				choose(sam)
+				use(boromir)
+				choose(sam)
+				use(bounder)
+				choose(sam)
+				pass
+				use(worry)
+				option(Add a burden)
+				use(arwen)
+				pass
+				pass
+				use(ring)
+				choose(boromir)
+				pass
+				use(worry)
+				use(rager)
+				choose(arwen)
+				pass
+				choose(pippin)
+				pass
+				choose(gimli)
+				use(gimli)
+				use(gimli)
+				pass
+				pass
+				choose(gandalf)
+				pass
+				assign(merry: witchKing)
+				choose(merry)
+				pass
+			]
+		}
+	]
+}

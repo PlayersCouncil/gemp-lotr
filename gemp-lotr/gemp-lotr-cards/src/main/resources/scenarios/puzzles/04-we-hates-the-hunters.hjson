@@ -1,0 +1,593 @@
+{
+	id: decipher-04-we-hates-the-hunters
+	version: 1
+	kind: puzzle
+	title: We Hates the Hunters!
+	summary: You have reached site 9 and the maneuver phase is beginning.  Which five maneuver events in your hand let the Three Hunters see Frodo through Orthanc Library alive?
+	author: Decipher (Playmat Puzzle, 9 June 2003)
+	note: Transcribed from the Wayback Machine capture; the five published solutions (three of 16 June 2003, two added 19 June) are the solutions 'published-1' to 'published-5', and 'unpublished-...' is a sixth pick the file also accepts.  Not stated in the article, and supplied: the sites before Orthanc Library (Two Towers sites 1 to 8), an empty draw deck and discard pile for both players, Frodo, Son of Drogo as the Shadow player's own Ring-bearer, and Legolas's exhaustion as 2 wounds.  'Orc Task Master' is Orc Taskmaster (2_90); both Endurance of Dwarves are on Gimli.  Gemp ends the game at the start of the regroup phase at site 9, so surviving the skirmishes wins.  The opponent knows the Free Peoples hand and plays to deny the next card.
+	format: scenario
+	human: freeps
+	opponent: {
+		fallback: eager
+		leftovers: ringBearer
+		orders: [
+			{
+				note: Grima first: it costs no twilight, and its choice below takes away the companion the Free Peoples hand still needs.
+				when: opponent, action, phase(maneuver)
+				answer: use(grima)
+			}
+			{
+				note: With a card in the Free Peoples hand that needs an Elf, Hate kills the exhausted Legolas at once.
+				when: {
+					terms: opponent, action, phase(maneuver)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: event,or(culture(elven),title(Quick As May Be))
+						}
+						{
+							type: canSpot
+							filter: alias(legolas),exhausted
+						}
+					]
+				}
+				answer: play(hate1)
+			}
+			{
+				when: {
+					terms: opponent, action, phase(maneuver)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: event,or(culture(elven),title(Quick As May Be))
+						}
+						{
+							type: canSpot
+							filter: alias(legolas),exhausted
+						}
+					]
+				}
+				answer: play(hate2)
+			}
+			{
+				when: {
+					terms: opponent, action, phase(maneuver)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: event,or(culture(elven),title(Quick As May Be))
+						}
+						{
+							type: canSpot
+							filter: alias(legolas),exhausted
+						}
+					]
+				}
+				answer: play(hate3)
+			}
+			{
+				when: {
+					terms: opponent, action, phase(maneuver)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: event,or(culture(elven),title(Quick As May Be))
+						}
+						{
+							type: canSpot
+							filter: alias(legolas),exhausted
+						}
+					]
+				}
+				answer: play(hate4)
+			}
+			{
+				note: Then the Desert Stalkers, before any further Hate.
+				when: opponent, action, phase(maneuver)
+				answer: use(stalker1)
+			}
+			{
+				when: opponent, action, phase(maneuver)
+				answer: use(stalker2)
+			}
+			{
+				note: Grima returns Aragorn when a [gondor] event in hand needs him, Gimli when a [dwarven] event does, Legolas when an Elf is needed; otherwise Aragorn, who has the most to give.
+				when: {
+					terms: opponent, cards, text(return to hand)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: culture(gondor),event
+						}
+					]
+				}
+				answer: choose(aragorn)
+			}
+			{
+				when: {
+					terms: opponent, cards, text(return to hand)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: culture(dwarven),event
+						}
+					]
+				}
+				answer: choose(gimli)
+			}
+			{
+				when: {
+					terms: opponent, cards, text(return to hand)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: event,or(culture(elven),title(Quick As May Be))
+						}
+					]
+				}
+				answer: choose(legolas)
+			}
+			{
+				when: opponent, cards, text(return to hand)
+				answer: choose(aragorn)
+			}
+			{
+				when: opponent, cards, text(return to hand)
+				answer: choose(minVitality(2))
+			}
+			{
+				note: Hate: Legolas first while an Elf is needed; then a defender that one wound kills; then Aragorn whenever the Hates in hand can kill him; then whoever one wound kills; then Aragorn.
+				when: {
+					terms: opponent, cards, text(Choose cards to wound), phase(maneuver)
+					require: [
+						{
+							type: hasCardInHand
+							player: freeps
+							filter: event,or(culture(elven),title(Quick As May Be))
+						}
+					]
+				}
+				answer: choose(legolas, exhausted)
+			}
+			{
+				when: opponent, cards, text(Choose cards to wound), phase(maneuver)
+				answer: choose(defender, maxVitality(1))
+			}
+			{
+				when: {
+					terms: opponent, cards, text(Choose cards to wound), phase(maneuver)
+					require: [
+						{
+							type: canSpot
+							filter: alias(aragorn),maxVitality(1)
+						}
+					]
+				}
+				answer: choose(aragorn)
+			}
+			{
+				when: {
+					terms: opponent, cards, text(Choose cards to wound), phase(maneuver)
+					require: [
+						{
+							type: canSpot
+							filter: alias(aragorn),maxVitality(2)
+						}
+						{
+							type: hasCardInHand
+							player: you
+							filter: title(Hate)
+							count: 1
+						}
+					]
+				}
+				answer: choose(aragorn)
+			}
+			{
+				when: {
+					terms: opponent, cards, text(Choose cards to wound), phase(maneuver)
+					require: [
+						{
+							type: canSpot
+							filter: alias(aragorn),maxVitality(3)
+						}
+						{
+							type: hasCardInHand
+							player: you
+							filter: title(Hate)
+							count: 2
+						}
+					]
+				}
+				answer: choose(aragorn)
+			}
+			{
+				when: {
+					terms: opponent, cards, text(Choose cards to wound), phase(maneuver)
+					require: [
+						{
+							type: canSpot
+							filter: alias(aragorn),maxVitality(4)
+						}
+						{
+							type: hasCardInHand
+							player: you
+							filter: title(Hate)
+							count: 3
+						}
+					]
+				}
+				answer: choose(aragorn)
+			}
+			{
+				when: opponent, cards, text(Choose cards to wound), phase(maneuver)
+				answer: choose(maxVitality(1))
+			}
+			{
+				when: opponent, cards, text(Choose cards to wound), phase(maneuver)
+				answer: choose(aragorn)
+			}
+			{
+				note: Hate exerts the Orc with the most vitality to spare.
+				when: opponent, cards, text(Choose cards to exert), phase(maneuver)
+				answer: choose(minVitality(4))
+			}
+			{
+				when: opponent, cards, text(Choose cards to exert), phase(maneuver)
+				answer: choose(minVitality(3))
+			}
+			{
+				when: opponent, cards, text(Choose cards to exert), phase(maneuver)
+				answer: choose(minVitality(2))
+			}
+			{
+				note: An archery wound goes where it kills nothing, or else on Grima.
+				when: opponent, archeryWound
+				answer: choose(minVitality(2))
+			}
+			{
+				when: opponent, archeryWound
+				answer: choose(grima)
+			}
+			{
+				note: Orc Cutthroat's skirmish ability would only throw away an Orc.
+				when: opponent, action, phase(skirmish)
+				answer: pass
+			}
+		]
+	}
+	coverage: guided
+	options: {
+		autoPass: true
+		opponentDelayMs: 0
+		openPiles: opp.hand
+	}
+	cards: {
+		freeps: {
+			frodo: 1_289
+			ring: 4_1
+			sword: 1_299
+			tale: 1_317
+			elbereth: 2_108
+			aragorn: 1_89
+			gimli: 1_13
+			endurance1: 2_4
+			endurance2: 2_4
+			legolas: 4_74
+			shoulder: 1_59
+			lordOfMoria: 1_21
+			citadel: 3_40
+			bounder: 1_286
+		}
+		shadow: {
+			oppFrodo: 1_290
+			grima: 5_51
+			cutthroat: 5_104
+			hunter: 1_256
+			taskmaster1: 2_90
+			taskmaster2: 2_90
+			stalker1: 5_72
+			stalker2: 5_72
+			hate1: 1_250
+			hate2: 1_250
+			hate3: 1_250
+			hate4: 1_250
+		}
+	}
+	ringBearer: {
+		freeps: frodo
+		shadow: oppFrodo
+	}
+	ring: {
+		freeps: ring
+	}
+	sites: {
+		freeps: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 4_362
+		shadow: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 4_362
+	}
+	rules: {
+		oneSided: true
+		markers: together
+		forbid: shuffle, reveal
+		freeps: [
+			{
+				type: modifier
+				modifier: {
+					type: cantTakeCardsIntoHandFromDeckOrDiscardPile
+					player: you
+				}
+			}
+			{
+				type: modifier
+				modifier: {
+					type: cantPlayCardsFromDeckOrDiscardPile
+					player: you
+				}
+			}
+		]
+	}
+	pool: set:1-5
+	slots: {
+		event1: {
+			zone: hand
+			filter: side:FREE_PEOPLE cardtype:EVENT phase:MANEUVER
+			label: a Free Peoples maneuver event
+		}
+		event2: {
+			zone: hand
+			filter: side:FREE_PEOPLE cardtype:EVENT phase:MANEUVER
+			label: a Free Peoples maneuver event
+		}
+		event3: {
+			zone: hand
+			filter: side:FREE_PEOPLE cardtype:EVENT phase:MANEUVER
+			label: a Free Peoples maneuver event
+		}
+		event4: {
+			zone: hand
+			filter: side:FREE_PEOPLE cardtype:EVENT phase:MANEUVER
+			label: a Free Peoples maneuver event
+		}
+		event5: {
+			zone: hand
+			filter: side:FREE_PEOPLE cardtype:EVENT phase:MANEUVER
+			label: a Free Peoples maneuver event
+		}
+	}
+	setup: {
+		startAt: {
+			phase: maneuver
+			site: 9
+			twilight: 7
+		}
+		freeps: {
+			characters: aragorn, gimli, legolas
+			support: shoulder, lordOfMoria, citadel, bounder
+		}
+		shadow: {
+			minions: grima, cutthroat, hunter, taskmaster1, taskmaster2, stalker1, stalker2
+			hand: hate1, hate2, hate3, hate4
+		}
+		attach: {
+			sword: frodo
+			tale: frodo
+			elbereth: frodo
+			endurance1: gimli
+			endurance2: gimli
+		}
+		wounds: {
+			legolas: 2
+		}
+	}
+	outcome: {
+		gameWon: {
+			result: complete
+			messages: [
+				Frodo lives through Orthanc Library, and the Free Peoples win the game.
+			]
+		}
+		gameLost: {
+			result: fail
+			messages: [
+				The Shadow overwhelmed Frodo at Orthanc Library.
+			]
+		}
+	}
+	opening: [
+		{
+			header: We Hates the Hunters!
+			text: "*A Decipher Playmat Puzzle, first published June 9, 2003 (author not credited).* [Read the original on the Wayback Machine](https://web.archive.org/web/20100125194823/http://lotrtcg.decipher.com:80/contests/hunters/wehatesthehunters.php).\n\nThe Three Hunters have shepherded the Ring-bearer with steadfast heart, but can they survive the Hatred of the Orcs of Mordor, the Ambushes of the cruel Haradrim, and the treachery of the Chief Counselor?"
+		}
+		{
+			text: "You have made it to site 9. Your opponent has just finished his Shadow phase, and the maneuver phase is beginning. It looks as though Frodo may not make it to Mount Doom after all, but there is a way to survive.\n\nYou can see your opponent's hand: four copies of Hate. Your own hand consists of 5 maneuver events... but which ones?"
+		}
+		{
+			text: "**Choose the 5 maneuver events in your hand that win you the game: Frodo must survive the turn at site 9.**\n\nThe following rules are in effect:\n\n- You may not draw cards.\n- You may not reveal cards.\n- You may not play cards from your discard pile or draw deck."
+		}
+	]
+	steps: [
+	]
+	solutions: [
+		{
+			name: published-1-baruk-khazad-x4-some-who-resisted
+			note: Four Baruk Khazad, each granting the next action: two wounds kill a Desert Stalker, two exhaust Grima so his text is off.  Some Who Resisted is the action the last one grants: Hate now costs (2), so the 7 twilight buys three.  The other Stalker exerts every companion and three Hates kill Aragorn; Gimli and Legolas take Morgul Hunter and the Stalker.  Frodo, strength 10 with There and Back Again and the Ring, faces Grima, Orc Cutthroat and the two Task Masters (29), and Bounder keeps him from being overwhelmed.
+			picks: {
+				event1: 5_5
+				event2: 5_5
+				event3: 5_5
+				event4: 5_5
+				event5: 3_45
+			}
+			answers: [
+				play(event1)
+				choose(stalker1)
+				play(event2)
+				choose(stalker1)
+				play(event3)
+				choose(grima)
+				play(event4)
+				choose(grima)
+				play(event5)
+				use(tale)
+				pass
+				assign(gimli: hunter, legolas: stalker2)
+				choose(frodo)
+				use(ring)
+				use(bounder)
+				choose(frodo)
+			]
+		}
+		{
+			name: published-2-baruk-khazad-x4-quick-as-may-be
+			note: The same four Baruk Khazad, then Quick as May Be (the action the last one grants) wounds the second Desert Stalker, so neither Stalker nor Grima can use his text.  The four Hates kill Aragorn; Gimli and Legolas take Morgul Hunter and the Stalker; Frodo and Bounder hold against 29 as in solution 1.
+			picks: {
+				event1: 5_5
+				event2: 5_5
+				event3: 5_5
+				event4: 5_5
+				event5: 4_53
+			}
+			answers: [
+				play(event1)
+				choose(stalker1)
+				play(event2)
+				choose(stalker1)
+				play(event3)
+				choose(grima)
+				play(event4)
+				choose(grima)
+				play(event5)
+				choose(stalker2)
+				use(tale)
+				pass
+				assign(gimli: hunter, legolas: stalker2)
+				choose(frodo)
+				use(ring)
+				use(bounder)
+				choose(frodo)
+			]
+		}
+		{
+			name: published-3-baruk-khazad-x3-some-who-resisted-x2
+			note: Three Baruk Khazad (Grima twice, a Desert Stalker once), then Some Who Resisted.  The Shadow player exerts every companion with the other Stalker; the second Some Who Resisted costs (2) itself, and Hate now costs (4), so the 9 twilight buys two Hates, both on Aragorn.  Aragorn, Gimli and Legolas each take one of Morgul Hunter and the two Stalkers; Frodo and Bounder hold against 29.
+			picks: {
+				event1: 5_5
+				event2: 5_5
+				event3: 5_5
+				event4: 3_45
+				event5: 3_45
+			}
+			answers: [
+				play(event1)
+				choose(grima)
+				play(event2)
+				choose(grima)
+				play(event3)
+				choose(stalker1)
+				play(event4)
+				play(event5)
+				use(tale)
+				assign(aragorn: hunter, gimli: stalker1, legolas: stalker2)
+				choose(frodo)
+				use(ring)
+				use(bounder)
+				choose(frodo)
+			]
+		}
+		{
+			name: published-4-baruk-khazad-x4-one-whom-men-would-follow
+			note: Four Baruk Khazad kill both Desert Stalkers; One Whom Men Would Follow (the action the last one grants) makes Bounder a skirmisher, which nothing of the Shadow player's can touch.  Grima sends Aragorn and Gimli home and Hate kills Legolas, but Bounder takes Morgul Hunter, and Frodo holds against 29 with Bounder's text.
+			picks: {
+				event1: 5_5
+				event2: 5_5
+				event3: 5_5
+				event4: 5_5
+				event5: 1_109
+			}
+			answers: [
+				play(event1)
+				choose(stalker1)
+				play(event2)
+				choose(stalker1)
+				play(event3)
+				choose(stalker2)
+				play(event4)
+				choose(stalker2)
+				play(event5)
+				use(tale)
+				assign(bounder: hunter)
+				choose(frodo)
+				use(ring)
+				use(bounder)
+				choose(frodo)
+			]
+		}
+		{
+			name: published-5-baruk-khazad-x3-quick-as-may-be-disquiet
+			note: Three Baruk Khazad (Grima twice, a Desert Stalker once) and Quick as May Be on the other Stalker put all three texts out of use.  Disquiet of Our People is held until the four Hates are spent (they kill Aragorn); then Gimli exerts for defender +2 and takes Morgul Hunter and both Stalkers, and Frodo and Bounder hold against 29.
+			picks: {
+				event1: 5_5
+				event2: 5_5
+				event3: 5_5
+				event4: 4_53
+				event5: 2_2
+			}
+			answers: [
+				play(event1)
+				choose(grima)
+				play(event2)
+				choose(grima)
+				play(event3)
+				choose(stalker1)
+				play(event4)
+				choose(stalker2)
+				use(tale)
+				pass
+				pass
+				play(event5)
+				assign(gimli: hunter + stalker1 + stalker2)
+				choose(frodo)
+				use(ring)
+				use(bounder)
+				choose(frodo)
+			]
+		}
+		{
+			name: unpublished-baruk-khazad-x4-cast-it-into-the-fire
+			note: Not in Decipher's key.  Four Baruk Khazad as in solution 1, then Cast It Into the Fire! (the action the last one grants) makes the Shadow player discard a Hate; its draw is barred by the puzzle's rule, but the discard stands.  Three free Hates do what three Hates at (2) did in solution 1.
+			picks: {
+				event1: 5_5
+				event2: 5_5
+				event3: 5_5
+				event4: 5_5
+				event5: 3_11
+			}
+			answers: [
+				play(event1)
+				choose(stalker1)
+				play(event2)
+				choose(stalker1)
+				play(event3)
+				choose(grima)
+				play(event4)
+				choose(grima)
+				play(event5)
+				use(tale)
+				pass
+				assign(gimli: hunter, legolas: stalker2)
+				choose(frodo)
+				use(ring)
+				use(bounder)
+				choose(frodo)
+			]
+		}
+	]
+}

@@ -1,0 +1,248 @@
+{
+	id: decipher-05-the-witch-kings-solo-project
+	version: 1
+	kind: puzzle
+	title: The Witch-king's Solo Project!
+	summary: You play the Shadow side with one minion, the Witch-king, against six companions and two allies at site 9. Which four Shadow cards in your hand will kill Frodo this turn?
+	author: Decipher (Playmat Puzzle, 16 June 2003)
+	note: Transcribed from the Wayback Machine capture; the published key is the solution 'published'.  Bare card names are taken as the cards of the era that bear them: Sting is Sting (1_313), Armor is the Gondor Armor (1_92), Bounder is 1_286, Filibert Bolger is Filibert Bolger, Wily Rascal (2_101), Farmir is Faramir, Son of Denethor (4_117).  Sites 1 to 8 are a Towers path of no consequence (the Shadow player controls none of them); both draw decks are empty, and the Free Peoples hand is empty as the article says.
+	format: scenario
+	human: shadow
+	opponent: {
+		fallback: eager
+		orders: [
+			{
+				id: frodo-first-with-elbereth
+				note: With one other companion left and O Elbereth! Gilthoniel! on Frodo, Frodo takes the Witch-king and the tale cancels the skirmish before The Pale Blade can discard it; the companion takes the fierce skirmish.
+				when: {
+					terms: opponent, assign
+					require: [
+						{
+							type: cantSpot
+							filter: companion,not(ringBearer)
+							count: 2
+						}
+						{
+							type: canSpot
+							filter: alias(elbereth)
+						}
+					]
+				}
+				answer: assign(frodo: witchKing)
+			}
+			{
+				id: shield-frodo
+				note: Otherwise the Witch-king goes to a companion other than Frodo, the toughest first (Boromir, with Armor and the Saga, is the one who can live through a lost skirmish).
+				when: opponent, assign
+				answer: assign(boromir: witchKing), assign(gandalf: witchKing), assign(aragorn: witchKing), assign(faramir: witchKing), assign(legolas: witchKing), assign(frodo: witchKing)
+			}
+			{
+				id: frodo-skirmish
+				note: In Frodo's skirmish: cancel it with the tale, or with Filibert (a fierce skirmish); else wear the Ring and have Bounder stop the overwhelm.
+				when: opponent, action, phase(skirmish), inSkirmish(frodo)
+				answer: use(elbereth), use(filibert)
+			}
+			{
+				id: wear-the-ring
+				note: Only when Bounder can still stop the overwhelm (the Ring's +2 is what puts Frodo's tripled strength over the Witch-king's), and once only: it stays on until the regroup phase, and each further use is only another burden.
+				once: true
+				when: {
+					terms: opponent, action, phase(skirmish), inSkirmish(frodo)
+					require: {
+						type: canSpot
+						filter: alias(bounder),canExert
+					}
+				}
+				answer: use(ring)
+			}
+			{
+				id: bounder
+				when: opponent, action, phase(skirmish), inSkirmish(frodo)
+				answer: use(bounder), pass
+			}
+			{
+				id: bounder-protects-frodo
+				when: opponent, cards, text(overwhelm multiplier)
+				answer: choose(frodo)
+			}
+			{
+				id: elbereth-cancels
+				note: (Asked only while the Ring is on.)
+				when: opponent, choice
+				answer: option(Cancel a skirmish)
+			}
+			{
+				id: no-other-skirmish-actions
+				note: Nothing else of the fellowship's helps against the Witch-king: the Saga's +2 cannot win the skirmish and only costs Boromir his extra vitality.
+				when: opponent, action, phase(skirmish)
+				answer: pass
+			}
+			{
+				id: no-archer-exertions
+				note: With one minion, an archer's own wound lands where the archery total's would; exerting for it only costs the archer.
+				when: opponent, action, phase(archery)
+				answer: pass
+			}
+		]
+	}
+	coverage: guided
+	options: {
+		autoPass: true
+		opponentDelayMs: 0
+	}
+	cards: {
+		freeps: {
+			frodo: 2_102
+			ring: 4_1
+			sting: 1_313
+			elbereth: 2_108
+			legolas: 1_50
+			aragorn: 3_38
+			aragornsBow: 1_90
+			faramir: 4_117
+			faramirsBow: 4_118
+			gandalf: 1_72
+			boromir: 1_96
+			saga: 1_114
+			bladeOfGondor: 1_95
+			brand: 2_32
+			armor: 1_92
+			bounder: 1_286
+			filibert: 2_101
+		}
+		shadow: {
+			oppFrodo: 2_102
+			witchKing: 1_237
+			paleBlade: 1_221
+			morgulBlade: 1_216
+			steed: 1_208
+			notEasily: 1_220
+		}
+	}
+	ringBearer: {
+		freeps: frodo
+		shadow: oppFrodo
+	}
+	ring: {
+		freeps: ring
+	}
+	sites: {
+		freeps: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 4_362
+		shadow: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 4_362
+	}
+	rules: {
+		oneSided: true
+		forbid: shuffle
+	}
+	pool: set:1-5
+	slots: {
+		card1: {
+			zone: hand
+			filter: side:SHADOW
+			label: a Shadow card
+		}
+		card2: {
+			zone: hand
+			filter: side:SHADOW
+			label: a Shadow card
+		}
+		card3: {
+			zone: hand
+			filter: side:SHADOW
+			label: a Shadow card
+		}
+		card4: {
+			zone: hand
+			filter: side:SHADOW
+			label: a Shadow card
+		}
+	}
+	setup: {
+		startAt: {
+			phase: maneuver
+			site: 9
+			opponentSite: 8
+			twilight: 5
+		}
+		freeps: {
+			characters: legolas, aragorn, faramir, gandalf, boromir
+			support: bounder, filibert
+		}
+		shadow: {
+			minions: witchKing
+			support: notEasily
+		}
+		attach: {
+			sting: frodo
+			elbereth: frodo
+			aragornsBow: aragorn
+			faramirsBow: faramir
+			saga: boromir
+			bladeOfGondor: boromir
+			brand: boromir
+			armor: boromir
+			paleBlade: witchKing
+			morgulBlade: witchKing
+			steed: witchKing
+		}
+		wounds: {
+			legolas: 2
+			aragorn: 3
+			faramir: 2
+			gandalf: 2
+			boromir: 2
+			filibert: 1
+		}
+	}
+	outcome: {
+		gameWon: {
+			result: complete
+			messages: [
+				The Witch-king takes the Ring-bearer, and the Ring goes to Mordor.
+			]
+		}
+		gameLost: {
+			result: fail
+			messages: [
+				Frodo lived through the turn, and the fellowship reached the end of its journey.
+			]
+		}
+	}
+	opening: [
+		{
+			header: The Witch-king's Solo Project!
+			text: "*A Decipher Playmat Puzzle, first published June 16, 2003 (author not credited).* [Read the original on the Wayback Machine](https://web.archive.org/web/20050130062356/http://lotrtcg.decipher.com:80/contests/witchking/witchking.php).\n\nLast week we gave you a chance to guide Frodo through an impossible situation. This week the tables are turned, and your job is to engineer a Shadow win against all odds."
+		}
+		{
+			text: "Your opponent moves from site 8 to site 9 with six companions. You have 8 Shadow cards in your hand, and (gasp!) only 1 minion. But this isn't just any minion: it's the Witch-king, and the Ring will be his. You slam down the Witch-king and his gear.\n\nStill, things look bad. Six companions, 2 allies, and a host of weapons are against you. But surely as the North-kingdom fell to the Lord of Morgul, Frodo will not live the turn."
+		}
+		{
+			text: "The Shadow phase has just ended, and the maneuver phase is beginning. You are the Shadow player.\n\n**Choose the 4 Shadow cards left in your hand that let the Witch-king win you the game this turn.**"
+		}
+	]
+	steps: [
+	]
+	solutions: [
+		{
+			name: published
+			note: Relentless Charge kills Aragorn, Faramir and Legolas; Too Great and Terrible kills Gandalf; Their Power Is in Terror kills Filibert and wounds Bounder; Stricken Dumb discards O Elbereth! Gilthoniel!; Not Easily Destroyed heals the Witch-king so that The Pale Blade can discard The Saga of Elendil after he beats Boromir, and the fierce skirmish kills Frodo.
+			picks: {
+				card1: 1_223
+				card2: 3_85
+				card3: 1_226
+				card4: 2_80
+			}
+			answers: [
+				play(card1)
+				play(card2)
+				play(card3)
+				play(card4)
+				choose(elbereth)
+				use(notEasily)
+				pass
+				use(paleBlade)
+				pass
+			]
+		}
+	]
+}

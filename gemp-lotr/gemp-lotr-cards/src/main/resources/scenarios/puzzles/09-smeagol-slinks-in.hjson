@@ -1,0 +1,199 @@
+{
+	id: decipher-09-smeagol-slinks-in
+	version: 1
+	kind: puzzle
+	title: Smeagol Slinks In
+	summary: One condition on the table and one Free Peoples event in hand: which two cards kill every minion before your opponent gets a regroup action?
+	author: Decipher (Playmat Puzzle, 15 July 2003)
+	note: Transcribed from the Wayback Machine capture; the published key is the solution 'published'.  The article says only that it is the start of the skirmish phase: the board table's rows are taken as the pairings (Frodo and the Scout Troop, Sam and Foul Horde, Smeagol and Sharku).  The opponent's hand is the four copies of Coming for the Ring the article has him gloat about and the one The Trees Are Strong it supposes.
+	format: scenario
+	human: freeps
+	opponent: {
+		fallback: eager
+		orders: [
+			{
+				note: Heal first (every heal is another exertion for Wolves of Isengard), then exert for wounds, and only then give the Orcs up to The Trees Are Strong.
+				when: opponent, action, phase(regroup)
+				answer: play(coming1)
+			}
+			{
+				when: opponent, action, phase(regroup)
+				answer: play(coming2)
+			}
+			{
+				when: opponent, action, phase(regroup)
+				answer: play(coming3)
+			}
+			{
+				when: opponent, action, phase(regroup)
+				answer: play(coming4)
+			}
+			{
+				when: opponent, action, phase(regroup)
+				answer: use(wolves)
+			}
+			{
+				note: The Trees Are Strong takes every Orc there is, for a wound each.
+				when: opponent, cards, phase(regroup), text(discard)
+				answer: choose(troop, horde, sharku)
+			}
+			{
+				when: opponent, cards, phase(regroup), text(discard)
+				answer: choose(troop, horde)
+			}
+			{
+				when: opponent, cards, phase(regroup), text(discard)
+				answer: choose(troop, sharku)
+			}
+			{
+				when: opponent, cards, phase(regroup), text(discard)
+				answer: choose(horde, sharku)
+			}
+		]
+	}
+	coverage: guided
+	options: {
+		autoPass: true
+		opponentDelayMs: 0
+	}
+	cards: {
+		freeps: {
+			frodo: 2_102
+			ring: 1_1
+			sam: 5_115
+			smeagol: 5_28
+			bow: 4_247
+			mumak: 5_78
+			strike: 4_260
+		}
+		shadow: {
+			oppFrodo: 2_102
+			troop: 5_55
+			horde: 5_50
+			warWarg: 5_64
+			sharku: 5_58
+			sharkusWarg: 5_59
+			wolves: 5_69
+			coming1: 3_51
+			coming2: 3_51
+			coming3: 3_51
+			coming4: 3_51
+			trees: 3_73
+		}
+	}
+	ringBearer: {
+		freeps: frodo
+		shadow: oppFrodo
+	}
+	ring: {
+		freeps: ring
+	}
+	sites: {
+		freeps: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 5_120
+		shadow: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 5_120
+	}
+	rules: {
+		oneSided: true
+		markers: together
+		forbid: shuffle
+	}
+	pool: set:1-6
+	slots: {
+		condition: {
+			zone: support
+			filter: side:FREE_PEOPLE cardtype:CONDITION keyword:SUPPORT_AREA
+			tokens: 3
+			label: a Free Peoples condition
+		}
+		event: {
+			zone: hand
+			filter: side:FREE_PEOPLE cardtype:EVENT phase:FELLOWSHIP,MANEUVER,ARCHERY,ASSIGNMENT,REGROUP,RESPONSE
+			label: a Free Peoples non-skirmish event
+		}
+	}
+	setup: {
+		startAt: {
+			phase: skirmish
+			site: 9
+			twilight: 12
+		}
+		freeps: {
+			characters: sam, smeagol
+			hand: bow, mumak, strike
+		}
+		shadow: {
+			minions: troop, horde, sharku
+			hand: coming1, coming2, coming3, coming4, trees
+		}
+		attach: {
+			warWarg: horde
+			sharkusWarg: sharku
+			wolves: site1
+		}
+		wounds: {
+			frodo: 3
+			sam: 3
+			troop: 2
+			horde: 4
+			sharku: 4
+		}
+		burdens: 9
+		skirmishes: {
+			frodo: troop
+			sam: horde
+			smeagol: sharku
+		}
+		controlled: {
+			shadow: 1
+		}
+	}
+	outcome: {
+		gameWon: {
+			result: complete
+			messages: [
+				Every minion is dead before your opponent could use one, and the Ring-bearer lives.
+			]
+		}
+		gameLost: {
+			result: fail
+			messages: [
+				Your opponent got his regroup actions, and that was the end of it.
+			]
+		}
+	}
+	opening: [
+		{
+			header: Smeagol Slinks In
+			text: "*A Decipher Playmat Puzzle, first published July 15, 2003 (author not credited).* [Read the original on the Wayback Machine](https://web.archive.org/web/20030802040442/http://lotrtcg.decipher.com:80/contests/smeagolslinksin/smeagolslinksin.php).\n\nThings are not going well for you. You've double-moved into site 9, battered and exhausted, because to let your opponent get there first would be giving them the game. You have only three companions left, including an unwounded Sméagol, but your opponent has only the three minions already on the table. Things could be worse."
+		}
+		{
+			text: "Unfortunately, they will be. Your opponent gloatingly tells you he's got four copies of Coming for the Ring in his hand, so he can heal all his Orcs and then exert them to kill you in the regroup phase. He's probably got at least one The Trees Are Strong as well, just to make you really miserable.\n\nYou've only one condition left in play, and a hand almost entirely full of Shadow. One Free Peoples card stands alone, and it's not even a skirmish event!"
+		}
+		{
+			text: "It's the start of the skirmish phase, and your opponent is awaiting your move.\n\n**Choose the condition and the event, then kill every minion before your opponent gets a regroup action, with a Ring-bearer still alive.**"
+		}
+	]
+	steps: [
+	]
+	solutions: [
+		{
+			name: published
+			note: Don't Look at Them discards the three Shadow cards from hand to wound Sharku, so Smeagol wins his skirmish unwounded; in the regroup phase Safe Paths exerts him three times and wounds every minion.
+			picks: {
+				condition: 6_39
+				event: 6_44
+			}
+			answers: [
+				choose(smeagol)
+				use(condition)
+				choose(bow, mumak, strike)
+				choose(frodo)
+				pass
+				pass
+				choose(sam)
+				pass
+				play(event)
+			]
+		}
+	]
+}

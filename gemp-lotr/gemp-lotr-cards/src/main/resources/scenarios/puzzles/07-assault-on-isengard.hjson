@@ -1,0 +1,461 @@
+{
+	id: decipher-07-assault-on-isengard
+	version: 1
+	kind: puzzle
+	title: Assault on Isengard
+	summary: It is the maneuver phase at Orthanc Balcony.  Name the ally in your support area and the three cards in your hand with Stump and Bramble so that Frodo survives, no Free Peoples character dies, every Orc is killed, and Saruman, his staff, Grima, the Palantir and the Tower of Orthanc are still on the table.
+	author: Decipher (Playmat Puzzle, 30 June 2003)
+	note: Transcribed from the Wayback Machine capture; the published key's families are the solutions.  Cards named without a subtitle are The Palantir of Orthanc 3_67 (the one card of that title with no subtitle; 4_166 is the Seventh Seeing-stone), Hobbit Sword 1_299 (4_306 has the same text), Greed 1_125 and Tower of Orthanc 3_71; Weary 4_212 is borne by Gandalf, as its row in the table shows.  The Shadow player has no hand and neither player a draw deck, as the table shows nothing of them.  Gemp ends a game at the start of the regroup phase at site 9, before anything can be judged there, so the scenario's rules move the game's own win to site 10 and the puzzle is judged at the start of that regroup phase instead.  An Orc that is killed is put out of the game by the scenario's rules, so that the judge can tell a killed Orc from one discarded or returned to hand.
+	format: scenario
+	human: freeps
+	opponent: {
+		fallback: eager
+		leftovers: ringBearer
+		orders: [
+			{
+				id: greed-on-gandalf
+				note: Greed's wound goes where it kills: Gandalf, at one vitality.  Six companions are then no longer there to spot, so it is used once.
+				when: opponent, cards, text(wound)
+				answer: choose(gandalf)
+			}
+			{
+				id: leftovers-to-gandalf
+				note: Saruman and Grima, if the Free Peoples player leaves them to the Shadow, go to Gandalf, who either kills them (and they must stay on the table) or dies under them.
+				when: opponent, assign
+				answer: assign(gandalf: saruman + grima, ringBearer: rest)
+			}
+			{
+				id: saruman-to-gandalf
+				when: opponent, assign
+				answer: assign(gandalf: saruman, ringBearer: rest)
+			}
+			{
+				id: grima-to-gandalf
+				when: opponent, assign
+				answer: assign(gandalf: grima, ringBearer: rest)
+			}
+		]
+	}
+	coverage: guided
+	options: {
+		autoPass: true
+		opponentDelayMs: 0
+	}
+	cards: {
+		freeps: {
+			frodo: 1_289
+			ring: 1_1
+			gandalf: 4_90
+			shadowfax: 4_100
+			gandalfsStaff: 4_91
+			birchseed: 5_15
+			lindenroot: 5_19
+			merry: 1_303
+			merrysSword: 1_299
+			pippin: 2_110
+			pippinsSword: 1_299
+			treebeard: 4_104
+			stump: 4_101
+		}
+		shadow: {
+			oppFrodo: 1_289
+			saruman: 4_173
+			sarumansStaff: 4_174
+			grima: 4_154
+			forger: 3_56
+			worker1: 3_62
+			worker2: 3_62
+			commander: 3_64
+			overseer: 3_65
+			tower: 3_71
+			palantir: 3_67
+			greed: 1_125
+			weary: 4_212
+		}
+	}
+	ringBearer: {
+		freeps: frodo
+		shadow: oppFrodo
+	}
+	ring: {
+		freeps: ring
+	}
+	sites: {
+		freeps: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 4_361
+		shadow: 4_326, 4_330, 4_339, 4_343, 4_349, 4_352, 4_355, 4_358, 4_361
+	}
+	rules: {
+		oneSided: true
+		markers: together
+		forbid: shuffle
+		freeps: [
+			{
+				type: modifier
+				modifier: {
+					type: mustSurviveSite10
+				}
+			}
+		]
+		shadow: [
+			{
+				type: trigger
+				optional: false
+				trigger: {
+					type: killed
+					filter: orc
+					memorize: killedOrc
+				}
+				effect: {
+					type: removeCardsInDiscardFromGame
+					player: you
+					select: memory(killedOrc)
+				}
+			}
+		]
+	}
+	pool: set:1-6
+	slots: {
+		ally: {
+			zone: support
+			filter: side:FREE_PEOPLE cardtype:ALLY
+			label: an ally (no wounds)
+		}
+		hand1: {
+			zone: hand
+			label: a card
+		}
+		hand2: {
+			zone: hand
+			label: a card
+		}
+		hand3: {
+			zone: hand
+			label: a card
+		}
+	}
+	setup: {
+		startAt: {
+			phase: maneuver
+			site: 9
+			twilight: 12
+		}
+		freeps: {
+			characters: gandalf, birchseed, lindenroot, merry, pippin
+			support: treebeard
+			hand: stump
+		}
+		shadow: {
+			minions: saruman, grima, forger, worker1, worker2, commander, overseer
+			support: tower, palantir, greed
+		}
+		attach: {
+			shadowfax: gandalf
+			gandalfsStaff: gandalf
+			weary: gandalf
+			merrysSword: merry
+			pippinsSword: pippin
+			sarumansStaff: saruman
+		}
+		wounds: {
+			gandalf: 4
+			lindenroot: 2
+			merry: 2
+			pippin: 2
+			saruman: 1
+			forger: 1
+			worker1: 1
+		}
+		burdens: 9
+	}
+	outcome: {
+		judge: {
+			at: startOf(regroup)
+			win: [
+				{
+					type: not
+					requires: {
+						type: hasCardInDeadPile
+						filter: any
+					}
+				}
+				{
+					type: hasCardInRemoved
+					player: shadow
+					filter: orc
+					count: 5
+				}
+				{
+					type: canSpot
+					filter: alias(saruman)
+				}
+				{
+					type: canSpot
+					filter: alias(sarumansStaff)
+				}
+				{
+					type: canSpot
+					filter: alias(grima)
+				}
+				{
+					type: canSpot
+					filter: alias(palantir)
+				}
+				{
+					type: canSpot
+					filter: alias(tower)
+				}
+			]
+		}
+		gameLost: {
+			result: fail
+			messages: [
+				Frodo did not survive Orthanc Balcony.
+			]
+		}
+		winMessages: Every Orc is dead, the Fellowship is whole, and Saruman and his treasures are kept for The Return of the King.
+		loseMessages: At the end of the turn a Free Peoples character was dead, an Orc was alive or not killed, or Saruman, his staff, Grima, the Palantir or the Tower was gone.
+	}
+	opening: [
+		{
+			header: Assault on Isengard
+			text: "*A Decipher Playmat Puzzle, first published June 30, 2003 (author not credited).* [Read the original on the Wayback Machine](https://web.archive.org/web/20030802035001/http://lotrtcg.decipher.com:80/contests/assaultonisengard/assaultonisengard.php).\n\nFor most of The Fellowship of the Ring and The Two Towers, the Fellowship is on the run, dodging minions and just barely surviving. But by the end of The Two Towers the tide begins to turn, and the forces of the Free Peoples muster for battle. This puzzle lets you guide them through one of its climactic scenes."
+		}
+		{
+			text: "It is the maneuver phase at site 9.\n\n**Choose the four missing cards, an ally in your support area and three cards in your hand, that win the game with every one of these conditions met:**\n\n- Frodo must survive, just like in a regular game.\n- No Free Peoples character may die.\n- Every Orc must be killed. Discarding one does not count, and neither does merely beating it.\n- Saruman, his staff, Gríma, the Palantír and the Tower of Orthanc must still be on the table when the fighting is over (we need them for The Return of the King).\n\nYou may not shuffle your draw deck."
+		}
+	]
+	steps: [
+	]
+	solutions: [
+		{
+			name: published-you-cannot-pass
+			note: Sentinels (exerting Rumil) discards Greed and Weary before the Shadow can act; You Cannot Pass! keeps Saruman to one skirmish, which Birchseed (allowed by exerting Pippin) survives; Rumil's arrow lets Treebeard kill the Overseer; Gandalf kills the Commander first, so Lindenroot (allowed by exerting Merry) overwhelms a Worker and Merry kills the Forger; Dagger Strike lets Pippin kill the other Worker; Frodo loses to Grima and takes one wound.
+			picks: {
+				ally: 1_57
+				hand1: 2_20
+				hand2: 2_30
+				hand3: 1_102
+			}
+			answers: [
+				play(hand1)
+				choose(greed, weary)
+				play(hand2)
+				choose(saruman)
+				play(stump)
+				use(ally)
+				choose(overseer)
+				use(birchseed)
+				choose(pippin)
+				use(lindenroot)
+				assign(gandalf: commander, treebeard: overseer, pippin: worker1, lindenroot: worker2, merry: forger, birchseed: saruman, frodo: grima)
+				choose(gandalf)
+				pass
+				choose(lindenroot)
+				pass
+				choose(pippin)
+				play(hand3)
+				choose(pippin)
+				pass
+				choose(merry)
+				pass
+				choose(treebeard)
+				pass
+				choose(birchseed)
+				pass
+				choose(frodo)
+				pass
+				pass
+			]
+		}
+		{
+			name: hobbit-intuition-dagger-strike
+			note: As the first, with Saruman fierce: Birchseed takes him in the first round, and in the fierce round Frodo takes him with Hobbit Intuition (strength 7, not overwhelmed by 10).
+			picks: {
+				ally: 1_57
+				hand1: 2_20
+				hand2: 1_296
+				hand3: 1_102
+			}
+			answers: [
+				play(hand1)
+				choose(greed, weary)
+				play(stump)
+				use(ally)
+				choose(overseer)
+				use(birchseed)
+				option(Exert)
+				choose(pippin)
+				use(lindenroot)
+				option(Exert)
+				pass
+				assign(gandalf: commander, treebeard: overseer, pippin: worker1, lindenroot: worker2, merry: forger, birchseed: saruman, frodo: grima)
+				choose(gandalf)
+				pass
+				choose(lindenroot)
+				pass
+				choose(pippin)
+				play(hand3)
+				choose(pippin)
+				pass
+				choose(merry)
+				pass
+				choose(treebeard)
+				pass
+				choose(birchseed)
+				pass
+				choose(frodo)
+				pass
+				pass
+				assign(frodo: saruman)
+				choose(frodo)
+				play(hand2)
+				choose(frodo)
+				pass
+				pass
+				pass
+			]
+		}
+		{
+			name: depart-silently-servant
+			note: Depart Silently makes Frodo strength 7 until the regroup phase, so he takes Saruman in both rounds (four wounds of five); Birchseed kills the Forger and Merry holds Grima; Servant of the Secret Fire makes Pippin's Worker strength 2, which he overwhelms.
+			picks: {
+				ally: 1_57
+				hand1: 2_20
+				hand2: 3_31
+				hand3: 1_83
+			}
+			answers: [
+				play(hand1)
+				choose(greed, weary)
+				play(hand2)
+				choose(frodo)
+				play(stump)
+				use(ally)
+				choose(overseer)
+				use(birchseed)
+				choose(pippin)
+				use(lindenroot)
+				assign(gandalf: commander, treebeard: overseer, pippin: worker1, lindenroot: worker2, birchseed: forger, merry: grima, frodo: saruman)
+				choose(gandalf)
+				pass
+				choose(lindenroot)
+				pass
+				choose(pippin)
+				play(hand3)
+				choose(worker1)
+				pass
+				choose(birchseed)
+				pass
+				choose(merry)
+				pass
+				choose(treebeard)
+				pass
+				choose(frodo)
+				pass
+				pass
+				pass
+				assign(frodo: saruman)
+				choose(frodo)
+				pass
+				pass
+				pass
+			]
+		}
+		{
+			name: severed-his-bonds-dagger-strike
+			note: As Hobbit Intuition: Severed His Bonds keeps Frodo from being overwhelmed by fierce Saruman unless tripled.
+			picks: {
+				ally: 1_57
+				hand1: 2_20
+				hand2: 4_319
+				hand3: 1_102
+			}
+			answers: [
+				play(hand1)
+				choose(greed, weary)
+				play(stump)
+				use(ally)
+				choose(overseer)
+				use(birchseed)
+				option(Exert)
+				choose(pippin)
+				use(lindenroot)
+				option(Exert)
+				pass
+				assign(gandalf: commander, treebeard: overseer, pippin: worker1, lindenroot: worker2, merry: forger, birchseed: saruman, frodo: grima)
+				choose(gandalf)
+				pass
+				choose(lindenroot)
+				pass
+				choose(pippin)
+				play(hand3)
+				choose(pippin)
+				pass
+				choose(merry)
+				pass
+				choose(treebeard)
+				pass
+				choose(birchseed)
+				pass
+				choose(frodo)
+				pass
+				pass
+				assign(frodo: saruman)
+				choose(frodo)
+				play(hand2)
+				choose(frodo)
+				pass
+				pass
+				pass
+			]
+		}
+		{
+			name: servant-servant
+			note: Servant of the Secret Fire in both roles: once on Saruman in the fierce round (strength 7 against Frodo's 4), once on Pippin's Worker.
+			picks: {
+				ally: 1_57
+				hand1: 2_20
+				hand2: 1_83
+				hand3: 1_83
+			}
+			answers: [
+				play(hand1)
+				choose(greed, weary)
+				play(stump)
+				use(ally)
+				choose(overseer)
+				use(birchseed)
+				option(Exert)
+				choose(pippin)
+				use(lindenroot)
+				option(Exert)
+				pass
+				assign(gandalf: commander, treebeard: overseer, pippin: worker1, lindenroot: worker2, merry: forger, birchseed: saruman, frodo: grima)
+				choose(gandalf)
+				pass
+				choose(lindenroot)
+				pass
+				choose(pippin)
+				play(hand3)
+				choose(worker1)
+				pass
+				choose(merry)
+				pass
+				choose(treebeard)
+				pass
+				choose(birchseed)
+				pass
+				choose(frodo)
+				pass
+				pass
+				assign(frodo: saruman)
+				choose(frodo)
+				play(hand2)
+				choose(saruman)
+				pass
+				pass
+				pass
+			]
+		}
+	]
+}

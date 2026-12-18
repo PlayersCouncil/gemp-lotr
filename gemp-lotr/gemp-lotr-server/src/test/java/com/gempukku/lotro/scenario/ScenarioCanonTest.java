@@ -38,6 +38,11 @@ public class ScenarioCanonTest {
         List<File> roots = new ArrayList<>(List.of(new File("src/test/resources/scenarios")));
         //The sandboxes that ship are held to it, though: they have no script to change, only a board to lay out
         roots.add(new File("../gemp-lotr-cards/src/main/resources/scenarios/sandboxes"));
+        //So are the puzzles that ship: each is a finished thing with its solutions written down, and a change to a card
+        // or a rule that breaks one should fail the build rather than be found by a player
+        roots.add(new File("../gemp-lotr-cards/src/main/resources/scenarios/puzzles"));
+        //(named apart from the fixtures, some of which are earlier copies of the same puzzles under the same names)
+        List<File> shipped = List.copyOf(roots.subList(1, roots.size()));
         //-Dscenario.folder=<folder>[:<folder>...] plays every scenario under those folders as well (drafts, an author's
         // own folder), each named by its place under the folder it was found in
         String more = System.getProperty("scenario.folder", "");
@@ -51,7 +56,7 @@ public class ScenarioCanonTest {
         for (File root : roots) {
             if (!root.isDirectory())
                 continue;
-            String prefix = root == roots.getFirst() ? "" : root.getName() + File.separator;
+            String prefix = root == roots.getFirst() ? "" : (shipped.contains(root) ? "shipped" + File.separator : "") + root.getName() + File.separator;
             try (Stream<Path> paths = Files.walk(root.toPath())) {
                 paths.filter(path -> path.toString().endsWith(".hjson") && !path.toString().contains(File.separator + "campaigns" + File.separator))
                         .sorted()
