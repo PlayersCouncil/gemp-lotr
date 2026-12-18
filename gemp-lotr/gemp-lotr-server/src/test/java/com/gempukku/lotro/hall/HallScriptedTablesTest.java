@@ -103,8 +103,10 @@ public class HallScriptedTablesTest {
         assertEquals("PLAYING", tutorial.get("status"));
         assertEquals("true", tutorial.get("watchable"));
         assertEquals("Tutorial", tutorial.get("format"));
-        assertEquals("Into the Wild", tutorial.get("tournament"));
-        assertEquals("alice,The Shadow", tutorial.get("players"));
+        //(in sections, as an ordinary table's: this one is in no campaign)
+        assertEquals("Tutorial - Into the Wild", tutorial.get("tournament"));
+        //(its opponent marked as no person, whatever the scenario calls it)
+        assertEquals("alice,~The Shadow", tutorial.get("players"));
         assertEquals("At sites: 1, 1", tutorial.get("statusDescription"));
         assertEquals("false", tutorial.get("playing"));
         assertEquals("false", tutorial.get("isPrivate"));
@@ -113,7 +115,15 @@ public class HallScriptedTablesTest {
         Map<String, String> puzzle = bob.tables().get(TableHolder.SCRIPTED_TABLE + "8");
         assertEquals("Puzzle", puzzle.get("format"));
         assertEquals("Choosing cards", puzzle.get("statusDescription"));
-        assertEquals("alice,Puzzle", puzzle.get("players"));
+        assertEquals("alice,~Puzzle", puzzle.get("players"));
+        assertEquals("Puzzle - Like That Would Happen", puzzle.get("tournament"));
+
+        //A name already marked is not marked again (a scenario file's cannot be: ScenarioParser holds it to letters and
+        //the like; a sandbox's or a test's set in code can)
+        _scripted.add(scripted("9", ScenarioDefinition.Kind.SANDBOX, "Sandbox", "~Gollum", false));
+        Map<String, String> sandbox = signUp(_bob).tables().get(TableHolder.SCRIPTED_TABLE + "9");
+        assertEquals("alice,~Gollum", sandbox.get("players"));
+        assertEquals("Sandbox - Sandbox", sandbox.get("tournament"));
 
         //Its player sees it as their own table, and the hall does not open it for them as a game just started
         Seen alice = signUp(_alice);

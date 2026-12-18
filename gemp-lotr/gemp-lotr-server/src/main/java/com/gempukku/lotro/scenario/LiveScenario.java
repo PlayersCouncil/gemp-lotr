@@ -545,6 +545,15 @@ public class LiveScenario implements ScenarioSession.Listener {
     }
 
     /**
+     * @return The title of the campaign the scenario is played as part of (the first of the campaigns' order, where
+     * several list it: see ScenarioLibrary.campaignOf); null if it is in none.
+     */
+    public String CampaignTitle() {
+        Object title = _campaign == null ? null : _campaign.get("title");
+        return title instanceof String text && !text.isBlank() ? text : null;
+    }
+
+    /**
      * Has something done as soon as the scenario has settled how it ended.  That can be just before its game ends
      * (the scenario ended the game) or just after (the game ended the scenario).  It is done inside the game's lock.
      */
@@ -1068,15 +1077,16 @@ public class LiveScenario implements ScenarioSession.Listener {
 
     /**
      * What everybody at the game is shown of the scenario, spectators included: the account the scripted opponent
-     * plays under, and the name the game shows it by (as the info event has them, and the hall's table), and the
-     * person playing (whose side of the table a spectator watches from).  Nothing
-     * else: the scenario's steps, messages, slots, picks and solutions are the person's alone.
+     * plays under, and the name a spectator's page shows it by (as the hall's table names it: see
+     * ScenarioDefinition.opponentTableName; the person's own page goes by the info event's), and the person playing
+     * (whose side of the table a spectator watches from).  Nothing else: the scenario's steps, messages, slots, picks and solutions are the person's alone.
      */
     private Map<String, Object> namesEvent() {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("type", NAMES);
         event.put("opponent", _opponent);
-        event.put("opponentName", _def.opponentDisplayName());
+        //(as the hall's table names it, which is where a spectator came from: the person's own page goes by the info's)
+        event.put("opponentName", _def.opponentTableName());
         //(whose side of the table a spectator watches from: the person's, all game long)
         event.put("human", _human);
         return event;

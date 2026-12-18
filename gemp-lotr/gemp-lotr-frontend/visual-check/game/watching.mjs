@@ -74,10 +74,12 @@ export async function hallRow(page, server, gameId, max = 15000) {
 }
 
 /**
- * What a row should say of a scripted game: Playing Tables, its kind where the format goes, the title, the player
- * first among the players, and Spectate leading to its game. Problems into `problems`.
+ * What a row should say of a scripted game: Playing Tables, its kind where the format goes, its table info in sections
+ * as an ordinary table's ("Puzzle - Decipher Puzzles - Like That Would Happen!": the kind, the campaign if it is in
+ * one, the title), the player and then the scripted opponent marked with ~ (so that nobody takes it for a person), and
+ * Spectate leading to its game. Problems into `problems`.
  */
-export function expectRow(row, { kind, title, player, gameId }, problems) {
+export function expectRow(row, { kind, title, campaign = null, player, gameId }, problems) {
   if (!row) {
     problems.push(`the hall shows no table for game ${gameId}`);
     return;
@@ -85,9 +87,18 @@ export function expectRow(row, { kind, title, player, gameId }, problems) {
   const [format, tournament, , players] = row.cells;
   if (row.section !== 'playing') problems.push(`the table is in the "${row.section}" section`);
   if (format !== kind) problems.push(`the table's format cell says "${format}", not "${kind}"`);
-  if (!tournament?.includes(title)) problems.push(`the table does not name "${title}": "${tournament}"`);
-  if (!players?.startsWith(player)) problems.push(`the table's players are "${players}"`);
+  const info = [kind, campaign, title].filter(Boolean).join(' - ');
+  if (tournament !== info) problems.push(`the table's info is "${tournament}", not "${info}"`);
+  const [first, opponent, ...more] = players?.split(', ') ?? [];
+  if (first !== player || more.length > 0) problems.push(`the table's players are "${players}"`);
+  if (!opponent?.startsWith('~') || opponent.startsWith('~~'))
+    problems.push(`the table names the scripted opponent "${opponent}", not marked with one ~`);
   if (!row.href?.endsWith(`gameId=${gameId}`)) problems.push(`Spectate leads to ${row.href}`);
+}
+
+/** The scripted opponent as a row of the hall names it ("~Puzzle"); null if it names none. */
+export function rowOpponent(row) {
+  return row?.cells[3]?.split(', ')[1] ?? null;
 }
 
 /** The chat lines a page shows, as text. */
@@ -100,7 +111,15 @@ export async function chatLines(page) {
  * player's own (but what `allowed` names of WATCH_UI.playersOnly: a held puzzle's slots, which a spectator sees), no field to talk in (once the chat has answered); the server refuses a message from them. Problems
  * into `problems`.
  */
-export async function expectSpectator(page, server, who, gameId, href, problems, { allowed = [] } = {}) {
+export async function expectSpectator(
+  page,
+  server,
+  who,
+  gameId,
+  href,
+  problems,
+  { allowed = [], opponent = null } = {},
+) {
   await page.goto(href.startsWith('http') ? href : `${server}${href}`);
   await page.locator(WATCH_UI.spectator).waitFor({ timeout: 20000 });
   await page.locator(WATCH_UI.card).first().waitFor({ timeout: 20000 });
@@ -110,9 +129,11 @@ export async function expectSpectator(page, server, who, gameId, href, problems,
     if (await page.locator(selector).count()) problems.push(`the spectator is shown ${selector}`);
   }
   if (await page.locator(WATCH_UI.chatInput).count()) problems.push('the spectator has a field to talk in');
-  // The scripted opponent goes by the name the game shows it by (the names everybody is sent), never its account's
-  if ((await page.locator(WATCH_UI.game).textContent())?.includes('~Scenario'))
-    problems.push('the spectator is shown the opponent as "~Scenario"');
+  // The scripted opponent goes by the name the names everybody is sent give it, never its account's
+  const shown = (await page.locator(WATCH_UI.game).textContent()) ?? '';
+  if (shown.includes('~Scenario')) problems.push('the spectator is shown the opponent as "~Scenario"');
+  // ...and as the hall's table named it, where they came from
+  if (opponent && !shown.includes(opponent)) problems.push(`the spectator is not shown the opponent as "${opponent}"`);
   // (`who.post` throws on a refusal: the call made by hand, to read its status)
   const refused = await fetch(`${server}/gemp-lotr-server/chat/Game${gameId}`, {
     method: 'POST',

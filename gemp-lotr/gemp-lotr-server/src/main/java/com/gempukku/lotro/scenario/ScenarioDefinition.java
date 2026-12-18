@@ -157,6 +157,20 @@ public final class ScenarioDefinition {
         };
     }
 
+    /**
+     * The scripted opponent's name where somebody other than the person playing sees it: a Game Hall table and a
+     * spectator's page.  It is marked with a leading ~, as the bots' names are, so that nobody takes "Puzzle" for a
+     * person playing a puzzle; a name that already starts with ~ (one set in code: a file's cannot, see ScenarioParser)
+     * is left as it is.  A name to show only: no account goes by it, and nothing looks it up.
+     */
+    public String opponentTableName() {
+        String name = opponentDisplayName();
+        return name.startsWith(BOT_MARK) ? name : BOT_MARK + name;
+    }
+
+    /** What a name that is not a person's starts with (the bots', the scripted opponent's account). */
+    private static final String BOT_MARK = "~";
+
     /** Where a card can be put when the board is first arranged. */
     public enum SetupZone { CHARACTERS, SUPPORT, MINIONS, HAND, DECK, DISCARD, DEAD_PILE, REMOVED }
 

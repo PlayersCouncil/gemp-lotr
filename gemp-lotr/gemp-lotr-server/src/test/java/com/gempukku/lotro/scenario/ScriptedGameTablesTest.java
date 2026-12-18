@@ -160,8 +160,10 @@ public class ScriptedGameTablesTest {
         assertEquals("the person, whose side a spectator watches from", PLAYER.getName(), names.getString("human"));
         assertEquals("names", names.getString("type"));
         assertEquals(LiveScenario.OPPONENT_PLAYER, names.getString("opponent"));
-        assertEquals(game.getScenario().Definition().opponentDisplayName(), names.getString("opponentName"));
-        assertEquals("The Shadow", names.getString("opponentName"));
+        assertEquals(game.getScenario().Definition().opponentTableName(), names.getString("opponentName"));
+        assertEquals("as the hall's table names it", "~The Shadow", names.getString("opponentName"));
+        //(the person's own page names it as the scenario does)
+        assertEquals("The Shadow", game.getScenario().Definition().opponentDisplayName());
     }
 
     @Test
@@ -173,7 +175,7 @@ public class ScriptedGameTablesTest {
                 .filter(event -> event.getType() == GameEvent.Type.SCENARIO).map(GameEvent::getScenario).toList();
         //(and, the puzzle being held, its slots: see ScriptedPuzzleWatchingTest)
         assertEquals("{\"type\":\"names\",\"opponent\":\"" + LiveScenario.OPPONENT_PLAYER
-                + "\",\"opponentName\":\"Puzzle\",\"human\":\"" + PLAYER.getName() + "\"}", said.getFirst());
+                + "\",\"opponentName\":\"~Puzzle\",\"human\":\"" + PLAYER.getName() + "\"}", said.getFirst());
     }
 
     @Test

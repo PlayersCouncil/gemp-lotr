@@ -32,6 +32,7 @@ import {
   followed,
   hallRow,
   pageFor,
+  rowOpponent,
   watcherSession,
 } from './watching.mjs';
 
@@ -1085,7 +1086,7 @@ const CHECKS = {
     await shot('hall');
     expectRow(row, { kind: 'Tutorial', title: PAGE.title, player, gameId: game.gameId }, problems);
     if (!row?.href) return;
-    await expectSpectator(stands, server, watcher.who, game.gameId, row.href, problems);
+    await expectSpectator(stands, server, watcher.who, game.gameId, row.href, problems, { opponent: rowOpponent(row) });
     await expectPersonsSide(stands, problems);
     await shot('watching');
     await seat.shot('watched');
