@@ -44,9 +44,9 @@ import java.util.stream.Stream;
  *     archive/                every scenario file that was replaced or deleted through the server (ScenarioArchive).
  *
  * The scenarios that ship with the game (gemp-lotr-cards, resources/scenarios) are copied into public/ when the
- * server starts, each in place of whatever is at its path (copyShipped).  A file in public/ that does not ship (an
- * approved submission, say) is the server's own and is left alone.  Without a data folder (a developer's checkout,
- * the tests) the shipped folder is read as the public one.
+ * server starts, each to its path there if nothing is at that path yet (copyShipped).  A file that is already in
+ * public/ is the server's and is never overwritten.  Without a data folder (a developer's checkout, the tests) the
+ * shipped folder is read as the public one.
  *
  * Beside the files, each folder keeps what is known about its scenarios in a .meta.json (Meta): a player's scenario's
  * place in review, a public scenario being disabled, and so on.
@@ -704,11 +704,12 @@ public class ScenarioLibrary implements Cached {
 
     /**
      * Puts the scenarios that ship into the public folder: every scenario and campaign file of the repository's folder
-     * is copied to the same path under public/, in place of whatever is there.  That is all of it.  Nothing is compared,
-     * remembered or removed, and a file in public/ that the repository does not have is left as it is.  It is done when
-     * the server starts, and again if the repository's folder changes under a running server or its cache is cleared:
-     * a scenario that ships is changed in the repository, since a change made to it on the server lasts only until
-     * then, and one that should not be offered is disabled (Scenario Admin).
+     * that public/ has no file for is copied to the same path there.  That is all of it.  A file that is already there
+     * is left exactly as it is, whatever it says, so nothing done to it on the server is undone; nothing is compared,
+     * remembered or removed.  It is done when the server starts, and again if the repository's folder changes under a
+     * running server or its cache is cleared.  A server that already has a scenario does not get the repository's
+     * later changes to it this way: its file is deleted (the next start puts the repository's there) or changed on
+     * the server.  One that should not be offered is disabled (Scenario Admin): deleted, it would come back.
      */
     private void copyShipped() {
         if (_userFolder == null || _shippedFolder == null || !_shippedFolder.isDirectory())
@@ -719,11 +720,10 @@ public class ScenarioLibrary implements Cached {
         try (Stream<Path> paths = Files.walk(_shippedFolder.toPath(), MAX_DEPTH)) {
             for (Path path : paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".hjson")).sorted().toList()) {
                 Path ours = _canonicalFolder.toPath().resolve(_shippedFolder.toPath().relativize(path).toString());
-                //(a file that already says the same is left untouched, so that it is not read and played through again)
-                if (Files.isRegularFile(ours) && Files.mismatch(path, ours) == -1)
+                if (Files.exists(ours))
                     continue;
                 Files.createDirectories(ours.getParent());
-                Files.copy(path, ours, StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(path, ours);
             }
         } catch (IOException | RuntimeException exp) {
             LOG.error("The scenarios that ship could not be copied into " + _canonicalFolder, exp);

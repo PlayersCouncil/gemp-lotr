@@ -5,9 +5,11 @@ convenient; campaign files (ordered lists of scenarios) go in `campaigns/`. What
 (`puzzles/`, in the campaign `campaigns/decipher.hjson`) and the sandbox (`sandboxes/`); there are no tutorials
 among them.
 
-When a server starts, every file here is copied to the same path in its public scenarios folder, in place of whatever
-is there. That is the whole of it: a scenario that ships is changed here, not on the server, and one that should not
-be offered is disabled in Scenario Admin.
+When a server starts, every file here that its public scenarios folder has no file for is copied to the same path
+there. That is the whole of it. A file the server already has is never overwritten, so what is changed on a server
+stays changed, and a change made here reaches only the servers that do not have the file yet: on one that has it,
+delete its copy and restart, or change it there. A scenario that should not be offered is disabled in Scenario Admin
+(deleted, it comes back at the next start).
 
 Every scenario in this folder is played through headless by `ScenarioCanonTest` as part of the ordinary test run, so
 one that has fallen out of step with the cards or the rules fails the build.

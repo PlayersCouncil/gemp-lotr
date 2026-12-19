@@ -115,9 +115,10 @@ public class ScenarioShelfTest {
         assertTrue("Campaigns are brought across too", new File(pub, "campaigns/basics.hjson").isFile());
         assertEquals("basics", library.campaignOf("one").id());
 
-        //Changed in the repository: the public one is the repository's again, and that is all that happens
+        //Changed in the repository: the public one is already there, and is left as it is
         write(shipped, "tutorials/one.hjson", working("one", "One, revised"));
-        assertEquals("One, revised", library.get("one").def().title);
+        assertEquals("One", library.get("one").def().title);
+        assertEquals("One", restarted().get("one").def().title);
         assertTrue("Nothing is archived by the copying", library.archive().list().isEmpty());
         assertFalse("Nor is anything kept about it", new File(pub, ".shipped.json").exists());
     }
@@ -129,7 +130,7 @@ public class ScenarioShelfTest {
     }
 
     @Test
-    public void WhatIsDoneHereToAShippedScenarioLastsUntilTheServerNextStarts() throws Exception {
+    public void WhatIsChangedHereStaysChangedAndWhatIsDeletedHereComesBack() throws Exception {
         write(shipped, "one.hjson", working("one", "One"));
         write(shipped, "two.hjson", working("two", "Two"));
         library.getAll();
@@ -140,8 +141,8 @@ public class ScenarioShelfTest {
         assertNull(library.get("two"));
 
         restarted();
-        assertEquals("One", library.get("one").def().title);
-        assertEquals("Two", library.get("two").def().title);
+        assertEquals("What is there is never overwritten", "Ours", library.get("one").def().title);
+        assertEquals("What is not there is put there", "Two", library.get("two").def().title);
     }
 
     @Test
@@ -442,9 +443,9 @@ public class ScenarioShelfTest {
         shelf.submit("ketura", copy.path());
         shelf.approve("ketura", copy.path(), "admin");
         assertEquals("current", mine("ketura", copy.path()).get("published"));
-        //The repository changes it, and its version takes the public one's place
-        write(shipped, "one.hjson", working("one", "Repository's"));
-        assertEquals("Repository's", library.get("one").def().title);
+        //The public file is changed by hand on the server
+        write(pub, "one.hjson", working("one", "Changed by hand"));
+        assertEquals("Changed by hand", library.get("one").def().title);
         assertNull(mine("ketura", copy.path()).get("published"));
         shelf.submit("ketura", copy.path());
     }
