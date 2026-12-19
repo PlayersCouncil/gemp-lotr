@@ -39,16 +39,26 @@ describe("taking a game back, in undo.js's words", () => {
   it('explains the tiers; a revert needs approval only where somebody is asked', () => {
     const asks = { green: true, yellow: true, red: true, asks: true, timeoutSeconds: 60 };
     expect(tierHelp(asks)).toEqual([
-      { tier: 'GREEN', word: ' Undo. ', means: 'Only your own choice. Nobody is asked.' },
-      { tier: 'YELLOW', word: ' Revert. ', means: 'Your opponent replays choices. Needs their approval.' },
-      { tier: 'RED', word: ' Revert. ', means: 'Hidden information was revealed. Needs their approval.' },
+      { tier: 'GREEN', word: ' Undo. ', means: 'Only you are affected, so no approval is needed.' },
+      {
+        tier: 'YELLOW',
+        word: ' Revert. ',
+        means:
+          'Your opponent made decisions such as passing which you have now seen. Requires their approval to revert.',
+      },
+      {
+        tier: 'RED',
+        word: ' Revert. ',
+        means:
+          "Hidden information was revealed, either from a deck or your opponent's hand. Requires their approval to revert.",
+      },
     ]);
     expect(tierHelp({ ...asks, asks: false }).map((line) => line.means)).toEqual([
-      'Only your own choice. Nobody is asked.',
-      'Your opponent replays choices.',
-      'Hidden information was revealed.',
+      'Only you are affected, so no approval is needed.',
+      'Your opponent made decisions such as passing which you have now seen.',
+      "Hidden information was revealed, either from a deck or your opponent's hand.",
     ]);
-    expect(tierHelp(null)[1]?.means).toBe('Your opponent replays choices.');
+    expect(tierHelp(null)[1]?.means).toBe('Your opponent made decisions such as passing which you have now seen.');
   });
 
   it('divides the places by turn and phase, a heading each time either changes', () => {

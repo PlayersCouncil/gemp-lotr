@@ -181,7 +181,7 @@ describe('taking a game back on the game page', () => {
     await click('dialog[data-dialog="undo-list"] [data-undo="info"]');
     expect(help.hidden).toBe(false);
     expect(help.textContent?.replace(/\s+/g, ' ')).toContain(
-      'Revert. Your opponent replays choices. Needs their approval.',
+      'Revert. Your opponent made decisions such as passing which you have now seen. Requires their approval to revert.',
     );
 
     await click('dialog[data-dialog="undo-list"] [data-undo="point"]:nth-of-type(3) [data-undo="go"]');

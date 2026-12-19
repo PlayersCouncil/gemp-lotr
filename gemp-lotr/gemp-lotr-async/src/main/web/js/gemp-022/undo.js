@@ -37,9 +37,9 @@ var GempLotrUndo = Class.extend({
 
     // How a tier is shown: its mark, what going back to it is called, and what it means (the "i" button)
     TIERS: {
-        GREEN: {mark: "✓", word: "Undo", means: "Only your own choice. Nobody is asked."},
-        YELLOW: {mark: "~", word: "Revert", means: "Your opponent replays choices."},
-        RED: {mark: "✕", word: "Revert", means: "Hidden information was revealed."}
+        GREEN: {mark: "✓", word: "Undo", means: "Only you are affected, so no approval is needed."},
+        YELLOW: {mark: "~", word: "Revert", means: "Your opponent made decisions such as passing which you have now seen."},
+        RED: {mark: "✕", word: "Revert", means: "Hidden information was revealed, either from a deck or your opponent's hand."}
     },
 
     init: function (game) {
@@ -236,7 +236,7 @@ var GempLotrUndo = Class.extend({
         for (var tier in this.TIERS) {
             var look = this.TIERS[tier];
             var line = $("<div></div>").append(this.tierMark(tier)).append($("<b></b>").text(" " + look.word + ". "));
-            line.append($("<span></span>").text(look.means + (tier == "GREEN" || !asks ? "" : " Needs their approval.")));
+            line.append($("<span></span>").text(look.means + (tier == "GREEN" || !asks ? "" : " Requires their approval to revert.")));
             help.append(line);
         }
         var button = $("<button class='undoInfo' title='What the colours mean'>i</button>").click(function () {

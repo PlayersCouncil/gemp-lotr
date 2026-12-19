@@ -11,9 +11,19 @@ import { PendingUndo, RestorePoint, UndoPolicy, UndoTier } from './undo-protocol
 export const TIERS: Readonly<
   Record<UndoTier, { mark: string; word: string; means: string; look: 'own' | 'replays' | 'revealed' }>
 > = {
-  GREEN: { mark: '✓', word: 'Undo', means: 'Only your own choice. Nobody is asked.', look: 'own' },
-  YELLOW: { mark: '~', word: 'Revert', means: 'Your opponent replays choices.', look: 'replays' },
-  RED: { mark: '✕', word: 'Revert', means: 'Hidden information was revealed.', look: 'revealed' },
+  GREEN: { mark: '✓', word: 'Undo', means: 'Only you are affected, so no approval is needed.', look: 'own' },
+  YELLOW: {
+    mark: '~',
+    word: 'Revert',
+    means: 'Your opponent made decisions such as passing which you have now seen.',
+    look: 'replays',
+  },
+  RED: {
+    mark: '✕',
+    word: 'Revert',
+    means: "Hidden information was revealed, either from a deck or your opponent's hand.",
+    look: 'revealed',
+  },
 };
 
 /** The Undo button's text. */
@@ -35,7 +45,7 @@ export function tierHelp(policy: UndoPolicy | null): { tier: UndoTier; word: str
   return (Object.keys(TIERS) as UndoTier[]).map((tier) => ({
     tier,
     word: ` ${TIERS[tier].word}. `,
-    means: TIERS[tier].means + (tier === 'GREEN' || !asks ? '' : ' Needs their approval.'),
+    means: TIERS[tier].means + (tier === 'GREEN' || !asks ? '' : ' Requires their approval to revert.'),
   }));
 }
 
