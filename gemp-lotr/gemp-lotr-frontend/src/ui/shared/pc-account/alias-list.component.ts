@@ -35,8 +35,8 @@ import {
  * The alias list (PC-ACCOUNT.md, "What A Person Does"; on screen the aliases are "Gemp profiles"), the same on the
  * login page and on My Account. Its first line says who is signed in ("Signed in as" the PC account's name, or for a
  * password login "Logged in as" its account, the name in bold), and its buttons: for a PC account Sign Out PC Account
- * (secondary: it signs the account out of every PC service, asked first in the list's own site-styled dialog), and on
- * the login page Return to Login before it (primary: the login page's first screen, the account still signed in); for
+ * (it signs the account out of every PC service, asked first in the list's own site-styled dialog), and on
+ * the login page Return to Login before it (the login page's first screen, the account still signed in); for
  * a password login Log Out. On the login page the sentence is centred, the buttons on a line under it. Then the aliases, ten to a page, each with Enter Gemp; then, further down, Create New Gemp
  * Profile and Link Existing Gemp Account (a PC account; centred on the login page). Either opens a row at the end of
  * the list, where the next alias would show, laid out as an alias's row: the field(s) in place of the name and the
@@ -50,7 +50,7 @@ import {
  * `data-busy` and `aria-busy` while a call is under way) holding `div.gd-alias-list__head` (`p.gd-alias-list__signed-in`
  * with `b.gd-alias-list__who`, then `div.gd-alias-list__exits`: a PC account's
  * `button.gd-button[data-action=return-to-login]` (login page only) and
- * `button.gd-button[data-action=sign-out-pc][data-weight=secondary]`, or a password login's
+ * `button.gd-button[data-action=sign-out-pc]`, or a password login's
  * `button.gd-button[data-action=logout]`; the dialog is `gd-notifier`'s, after everything), then `p.gd-alias-list__blocked` (`id`,
  * while blocked), `p.gd-alias-list__refusal` (`role=alert`: a refused Enter Gemp whose alias has left the list),
  * `p.gd-alias-list__empty` (pc, no aliases), `ul.gd-alias-list__aliases` (`aria-label`) of `li.gd-alias-list__alias`
@@ -100,7 +100,6 @@ import {
                 type="button"
                 class="gd-button"
                 data-action="sign-out-pc"
-                data-weight="secondary"
                 [disabled]="list.busy()"
                 (click)="signOutPcAccount()"
               >

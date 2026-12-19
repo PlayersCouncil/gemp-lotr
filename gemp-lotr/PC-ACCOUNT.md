@@ -101,7 +101,7 @@ aliases:
 - **Return to Login** (the primary of the two by the name): the login page's first screen, the PC account still
   signed in. Legacy Login is on its left as ever; in PC SSO's place, "Currently logged in as" the account, with
   **Enter Gemp** (back to this list) and **Sign Out PC Account** under it;
-- **Sign Out PC Account** (secondary): signs the PC account out of every PC service. It asks first, in the site's
+- **Sign Out PC Account**: signs the PC account out of every PC service. It asks first, in the site's
   own dialog, never the browser's: "This will sign <account> out of all PC services, including RedBook and GEMP.
   Sign out everywhere?" with Yes and No (Ketura, 2026-12-18). Yes is the log-out of everything (below).
 

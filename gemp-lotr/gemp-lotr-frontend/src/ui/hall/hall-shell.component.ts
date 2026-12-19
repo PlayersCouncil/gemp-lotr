@@ -181,7 +181,7 @@ export const ADMIN_TAB_HREF = `${LEGACY_HALL_URL}#admin`;
     >
       <p class="gd-hall__login-required">{{ loginRequired }}</p>
       <div class="gd-dialog__actions" gdDialogActions>
-        <a class="gd-button" data-action="login" [href]="loginUrl()">Register or log in</a>
+        <a class="gd-button" data-action="login" [href]="loginUrl()">Log in or Register</a>
         <button type="button" class="gd-button" data-action="close" (click)="session.dismissLoginRequired()">
           Close
         </button>

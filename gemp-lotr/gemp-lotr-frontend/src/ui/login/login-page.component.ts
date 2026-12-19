@@ -66,7 +66,7 @@ function segments(message: LoginMessage | null): Segment[] {
  * `section.gd-login__column[data-column=sso]` (`h2.gd-login__heading`, `div.gd-login__sso` with
  * `a.gd-button[data-action=pc-login]` and `a.gd-button[data-action=pc-register]`; for a PC account signed in,
  * `p.gd-login__signed-in` with `b.gd-login__who`, `button.gd-button[data-action=enter-gemp]` and
- * `button.gd-button[data-action=sign-out-pc][data-weight=secondary]`), or (`test`) the form alone:
+ * `button.gd-button[data-action=sign-out-pc]`), or (`test`) the form alone:
  * `form.gd-login__form` (`data-mode`, `data-busy` and `aria-busy` while a call is under way): in login mode
  * `p.gd-login__intro` ("Login below, or" `button.gd-button[data-action=register]`; `test` mode only), a `label.gd-login__field` per field
  * (`data-field` = login, password, password-repeated (register mode only); `span.gd-login__label` and
@@ -120,7 +120,6 @@ function segments(message: LoginMessage | null): Segment[] {
                         type="button"
                         class="gd-button"
                         data-action="sign-out-pc"
-                        data-weight="secondary"
                         [disabled]="signingOut()"
                         (click)="signOutPcAccount()"
                       >

@@ -496,11 +496,10 @@ describe('LoginPageComponent and the PC account', () => {
         b.localName,
         b.dataset['action'],
         b.textContent!.trim(),
-        b.dataset['weight'] ?? null,
       ]),
     ).toEqual([
-      ['button', 'enter-gemp', 'Enter Gemp', null],
-      ['button', 'sign-out-pc', 'Sign Out PC Account', 'secondary'],
+      ['button', 'enter-gemp', 'Enter Gemp'],
+      ['button', 'sign-out-pc', 'Sign Out PC Account'],
     ]);
     expect(sso.querySelector('[data-action="pc-login"]')).toBeNull();
     expect(el.dataset['pc']).toBe('pc');

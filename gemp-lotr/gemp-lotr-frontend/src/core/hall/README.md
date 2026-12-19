@@ -86,7 +86,7 @@ The hall is split into five parts; 4.1a is the core of the frame and the chat, *
   starts, the readout says "Not logged in" (login link) and the chat shows its not-logged-in warning with "Click here
   to register or log in." and "Log in to chat" in the box; any other failure starts the hall anyway.
 - Opening a tab that needs logging in starts the hall, or, once a request found the viewer not logged in, shows the
-  "Not logged in" dialog (one at a time: `loginRequired`), with "Register or log in" and "Close".
+  "Not logged in" dialog (one at a time: `loginRequired`), with "Log in or Register" and "Close".
 - Login links go to `/gemp-lotr/` with the current hall link to come back to (GempLinks.loginUrl; 4.1b).
 - Side requests' errors (requestFailed): 401 → that dialog; 0 / 504 → nothing (the readout reports connectivity);
   others → "Server error" dialog. Each part handles its own calls through the Notifier.

@@ -103,7 +103,7 @@ describe('AliasListComponent', () => {
       'playing:playing',
     ]);
     expect(enterOf('Underhill').textContent!.trim()).toBe('Enter Gemp');
-    // Create and Link under the list; the sentence first, then Return to Login and Sign Out PC Account (secondary)
+    // Create and Link under the list; the sentence first, then Return to Login and Sign Out PC Account
     expect(all('.gd-alias-list__actions .gd-button').map((b) => b.textContent!.trim())).toEqual([
       'Create New Gemp Profile',
       'Link Existing Gemp Account',
@@ -115,9 +115,9 @@ describe('AliasListComponent', () => {
     ]);
     expect(head.querySelector('b.gd-alias-list__who')!.textContent).toBe('Frodo Baggins');
     const exits = Array.from(head.querySelectorAll<HTMLButtonElement>('.gd-alias-list__exits > button'));
-    expect(exits.map((b) => [b.dataset['action'], b.textContent!.trim(), b.dataset['weight'] ?? null])).toEqual([
-      ['return-to-login', 'Return to Login', null],
-      ['sign-out-pc', 'Sign Out PC Account', 'secondary'],
+    expect(exits.map((b) => [b.dataset['action'], b.textContent!.trim()])).toEqual([
+      ['return-to-login', 'Return to Login'],
+      ['sign-out-pc', 'Sign Out PC Account'],
     ]);
     expect(query('.gd-alias-list__pager')).toBeNull();
     expect(query('form')).toBeNull();
