@@ -107,7 +107,7 @@ public class ScenarioShelfTest {
     /* ------------------------------------------------------------------ the repository's scenarios */
 
     @Test
-    public void TheShippedScenariosAreCopiedIntoThePublicFolderAndKeptUpToDate() throws Exception {
+    public void TheShippedScenariosAreCopiedIntoThePublicFolder() throws Exception {
         write(shipped, "tutorials/one.hjson", working("one", "One"));
         write(shipped, "campaigns/basics.hjson", "{\n\tid: basics\n\ttitle: Basics\n\tscenarios: [\n\t\tone\n\t]\n}");
         assertEquals("tutorials/one.hjson", library.get("one").path());
@@ -115,27 +115,11 @@ public class ScenarioShelfTest {
         assertTrue("Campaigns are brought across too", new File(pub, "campaigns/basics.hjson").isFile());
         assertEquals("basics", library.campaignOf("one").id());
 
-        //Changed in the repository, and not on the server: the server takes it, and keeps what it had in the archive
+        //Changed in the repository: the public one is the repository's again, and that is all that happens
         write(shipped, "tutorials/one.hjson", working("one", "One, revised"));
         assertEquals("One, revised", library.get("one").def().title);
-        assertEquals(1, library.archive().list().size());
-        assertEquals("updated from the repository", library.archive().list().get(0).reason());
-        assertTrue(library.conflicts().isEmpty());
-
-        //A file that the repository no longer has, as the server last took it: taken out here too, into the archive
-        assertTrue(new File(shipped, "tutorials/one.hjson").delete());
-        assertNull(library.get("one"));
-        assertFalse(new File(pub, "tutorials/one.hjson").exists());
-        assertEquals("removed from the repository", library.archive().list().get(0).reason());
-        assertEquals("tutorials/one.hjson", library.archive().list().get(0).path());
-        assertFalse(manifest().contains("tutorials/one.hjson"));
-        assertTrue(library.conflicts().isEmpty());
-    }
-
-    /** What the public folder says the repository last had (public/.shipped.json), as text. */
-    private String manifest() throws Exception {
-        File file = new File(pub, ".shipped.json");
-        return file.isFile() ? read(pub, ".shipped.json") : "";
+        assertTrue("Nothing is archived by the copying", library.archive().list().isEmpty());
+        assertFalse("Nor is anything kept about it", new File(pub, ".shipped.json").exists());
     }
 
     private ScenarioLibrary restarted() {
@@ -145,127 +129,66 @@ public class ScenarioShelfTest {
     }
 
     @Test
-    public void ARemovedFileChangedOnTheServerIsLeftAndListedToSettle() throws Exception {
-        write(shipped, "puzzles/one.hjson", working("one", "One"));
-        write(shipped, "puzzles/two.hjson", working("two", "Two"));
+    public void WhatIsDoneHereToAShippedScenarioLastsUntilTheServerNextStarts() throws Exception {
+        write(shipped, "one.hjson", working("one", "One"));
+        write(shipped, "two.hjson", working("two", "Two"));
         library.getAll();
-        //Changed here (an admin's edit, an approved submission in its place), then gone from the repository
-        write(pub, "puzzles/one.hjson", working("one", "One, ours"));
-        write(pub, "puzzles/two.hjson", working("two", "Two, ours"));
-        assertTrue(new File(shipped, "puzzles/one.hjson").delete());
-        assertTrue(new File(shipped, "puzzles/two.hjson").delete());
-        assertEquals(List.of(new ScenarioLibrary.Conflict("puzzles/one.hjson", "removed"), new ScenarioLibrary.Conflict("puzzles/two.hjson", "removed")),
-                library.conflicts());
-        assertEquals("One, ours", library.get("one").def().title);
-        assertTrue("Kept in the manifest until it is settled", manifest().contains("puzzles/one.hjson"));
-        assertEquals("Still there after a restart", 2, restarted().conflicts().size());
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> shown = (List<Map<String, Object>>) shelf.adminState(10).get("conflicts");
-        assertEquals("removed", shown.get(0).get("kind"));
-
-        //Kept as the server's own: no longer the repository's business
-        shelf.settle("puzzles/one.hjson", false, "admin");
-        assertEquals("One, ours", library.get("one").def().title);
-        assertFalse(manifest().contains("puzzles/one.hjson"));
-        //Removed as the repository has: archived first
-        shelf.settle("puzzles/two.hjson", true, "admin");
+        //Changed here, and deleted here
+        write(pub, "one.hjson", working("one", "Ours"));
+        library.delete(null, "two.hjson", "deleted", "admin");
+        assertEquals("Ours", library.get("one").def().title);
         assertNull(library.get("two"));
-        assertFalse(new File(pub, "puzzles/two.hjson").exists());
-        assertEquals("removed, as the repository has", library.archive().list().get(0).reason());
-        assertFalse(manifest().contains("puzzles/two.hjson"));
-        assertTrue(library.conflicts().isEmpty());
-        assertTrue(restarted().conflicts().isEmpty());
+
+        restarted();
+        assertEquals("One", library.get("one").def().title);
+        assertEquals("Two", library.get("two").def().title);
+    }
+
+    @Test
+    public void AFileThatDoesNotShipIsLeftAlone() throws Exception {
+        write(shipped, "one.hjson", working("one", "One"));
+        write(pub, "ours.hjson", working("ours", "Ours"));
+        library.getAll();
+        //One the repository had and no longer has is the server's own, like any other that does not ship
+        assertTrue(new File(shipped, "one.hjson").delete());
+        write(shipped, "two.hjson", working("two", "Two"));
         assertNotNull(library.get("one"));
+        assertNotNull(library.get("ours"));
+        assertNotNull(library.get("two"));
+
+        restarted();
+        assertNotNull(library.get("one"));
+        assertNotNull(library.get("ours"));
+        assertTrue(library.archive().list().isEmpty());
     }
 
     @Test
-    public void ARemovedFileAlreadyGoneHereIsForgotten() throws Exception {
-        write(shipped, "puzzles/one.hjson", working("one", "One"));
+    public void ADisabledShippedScenarioIsStillDisabledAfterAStart() throws Exception {
+        write(shipped, "one.hjson", working("one", "One"));
         library.getAll();
-        assertTrue(new File(pub, "puzzles/one.hjson").delete());
-        assertTrue(new File(shipped, "puzzles/one.hjson").delete());
-        library.getAll();
-        assertTrue(library.conflicts().isEmpty());
-        assertFalse(manifest().contains("puzzles/one.hjson"));
-        assertTrue("Nothing to archive", library.archive().list().isEmpty());
+        shelf.disable("one", true);
+        assertTrue(library.getAvailableTo("anybody", false).isEmpty());
+
+        restarted();
+        assertNotNull(library.get("one"));
+        assertTrue(library.getAvailableTo("anybody", false).isEmpty());
     }
 
     @Test
-    public void ACampaignAndItsScenariosLeaveWithTheRepository() throws Exception {
+    public void ACampaignPassesOverAScenarioThatIsGone() throws Exception {
         write(shipped, "puzzles/one.hjson", working("one", "One"));
         write(shipped, "puzzles/two.hjson", working("two", "Two"));
         write(shipped, "puzzles/three.hjson", working("three", "Three"));
         write(shipped, "campaigns/set.hjson", "{\n\tid: set\n\ttitle: Set\n\tscenarios: [\n\t\tone\n\t\ttwo\n\t\tthree\n\t]\n}");
         assertEquals("two", ((Map<?, ?>) library.campaignInfo("one", "anybody", false).get("next")).get("id"));
 
-        //The middle one goes: the campaign still names it, and the list and the next one offered pass over it
-        assertTrue(new File(shipped, "puzzles/two.hjson").delete());
+        //The middle one is deleted: the campaign still names it, and the list and the next one offered pass over it
+        library.delete(null, "puzzles/two.hjson", "deleted", "admin");
         assertNull(library.get("two"));
         assertEquals(List.of("one", "three"), library.getAvailableTo("anybody", false).stream().map(ScenarioLibrary.Entry::id).toList());
         assertEquals("three", ((Map<?, ?>) library.campaignInfo("one", "anybody", false).get("next")).get("id"));
         assertEquals(3, library.campaignInfo("three", "anybody", false).get("position"));
         assertNull(library.campaignInfo("three", "anybody", false).get("next"));
-
-        //The campaign file goes: archived, and its scenarios are in none
-        assertTrue(new File(shipped, "campaigns/set.hjson").delete());
-        assertNull(library.campaignOf("one"));
-        assertFalse(new File(pub, "campaigns/set.hjson").exists());
-        assertTrue(library.archive().list().stream().anyMatch(record -> "campaigns/set.hjson".equals(record.path())
-                && "removed from the repository".equals(record.reason())));
-        assertTrue(library.conflicts().isEmpty());
-    }
-
-    @Test
-    public void ALineEndingIsNotAChange() throws Exception {
-        write(shipped, "one.hjson", working("one", "One"));
-        library.get("one");
-        write(shipped, "one.hjson", working("one", "One").replace("\n", "\r\n"));
-        library.getAll();
-        assertTrue(library.conflicts().isEmpty());
-        assertEquals("Nothing was replaced", 0, library.archive().list().size());
-    }
-
-    @Test
-    public void WhatWasChangedOnTheServerIsNotOverwrittenButListedToSettle() throws Exception {
-        write(shipped, "one.hjson", working("one", "One"));
-        write(shipped, "two.hjson", working("two", "Two"));
-        library.getAll();
-        //Changed here (approved, say), and then in the repository as well
-        write(pub, "one.hjson", working("one", "Ours"));
-        write(shipped, "one.hjson", working("one", "Theirs"));
-        //Deleted here, and then changed in the repository
-        library.getAll();
-        library.delete(null, "two.hjson", "deleted", "admin");
-        write(shipped, "two.hjson", working("two", "Two, revised"));
-
-        assertEquals("Ours", library.get("one").def().title);
-        assertNull("What was deleted here stays deleted", library.get("two"));
-        assertEquals(List.of(new ScenarioLibrary.Conflict("one.hjson", "changed"), new ScenarioLibrary.Conflict("two.hjson", "deleted")),
-                library.conflicts());
-
-        library.settle("one.hjson", false, "admin");
-        assertEquals("Ours", library.get("one").def().title);
-        library.settle("two.hjson", true, "admin");
-        assertEquals("Two, revised", library.get("two").def().title);
-        assertTrue(library.conflicts().isEmpty());
-
-        //Kept ours until the repository changes it again
-        write(shipped, "one.hjson", working("one", "Theirs again"));
-        assertEquals(List.of(new ScenarioLibrary.Conflict("one.hjson", "changed")), library.conflicts());
-        library.settle("one.hjson", true, "admin");
-        assertEquals("Theirs again", library.get("one").def().title);
-        assertTrue("Ours went to the archive", library.archive().list().stream().anyMatch(record -> "one.hjson".equals(record.path())
-                && record.reason().contains("repository")));
-    }
-
-    @Test
-    public void AFileTheServerHadBeforeItKeptTrackIsAConflictIfItDiffers() throws Exception {
-        write(pub, "one.hjson", working("one", "Server's"));
-        write(pub, "same.hjson", working("same", "Same"));
-        write(shipped, "one.hjson", working("one", "Repository's"));
-        write(shipped, "same.hjson", working("same", "Same"));
-        assertEquals("Server's", library.get("one").def().title);
-        assertEquals(List.of(new ScenarioLibrary.Conflict("one.hjson", "different")), library.conflicts());
     }
 
     /* ------------------------------------------------------------------ My Scenarios */
@@ -426,11 +349,6 @@ public class ScenarioShelfTest {
         assertEquals("tutorials/basics/one.hjson", replaced.path());
         assertTrue(replaced.reason(), replaced.reason().startsWith("replaced by approving ketura/"));
         assertEquals("current", mine("ketura", copy.path()).get("published"));
-
-        //and the repository's changing it afterwards is something to settle, not to take
-        write(shipped, "tutorials/basics/one.hjson", working("one", "One, from the repository"));
-        assertEquals("One, improved", library.get("one").def().title);
-        assertEquals(List.of(new ScenarioLibrary.Conflict("tutorials/basics/one.hjson", "changed")), library.conflicts());
     }
 
     @Test
@@ -524,9 +442,9 @@ public class ScenarioShelfTest {
         shelf.submit("ketura", copy.path());
         shelf.approve("ketura", copy.path(), "admin");
         assertEquals("current", mine("ketura", copy.path()).get("published"));
-        //The repository changes it too, and the admins take the repository's
+        //The repository changes it, and its version takes the public one's place
         write(shipped, "one.hjson", working("one", "Repository's"));
-        library.settle("one.hjson", true, "admin");
+        assertEquals("Repository's", library.get("one").def().title);
         assertNull(mine("ketura", copy.path()).get("published"));
         shelf.submit("ketura", copy.path());
     }
