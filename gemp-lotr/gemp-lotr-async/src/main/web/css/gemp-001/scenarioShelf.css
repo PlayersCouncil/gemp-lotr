@@ -207,14 +207,6 @@ h4.shelf-campaign {
 	margin-bottom: 0.3em;
 }
 
-.shelf-warning {
-	color: #ffcc80;
-}
-
-.shelf-conflicts .shelf-row {
-	border-left: 3px solid #ffb74d;
-}
-
 /* ---- Submitting for review: the "are you sure" ---- */
 
 .scenario-submit-shade {

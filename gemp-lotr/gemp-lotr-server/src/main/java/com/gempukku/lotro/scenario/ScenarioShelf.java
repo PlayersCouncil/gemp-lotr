@@ -259,7 +259,7 @@ public class ScenarioShelf {
     /* ------------------------------------------------------------------ the admins' */
 
     /**
-     * @return What Scenario Admin shows: {public:[...], conflicts:[{path, kind}], submissions:[...], archive:[...]}.
+     * @return What Scenario Admin shows: {public:[...], submissions:[...], archive:[...]}.
      * A public scenario: what describe gives, and {disabled, approvedFrom, approvedAt, approvedBy}.  A submission:
      * what describe gives, and {owner, submittedAt, replaces:{id, title, path}|null, clash:{id, title, path}|null}:
      * 'replaces' is the public scenario approving it replaces, 'clash' a public scenario of the same id that it is not
@@ -305,14 +305,6 @@ public class ScenarioShelf {
         publics.sort(ORDER);
         submissions.sort(Comparator.comparing(json -> (Long) json.get("submittedAt"), Comparator.nullsLast(Comparator.naturalOrder())));
 
-        List<Map<String, Object>> conflicts = new ArrayList<>();
-        for (ScenarioLibrary.Conflict conflict : _scenarios.conflicts()) {
-            Map<String, Object> json = new LinkedHashMap<>();
-            json.put("path", conflict.path());
-            json.put("kind", conflict.kind());
-            conflicts.add(json);
-        }
-
         List<Map<String, Object>> archive = new ArrayList<>();
         ScenarioArchive store = _scenarios.archive();
         List<ScenarioArchive.Record> records = store == null ? List.of() : store.list();
@@ -335,7 +327,6 @@ public class ScenarioShelf {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("public", publics);
-        result.put("conflicts", conflicts);
         result.put("submissions", submissions);
         result.put("archive", archive);
         result.put("archived", records.size());
@@ -447,15 +438,6 @@ public class ScenarioShelf {
             return _scenarios.restore(key, admin);
         } catch (IOException exp) {
             throw new ShelfException("It could not be put back: " + exp.getMessage());
-        }
-    }
-
-    /** Settles a difference between a public scenario and the repository's (see ScenarioLibrary.settle). */
-    public synchronized void settle(String path, boolean takeRepository, String admin) throws ShelfException {
-        try {
-            _scenarios.settle(path, takeRepository, admin);
-        } catch (IOException exp) {
-            throw new ShelfException(exp.getMessage());
         }
     }
 

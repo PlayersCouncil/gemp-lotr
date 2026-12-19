@@ -509,7 +509,6 @@ ScenarioAdminUI.prototype = {
         top.append($("<h2></h2>").text("Public scenarios"));
         top.append($("<p class='account-help'></p>").text("What players are offered on the Play screen. A disabled scenario is not offered, and cannot be started; "
             + "a game of it that is under way carries on. Deleted ones go to the archive below."));
-        this.conflicts = $("<div class='shelf-conflicts'></div>").appendTo(top);
         this.publicList = $("<div class='shelf-list'></div>").appendTo(top);
         var lower = $("<section class='shelf-pane'></section>").appendTo(c);
         lower.append($("<h2></h2>").text("Submitted for review"));
@@ -565,54 +564,9 @@ ScenarioAdminUI.prototype = {
     },
 
     render: function () {
-        this.renderConflicts();
         this.renderPublic();
         this.renderSubmissions();
         this.renderArchive();
-    },
-
-    renderConflicts: function () {
-        var that = this;
-        var box = this.conflicts.empty();
-        var conflicts = this.state.conflicts || [];
-        if (conflicts.length == 0)
-            return;
-        box.append($("<p class='shelf-warning'></p>").text("These public scenarios and the repository's disagree, and the server has left them as they are:"));
-        var why = {
-            changed: "changed here and in the repository",
-            deleted: "deleted here, and changed in the repository since",
-            different: "already here, different from the repository's, before the server kept track",
-            removed: "no longer in the repository, and changed here since the server last took the repository's"
-        };
-        $.each(conflicts, function (i, conflict) {
-            var row = $("<div class='shelf-row'></div>").appendTo(box);
-            $("<div class='shelf-text'></div>").appendTo(row).append($("<div class='shelf-title'></div>").text(conflict.path))
-                .append($("<div class='shelf-notes'></div>").text(why[conflict.kind] || conflict.kind));
-            if (conflict.kind == "removed") {
-                //(the repository's way is to have it gone; the server's, to keep it as a public scenario of its own)
-                $("<div class='shelf-buttons'></div>").appendTo(row)
-                    .append(ScenarioShelfCommon.button("Remove it", "Take it out of the public scenarios, as the repository has (it goes to the archive)", function () {
-                        ScenarioConfirm.ask({title: "Remove it?", text: "Take " + conflict.path
-                                + " out of the public scenarios, as the repository has? It goes to the archive, from which it can be put back.", yes: "Remove it"}, function () {
-                            that.post("admin/settle", {path: conflict.path, take: "repository"}, "Removed " + conflict.path + ".");
-                        });
-                    }))
-                    .append(ScenarioShelfCommon.button("Keep ours", "Keep it as a public scenario of the server's own: the repository has no more say in it", function () {
-                        that.post("admin/settle", {path: conflict.path, take: "ours"}, "Kept " + conflict.path + " as the server's own.");
-                    }));
-                return;
-            }
-            $("<div class='shelf-buttons'></div>").appendTo(row)
-                .append(ScenarioShelfCommon.button("Take the repository's", "Put the repository's version in its place (what is here now is archived)", function () {
-                    ScenarioConfirm.ask({title: "Take the repository's version?", text: "Replace " + conflict.path
-                            + " with the repository's version? What is here now goes to the archive.", yes: "Take the repository's"}, function () {
-                        that.post("admin/settle", {path: conflict.path, take: "repository"}, "Took the repository's " + conflict.path + ".");
-                    });
-                }))
-                .append(ScenarioShelfCommon.button("Keep ours", "Keep what is here, until the repository changes it again", function () {
-                    that.post("admin/settle", {path: conflict.path, take: "ours"}, "Kept the server's " + conflict.path + ".");
-                }));
-        });
     },
 
     renderPublic: function () {

@@ -41,17 +41,12 @@ import java.util.stream.Stream;
  *                             it, except under campaigns/, which holds campaign files (ScenarioCampaign): lists of
  *                             scenarios to be played one after another.
  *     users/&lt;player name&gt;/    the scenarios that player has written; that player is the scenario's owner.
- *     archive/                every scenario file that was replaced or deleted (ScenarioArchive).
+ *     archive/                every scenario file that was replaced or deleted through the server (ScenarioArchive).
  *
- * The scenarios that ship with the game (gemp-lotr-cards, resources/scenarios) are copied into public/: one that is
- * new in the repository is put there, and one the repository has changed is put there in place of the old, as long
- * as the server's copy is still the one the repository last had.  A public scenario that was changed on the server
- * (a submission approved in its place, say) is never overwritten by the repository: where both have changed it, the
- * difference is listed for an admin to settle (conflicts), and one that was deleted on the server stays deleted.  A
- * file the repository no longer has is taken out of public/ too (archived first), as long as the server's copy is
- * still the one the repository last had; one changed on the server since is listed to settle instead.
- * What the repository last had is kept in public/.shipped.json.  Without a data folder (a developer's checkout, the
- * tests) the shipped folder is read as the public one.
+ * The scenarios that ship with the game (gemp-lotr-cards, resources/scenarios) are copied into public/ when the
+ * server starts, each in place of whatever is at its path (copyShipped).  A file in public/ that does not ship (an
+ * approved submission, say) is the server's own and is left alone.  Without a data folder (a developer's checkout,
+ * the tests) the shipped folder is read as the public one.
  *
  * Beside the files, each folder keeps what is known about its scenarios in a .meta.json (Meta): a player's scenario's
  * place in review, a public scenario being disabled, and so on.
@@ -174,18 +169,6 @@ public class ScenarioLibrary implements Cached {
     }
 
     /**
-     * Where the public folder and the repository disagree in a way that is not for the server to settle.
-     * @param path The file's path, within the public folder.
-     * @param kind "changed": both changed it since the server last took the repository's.  "deleted": it was deleted
-     *             here, and the repository has changed it since.  "different": the server had its own file there
-     *             before it kept track, and it is not the repository's.  "removed": the repository no longer has it,
-     *             and the server's has been changed since the server last took the repository's (an approved
-     *             submission in its place, an admin's edit).  Settling a removed one either removes it here as well
-     *             (archived first) or keeps it as the server's own, no longer the repository's.
-     */
-    public record Conflict(String path, String kind) { }
-
-    /**
      * A file as it was when it was read.
      * @param generation What clearCache had counted to when it was read: a file read before the cache was last cleared
      *                   is read again.
@@ -205,7 +188,6 @@ public class ScenarioLibrary implements Cached {
     }
 
     private static final String META = ".meta.json";
-    private static final String SHIPPED = ".shipped.json";
 
     /** The scenarios that ship with the game: the repository's folder. */
     private final File _shippedFolder;
@@ -216,9 +198,8 @@ public class ScenarioLibrary implements Cached {
     private final ScenarioArchive _archive;
     /** What is kept beside the files, by owner ("" for the public folder) and path; read when first asked for. */
     private final Map<String, Map<String, Meta>> _meta = new HashMap<>();
-    private List<Conflict> _conflicts = List.of();
-    /** The files of the shipped and the public folders, as they were when they were last compared. */
-    private String _synced;
+    /** The files of the shipped folder, as they were when they were last copied into the public one. */
+    private String _copied;
     private final LotroCardBlueprintLibrary _library;
 
     /** The card library the scenarios are read against (for checking a puzzle's picks, say). */
@@ -688,78 +669,6 @@ public class ScenarioLibrary implements Cached {
 
     /* ------------------------------------------------------------------ the repository's scenarios */
 
-    /** Where the public folder and the repository disagree, for an admin to settle (see settle). */
-    public List<Conflict> conflicts() {
-        state();
-        synchronized (this) {
-            return _conflicts;
-        }
-    }
-
-    /**
-     * Settles a difference between the public folder and the repository.
-     * @param takeRepository True to take the repository's file (what the server has is archived); false to keep the
-     *                       server's (or its having deleted it), until the repository changes it again.  For a file
-     *                       the repository no longer has ("removed"): true removes it here as well (archived first),
-     *                       false keeps it as the server's own, which the repository no longer has any say in.
-     */
-    public void settle(String path, boolean takeRepository, String by) throws IOException {
-        state();
-        File written = settleFile(path, takeRepository, by);
-        reload(written);
-    }
-
-    private synchronized File settleFile(String path, boolean takeRepository, String by) throws IOException {
-        Conflict conflict = null;
-        for (Conflict one : _conflicts)
-            if (one.path().equals(path))
-                conflict = one;
-        if (conflict == null)
-            throw new IOException("There is no difference with the repository at " + path + " to settle");
-        File shipped = new File(_shippedFolder, path.replace('/', File.separatorChar));
-        File ours = new File(_canonicalFolder, path.replace('/', File.separatorChar));
-        Map<String, String> manifest = readManifest();
-        if (conflict.kind().equals("removed")) {
-            //The repository's way: gone here too (archived first).  The server's: kept, as its own.  Either way the
-            // repository has nothing more to say about it.
-            if (takeRepository && ours.isFile()) {
-                Entry entry = known(path);
-                archiveFile(ours, null, path, entry == null ? null : entry.id(), entry == null || entry.def() == null ? null : entry.def().title,
-                        "removed, as the repository has", by, metaOf(null).get(path));
-                Files.delete(ours.toPath());
-                prune(null, ours);
-                putMeta(null, path, null);
-            }
-            manifest.remove(path);
-            writeManifest(manifest);
-            _synced = null;
-            changed(ours);
-            return null;
-        }
-        if (takeRepository) {
-            if (ours.isFile()) {
-                Entry entry = at(null, path);
-                archiveFile(ours, null, path, entry == null ? null : entry.id(), entry == null || entry.def() == null ? null : entry.def().title,
-                        "replaced by the repository's version", by, metaOf(null).get(path));
-            }
-            Files.createDirectories(ours.getParentFile().toPath());
-            Files.copy(shipped.toPath(), ours.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        }
-        manifest.put(path, hash(shipped));
-        writeManifest(manifest);
-        _synced = null;
-        changed(ours);
-        return ours.isFile() ? ours : null;
-    }
-
-    /** A public file as it was last read (without reading the folders again: this is for while they are read). */
-    private Entry known(String path) {
-        for (Entry entry : _state.entries())
-            if (entry.owner() == null && entry.path().equals(path))
-                return entry;
-        return null;
-    }
-
     /** "path size time;" for each scenario file of a folder: what has to be the same for nothing to have changed. */
     private static String listing(File folder) {
         StringBuilder listing = new StringBuilder();
@@ -793,123 +702,33 @@ public class ScenarioLibrary implements Cached {
         }
     }
 
-    private Map<String, String> readManifest() {
-        Map<String, String> manifest = new LinkedHashMap<>();
-        File file = new File(_canonicalFolder, SHIPPED);
-        if (!file.isFile())
-            return manifest;
-        try {
-            JSONObject json = JSON.parseObject(Files.readString(file.toPath(), StandardCharsets.UTF_8));
-            for (String path : json.keySet())
-                manifest.put(path, json.getString(path));
-        } catch (IOException | RuntimeException exp) {
-            LOG.error("What the repository last had (" + file + ") cannot be read; it is taken to be nothing", exp);
-        }
-        return manifest;
-    }
-
-    private void writeManifest(Map<String, String> manifest) throws IOException {
-        Files.createDirectories(_canonicalFolder.toPath());
-        File written = new File(_canonicalFolder, SHIPPED + ".new");
-        Files.writeString(written.toPath(), JSON.toJSONString(manifest), StandardCharsets.UTF_8);
-        Files.move(written.toPath(), new File(_canonicalFolder, SHIPPED).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    }
-
     /**
-     * Brings what the repository has into the public folder, without undoing anything done on the server: a file new
-     * in the repository is copied in; one the repository has changed replaces the server's if the server's is still
-     * what the repository last had (the old one is archived); anything else is a conflict, and is left as it is.
-     * Nothing is ever deleted because the repository no longer has it.
+     * Puts the scenarios that ship into the public folder: every scenario and campaign file of the repository's folder
+     * is copied to the same path under public/, in place of whatever is there.  That is all of it.  Nothing is compared,
+     * remembered or removed, and a file in public/ that the repository does not have is left as it is.  It is done when
+     * the server starts, and again if the repository's folder changes under a running server or its cache is cleared:
+     * a scenario that ships is changed in the repository, since a change made to it on the server lasts only until
+     * then, and one that should not be offered is disabled (Scenario Admin).
      */
-    private void syncShipped() {
+    private void copyShipped() {
         if (_userFolder == null || _shippedFolder == null || !_shippedFolder.isDirectory())
             return;
-        String before = listing(_shippedFolder) + "|" + listing(_canonicalFolder);
-        if (before.equals(_synced))
+        String shipped = listing(_shippedFolder);
+        if (shipped.equals(_copied))
             return;
-        try {
-            Map<String, String> manifest = readManifest();
-            boolean changed = false;
-            List<Conflict> conflicts = new ArrayList<>();
-            List<Path> shipped;
-            try (Stream<Path> paths = Files.walk(_shippedFolder.toPath(), MAX_DEPTH)) {
-                shipped = paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".hjson")).sorted().toList();
-            }
-            for (Path path : shipped) {
-                String relative = _shippedFolder.toPath().relativize(path).toString().replace(File.separatorChar, '/');
-                File ours = new File(_canonicalFolder, relative.replace('/', File.separatorChar));
-                String theirs = hash(path.toFile());
-                String last = manifest.get(relative);
-                if (!ours.isFile()) {
-                    if (last == null) {
-                        Files.createDirectories(ours.getParentFile().toPath());
-                        Files.copy(path, ours.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                        manifest.put(relative, theirs);
-                        changed = true;
-                        LOG.info("Scenario " + relative + " is new in the repository, and has been made public");
-                    } else if (!last.equals(theirs)) {
-                        conflicts.add(new Conflict(relative, "deleted"));
-                    }
+        try (Stream<Path> paths = Files.walk(_shippedFolder.toPath(), MAX_DEPTH)) {
+            for (Path path : paths.filter(Files::isRegularFile).filter(path -> path.getFileName().toString().endsWith(".hjson")).sorted().toList()) {
+                Path ours = _canonicalFolder.toPath().resolve(_shippedFolder.toPath().relativize(path).toString());
+                //(a file that already says the same is left untouched, so that it is not read and played through again)
+                if (Files.isRegularFile(ours) && Files.mismatch(path, ours) == -1)
                     continue;
-                }
-                String mine = hash(ours);
-                if (last == null) {
-                    if (mine.equals(theirs)) {
-                        manifest.put(relative, theirs);
-                        changed = true;
-                    } else {
-                        conflicts.add(new Conflict(relative, "different"));
-                    }
-                } else if (last.equals(theirs)) {
-                    //(the repository has not changed it since: whatever the server has done to it stands)
-                } else if (mine.equals(last) || mine.equals(theirs)) {
-                    if (!mine.equals(theirs)) {
-                        archiveFile(ours, null, relative, null, null, "updated from the repository", null, metaOf(null).get(relative));
-                        Files.copy(path, ours.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                        LOG.info("Scenario " + relative + " was changed in the repository, and the public one has been updated");
-                    }
-                    manifest.put(relative, theirs);
-                    changed = true;
-                } else {
-                    conflicts.add(new Conflict(relative, "changed"));
-                }
+                Files.createDirectories(ours.getParent());
+                Files.copy(path, ours, StandardCopyOption.REPLACE_EXISTING);
             }
-            //What the repository had and no longer has
-            Set<String> inRepository = new HashSet<>();
-            for (Path path : shipped)
-                inRepository.add(_shippedFolder.toPath().relativize(path).toString().replace(File.separatorChar, '/'));
-            for (String relative : new ArrayList<>(manifest.keySet())) {
-                if (inRepository.contains(relative))
-                    continue;
-                File ours = new File(_canonicalFolder, relative.replace('/', File.separatorChar));
-                if (!ours.isFile()) {
-                    //(gone here already)
-                    manifest.remove(relative);
-                    changed = true;
-                } else if (hash(ours).equals(manifest.get(relative))) {
-                    Entry entry = known(relative);
-                    archiveFile(ours, null, relative, entry == null ? null : entry.id(), entry == null || entry.def() == null ? null : entry.def().title,
-                            "removed from the repository", null, metaOf(null).get(relative));
-                    Files.delete(ours.toPath());
-                    prune(null, ours);
-                    putMeta(null, relative, null);
-                    manifest.remove(relative);
-                    changed = true;
-                    LOG.info("Scenario " + relative + " is no longer in the repository, and has been taken out of the public ones (it is in the archive)");
-                } else {
-                    //(the manifest keeps it until it is settled, so that the difference is still known after a restart)
-                    conflicts.add(new Conflict(relative, "removed"));
-                }
-            }
-            if (changed)
-                writeManifest(manifest);
-            _conflicts = List.copyOf(conflicts);
-            for (Conflict conflict : conflicts)
-                LOG.warn("Scenario " + conflict.path() + " differs from the repository's (" + conflict.kind() + "): Scenario Admin can settle it");
         } catch (IOException | RuntimeException exp) {
-            LOG.error("The repository's scenarios could not be brought into " + _canonicalFolder, exp);
+            LOG.error("The scenarios that ship could not be copied into " + _canonicalFolder, exp);
         }
-        _synced = listing(_shippedFolder) + "|" + listing(_canonicalFolder);
+        _copied = shipped;
     }
 
     /**
@@ -1019,7 +838,7 @@ public class ScenarioLibrary implements Cached {
             _generation++;
             _proofs.clear();
             _meta.clear();
-            _synced = null;
+            _copied = null;
             _loaded = false;
             _looked = false;
         }
@@ -1161,9 +980,8 @@ public class ScenarioLibrary implements Cached {
         }
         boolean done = false;
         try {
-            //(only the library's own folders change here, and syncShipped writes and reads what is kept beside them)
             synchronized (this) {
-                syncShipped();
+                copyShipped();
             }
             find(_canonicalFolder, null, found);
             if (_userFolder != null) {

@@ -77,11 +77,10 @@ import java.util.Map;
  * without id, the campaign among theirs).  {@code {ok}}.
  * <p>
  * Scenario Admin, for admins:<br>
- * GET /scenarios/admin - {@code {public, conflicts, submissions, archive, archived, hasArchive, authoring}}
+ * GET /scenarios/admin - {@code {public, submissions, archive, archived, hasArchive, authoring}}
  * (ScenarioShelf.adminState, and the admin's own draft as in GET /scenarios).<br>
  * POST /scenarios/admin/approve (owner, path), reject (owner, path, feedback), disable (id, disabled), delete (path),
- * edit (id: copies a public scenario into the admin's own folder, answering {@code {ok, id, path}}), restore (key),
- * settle (path, take=repository|ours).
+ * edit (id: copies a public scenario into the admin's own folder, answering {@code {ok, id, path}}), restore (key).
  * <p>
  * Something that cannot be done is a 400 with an {@code {error}} body.
  * <p>
@@ -601,7 +600,6 @@ public class ScenarioRequestHandler extends LotroServerRequestHandler implements
                         if (entry != null)
                             copied(result, entry);
                     }
-                    case "admin/settle" -> _shelf.settle(path, "repository".equals(getFormParameterSafely(form, "take")), name);
                     default -> throw new HttpProcessingException(404);
                 }
                 result.put("ok", true);
